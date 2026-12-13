@@ -661,6 +661,7 @@ def _company_option(company: Company) -> dict[str, Any]:
         "id": company.pk,
         "code": company.code,
         "name": company.trade_name,
+        "country": company.country,
         "timezone": company.timezone,
     }
 

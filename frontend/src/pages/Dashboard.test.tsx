@@ -4,6 +4,7 @@ import type { ConnectionState } from "../system/BackendStatusProvider";
 
 const status = vi.hoisted(() => ({ current: { state: "connected" as ConnectionState, lastOkAt: null as Date | null, checking: false, check: vi.fn() } }));
 vi.mock("../system/BackendStatusProvider", () => ({ useBackendStatus: () => status.current }));
+vi.mock("../org/PlantContextCard", () => ({ PlantContextCard: () => null }));
 
 import { Dashboard } from "./Dashboard";
 

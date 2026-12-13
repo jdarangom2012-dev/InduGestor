@@ -4,6 +4,9 @@ import type { ConnectionState } from "./system/BackendStatusProvider";
 
 const status = vi.hoisted(() => ({ state: "connected" as ConnectionState }));
 vi.mock("./system/BackendStatusProvider", () => ({ useBackendStatus: () => status }));
+vi.mock("./org/OrgContext", () => ({
+  useOrgContext: () => ({ status: "ready", company: null, plant: null, companies: [], plants: [], select: vi.fn(), saving: false }),
+}));
 vi.mock("./auth/AuthProvider", () => ({
   useAuth: () => ({ user: { initials: "UD", display_name: "Usuario Demo", roles: [] }, logout: vi.fn() }),
 }));

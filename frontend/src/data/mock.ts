@@ -28,10 +28,6 @@ export const hourlyKg = [1680, 2320, 2080, 2760, 2560, 3280, 3040, 3520, 3240, 3
 
 export const products = ["Producto A-104", "Producto A-108", "Producto B-220", "Producto C-018"];
 export const productionLines = ["Línea 01", "Línea 02", "Línea 03", "Línea 04"];
-export const plants = [
-  { id: "bog", name: "Planta Principal", city: "Bogotá · Colombia" },
-  { id: "med", name: "Planta Norte", city: "Medellín · Colombia" },
-];
 
 // Batches (lotes de fabricación) del turno. En la base anterior: prd_lotes.
 // "Habilitado" = batch que se está ejecutando actualmente (definición del equipo de planta).

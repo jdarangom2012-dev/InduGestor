@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Bell, Menu, Search } from "lucide-react";
+import { useOrgContext } from "../org/OrgContext";
 import { ConnectionStatus } from "./ConnectionStatus";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 
-const TIME_ZONE = "America/Bogota";
-const formatter = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short", timeZone: TIME_ZONE });
+/** Zona del servidor mientras no haya planta activa. */
+const DEFAULT_TIME_ZONE = "America/Bogota";
 
 function useNow() {
   const [now, setNow] = useState(() => new Date());
@@ -17,6 +18,10 @@ function useNow() {
 
 export function Header({ menuOpen, openMenu }: { menuOpen: boolean; openMenu: () => void }) {
   const now = useNow();
+  const { plant, company } = useOrgContext();
+  const timeZone = plant?.timezone ?? company?.timezone ?? DEFAULT_TIME_ZONE;
+  // La hora se muestra en la zona horaria de la planta activa.
+  const formatter = useMemo(() => new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short", timeZone }), [timeZone]);
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line bg-card/95 px-3 backdrop-blur sm:h-20 sm:gap-4 sm:px-8">
       <button onClick={openMenu} className="ig-touch rounded-lg p-2 text-fg hover:bg-subtle lg:hidden" aria-label="Abrir menú" aria-expanded={menuOpen} aria-controls="sidebar">
@@ -38,9 +43,9 @@ export function Header({ menuOpen, openMenu }: { menuOpen: boolean; openMenu: ()
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
         <div className="hidden text-right xl:block">
-          <b className="block text-sm text-heading">Turno 1 · Operación normal</b>
+          <b className="block text-sm text-heading">{plant ? `${plant.name} · ${company?.code ?? ""}` : "Sin planta activa"}</b>
           <small className="text-muted">
-            <time dateTime={now.toISOString()}>{formatter.format(now)}</time> · Bogotá (UTC−5)
+            <time dateTime={now.toISOString()}>{formatter.format(now)}</time> · {timeZone}
           </small>
         </div>
         <ConnectionStatus />

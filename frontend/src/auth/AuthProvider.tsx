@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ApiError, api } from "../api/client";
+import { ApiError, SESSION_EXPIRED_EVENT, api } from "../api/client";
 
 export type User = {
   id: number;
@@ -47,6 +47,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  // Una respuesta 401 de cualquier pantalla indica que la sesión terminó en el servidor.
+  useEffect(() => {
+    const onExpired = () => void refresh();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, [refresh]);
 
   const login = useCallback(

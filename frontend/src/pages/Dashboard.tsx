@@ -3,6 +3,7 @@ import { batchSummary, hourlyKg, lines, metrics, orders, runningBatches, type Or
 import { StatusBadge, toneBar, toneSoft, toneText } from "../components/StatusBadge";
 import { href } from "../router";
 import { useBackendStatus } from "../system/BackendStatusProvider";
+import { PlantContextCard } from "../org/PlantContextCard";
 
 const icons = { package: PackageCheck, gauge: Gauge, activity: Activity, alert: AlertTriangle };
 const orderTone: Record<OrderStatus, Tone> = { "En proceso": "accent", "Por liberar": "info", Programada: "neutral", Detenida: "danger" };
@@ -152,6 +153,8 @@ export function Dashboard() {
           </a>
         </div>
       </div>
+
+      <PlantContextCard />
 
       <section className="mt-6 grid gap-4 sm:mt-7 sm:grid-cols-2 xl:grid-cols-4" aria-label="Indicadores del turno">
         {metrics.map(({ label, value, unit, delta, deltaTone, tone, icon }) => {

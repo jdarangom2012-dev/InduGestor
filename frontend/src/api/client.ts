@@ -40,6 +40,9 @@ export function toApiError(status: number, body: unknown, requestId: string | nu
   return new ApiError(status, data.message ?? fallbackMessage(status), data.code, fields, data.correlation_id ?? requestId ?? undefined);
 }
 
+/** Se emite cuando la API responde 401 (sin sesión): la interfaz vuelve a verificar la sesión. */
+export const SESSION_EXPIRED_EVENT = "indugestor:session-expired";
+
 export const NETWORK_ERROR_MESSAGE = "No se pudo conectar con el servidor. Revisa la red e inténtalo de nuevo.";
 
 function readCookie(name: string) {
@@ -51,7 +54,10 @@ async function ensureCsrf() {
   return readCookie("csrftoken") ?? "";
 }
 
-export async function api<T>(path: string, options: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
+export async function api<T>(
+  path: string,
+  options: { method?: string; body?: unknown; timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<T> {
   const method = options.method ?? "GET";
   const headers: Record<string, string> = { Accept: "application/json" };
   if (method !== "GET") {
@@ -61,21 +67,28 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   let response: Response;
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), options.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  const cancel = () => controller.abort();
+  options.signal?.addEventListener("abort", cancel);
   try {
     response = await fetch(`${BASE}${path}`, {
       method,
       headers,
       credentials: "include",
+      // Datos operativos: sin caché HTTP del navegador (evita esperas entre consultas idénticas simultáneas).
+      cache: "no-store",
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: controller.signal,
     });
   } catch {
+    if (options.signal?.aborted) throw new ApiError(0, "Consulta cancelada.", "aborted");
     throw new ApiError(0, NETWORK_ERROR_MESSAGE, "network");
   } finally {
     window.clearTimeout(timer);
+    options.signal?.removeEventListener("abort", cancel);
   }
   if (response.status === 204) return undefined as T;
   const data: unknown = await response.json().catch(() => ({}));
+  if (response.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
   if (!response.ok) throw toApiError(response.status, data, response.headers.get("X-Request-ID"));
   return data as T;
 }

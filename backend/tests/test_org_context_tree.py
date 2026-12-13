@@ -17,6 +17,7 @@ def test_contexto_por_defecto_y_cambio_auditado(viewer: Any, org: dict[str, Any]
     context = client.get("/api/v1/me/context/").json()
     assert {c["code"] for c in context["companies"]} == {"EMP-A", "EMP-B"}
     assert context["company"]["code"] == "EMP-A"
+    assert {"country", "timezone"} <= set(context["company"])
     assert context["plant"]["code"] in {"P1", "P2"}
     assert "organization.view_company" in context["permissions"]
 

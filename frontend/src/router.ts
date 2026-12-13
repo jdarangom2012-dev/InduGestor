@@ -2,10 +2,16 @@ import { useEffect, useState } from "react";
 
 export type Route =
   | "/" | "/produccion" | "/ordenes" | "/ordenes/nueva" | "/materiales" | "/calidad" | "/personal" | "/configuracion"
-  | "/sistema" | "/cambiar-clave" | "/login" | "/recuperar" | "/restablecer";
+  | "/sistema" | "/cambiar-clave" | "/login" | "/recuperar" | "/restablecer"
+  | "/maestros/organizacion" | "/maestros/organizacion/empresas" | "/maestros/organizacion/sedes"
+  | "/maestros/organizacion/plantas" | "/maestros/organizacion/areas" | "/maestros/organizacion/lineas"
+  | "/maestros/organizacion/turnos";
 const known: Route[] = [
   "/", "/produccion", "/ordenes", "/ordenes/nueva", "/materiales", "/calidad", "/personal", "/configuracion",
   "/sistema", "/cambiar-clave", "/login", "/recuperar", "/restablecer",
+  "/maestros/organizacion", "/maestros/organizacion/empresas", "/maestros/organizacion/sedes",
+  "/maestros/organizacion/plantas", "/maestros/organizacion/areas", "/maestros/organizacion/lineas",
+  "/maestros/organizacion/turnos",
 ];
 export const publicRoutes: Route[] = ["/login", "/recuperar", "/restablecer"];
 
@@ -15,14 +21,20 @@ const parse = () => {
   return { route, params: new URLSearchParams(query) };
 };
 
-/** Enrutador mínimo por hash, suficiente para el prototipo. */
+/** Enrutador mínimo por hash. Los filtros viven en la consulta (#/ruta?clave=valor) para compartir y recuperar vistas. */
 export function useRoute() {
   const [state, setState] = useState(parse);
   useEffect(() => {
+    let previous = parse().route;
     const onChange = () => {
-      setState(parse());
-      window.scrollTo({ top: 0 });
-      document.getElementById("main")?.focus({ preventScroll: true });
+      const next = parse();
+      setState(next);
+      // Solo un cambio de pantalla mueve el foco; cambiar filtros conserva el foco del usuario.
+      if (next.route !== previous) {
+        window.scrollTo({ top: 0 });
+        document.getElementById("main")?.focus({ preventScroll: true });
+      }
+      previous = next.route;
     };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
@@ -30,4 +42,29 @@ export function useRoute() {
   return state;
 }
 
-export const href = (route: Route) => `#${route}`;
+export const href = (route: Route, params?: Record<string, string | null | undefined>) => {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params ?? {})) if (value) query.set(key, value);
+  const text = query.toString();
+  return `#${route}${text ? `?${text}` : ""}`;
+};
+
+/**
+ * Cambia parámetros de la URL actual. `replace` evita llenar el historial (p. ej. al escribir en la búsqueda).
+ * Un valor vacío o null elimina el parámetro.
+ */
+export function updateParams(changes: Record<string, string | null | undefined>, options: { replace?: boolean } = {}) {
+  const { route, params } = parse();
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null || value === undefined || value === "") params.delete(key);
+    else params.set(key, value);
+  }
+  const text = params.toString();
+  const target = `#${route}${text ? `?${text}` : ""}`;
+  if (options.replace) {
+    window.history.replaceState(window.history.state, "", target);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  } else {
+    window.location.hash = target;
+  }
+}
