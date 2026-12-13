@@ -11,7 +11,9 @@ BACKEND = Path(__file__).resolve().parent.parent
 SAFE_KEY = "k" * 60
 
 
-def load_settings(**overrides: str) -> subprocess.CompletedProcess[str]:
+def load_settings(
+    show: str = "settings.APP_ENV", **overrides: str
+) -> subprocess.CompletedProcess[str]:
     env = {
         key: value
         for key, value in os.environ.items()
@@ -26,9 +28,7 @@ def load_settings(**overrides: str) -> subprocess.CompletedProcess[str]:
         "POSTGRES_PASSWORD": "solo-prueba",
     }
     env |= overrides
-    code = (
-        "import django; django.setup(); from django.conf import settings; print(settings.APP_ENV)"
-    )
+    code = f"import django; django.setup(); from django.conf import settings; print({show})"
     return subprocess.run(
         [sys.executable, "-c", code],
         check=False,
@@ -80,3 +80,14 @@ def test_red_interna_invalida_se_rechaza() -> None:
     result = load_settings(INTERNAL_NETWORKS="10.0.0.0/8,no-es-red")
     assert result.returncode != 0
     assert "INTERNAL_NETWORKS" in result.stderr
+
+
+def test_conexiones_no_persistentes_por_defecto() -> None:
+    """runserver crea un hilo por solicitud: conexiones persistentes agotarían PostgreSQL."""
+    result = load_settings(show='settings.DATABASES["default"]["CONN_MAX_AGE"]')
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "0"
+    result = load_settings(
+        show='settings.DATABASES["default"]["CONN_MAX_AGE"]', POSTGRES_CONN_MAX_AGE="60"
+    )
+    assert result.stdout.strip() == "60"

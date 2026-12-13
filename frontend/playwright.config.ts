@@ -7,6 +7,9 @@ import { defineConfig, devices } from "@playwright/test";
  *   `E2E_BROWSER_CHANNEL=chrome` usa el Chrome instalado (no descarga navegadores).
  * - CI: sin E2E_BASE_URL, Playwright arranca Django (puerto 8000) y Vite (5173).
  * Credenciales: E2E_USERNAME y E2E_PASSWORD (superusuario creado para la prueba; nunca en Git).
+ * Sin reintentos: un fallo intermitente debe verse, no ocultarse.
+ * `e2e/db-connections.mjs` falla si el flujo deja conexiones de PostgreSQL abiertas
+ * (`E2E_PYTHON` = intérprete del backend; por defecto `python`).
  */
 const external = process.env.E2E_BASE_URL;
 const baseURL = external ?? "http://localhost:5173";
@@ -17,7 +20,8 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
   workers: 1,
-  retries: process.env.CI ? 1 : 0,
+  retries: 0,
+  globalSetup: "./e2e/db-connections.mjs",
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL,
@@ -32,8 +36,10 @@ export default defineConfig({
     ? undefined
     : [
         {
-          command: "python manage.py runserver 127.0.0.1:8000 --noreload",
+          command: `${process.env.E2E_PYTHON || "python"} manage.py runserver 127.0.0.1:8000 --noreload`,
           cwd: "../backend",
+          // runserver usa un hilo por solicitud: sin conexiones persistentes.
+          env: { POSTGRES_CONN_MAX_AGE: "0" },
           url: "http://127.0.0.1:8000/api/v1/health/",
           reuseExistingServer: false,
           timeout: 60_000,

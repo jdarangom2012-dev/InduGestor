@@ -8,6 +8,9 @@ const USER = process.env.E2E_USERNAME ?? "e2e";
 const PASSWORD = process.env.E2E_PASSWORD ?? "";
 const RUN = Date.now().toString(36).toUpperCase().slice(-5);
 const CODE = `E2E-${RUN}`;
+/** Límites del flujo completo (en desarrollo, React StrictMode monta dos veces cada vista). */
+const MAX_SAME_REQUEST = 12;
+const MAX_API_REQUESTS = 400;
 
 async function openPanel(page: Page, button: RegExp, title: string) {
   await page.getByRole("button", { name: button }).click();
@@ -30,6 +33,15 @@ async function goTo(page: Page, label: string) {
 
 test("crea la jerarquía Empresa → Sede → Planta → Área → Línea → Turno", async ({ page }) => {
   test.skip(!PASSWORD, "Define E2E_PASSWORD para ejecutar la prueba E2E.");
+
+  // Registro de solicitudes a la API para detectar ciclos de consultas o montajes repetidos.
+  const calls = new Map<string, number>();
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith("/api/")) return;
+    const key = `${request.method()} ${url.pathname}${url.search}`;
+    calls.set(key, (calls.get(key) ?? 0) + 1);
+  });
 
   await page.goto("/#/login");
   await page.getByLabel("Usuario o correo").fill(USER);
@@ -148,4 +160,15 @@ test("crea la jerarquía Empresa → Sede → Planta → Área → Línea → Tu
   for (const text of [CODE, "S1", "P1", "PROD", "MEZ", "L-01"]) {
     await expect(tree.getByText(text, { exact: true })).toBeVisible();
   }
+
+  // Sin ciclos: tras 2 s de inactividad no hay solicitudes nuevas, ninguna consulta idéntica
+  // se repite de forma descontrolada y el total del flujo es acotado.
+  const settled = [...calls.values()].reduce((sum, value) => sum + value, 0);
+  await page.waitForTimeout(2000);
+  const total = [...calls.values()].reduce((sum, value) => sum + value, 0);
+  const [busiest, most] = [...calls.entries()].sort((x, y) => y[1] - x[1])[0];
+  console.log(`[e2e] Solicitudes a la API: ${total}; la más repetida (${most}×): ${busiest}`);
+  expect(total, "solicitudes nuevas con la página en reposo").toBe(settled);
+  expect(most, `consulta repetida: ${busiest}`).toBeLessThanOrEqual(MAX_SAME_REQUEST);
+  expect(total, "total de solicitudes a la API en el flujo").toBeLessThanOrEqual(MAX_API_REQUESTS);
 });

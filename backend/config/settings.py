@@ -104,7 +104,11 @@ DATABASES = {
         "PASSWORD": _POSTGRES_PASSWORD,
         "HOST": env("POSTGRES_HOST", default="localhost"),
         "PORT": env("POSTGRES_PORT", default="5432"),
-        "CONN_MAX_AGE": env.int("POSTGRES_CONN_MAX_AGE", default=60),
+        # 0 = una conexión por solicitud (valor de Django). El servidor de desarrollo
+        # (runserver) atiende cada solicitud en un hilo nuevo: con conexiones persistentes cada
+        # hilo deja la suya abierta hasta vencer y una ráfaga agota max_connections. Usar un
+        # valor > 0 solo con un servidor de producción de procesos/hilos reutilizados.
+        "CONN_MAX_AGE": env.int("POSTGRES_CONN_MAX_AGE", default=0),
         "CONN_HEALTH_CHECKS": True,
         "OPTIONS": {"connect_timeout": env.int("POSTGRES_CONNECT_TIMEOUT", default=5)},
     }

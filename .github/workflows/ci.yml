@@ -115,6 +115,8 @@ jobs:
       DJANGO_SECRET_KEY: ci-only-not-secret-${{ github.run_id }}-${{ github.run_attempt }}-xxxxxxxxxxxxxxxx
       POSTGRES_HOST: localhost
       POSTGRES_PASSWORD: ci-only
+      # runserver atiende cada solicitud en un hilo nuevo: sin conexiones persistentes.
+      POSTGRES_CONN_MAX_AGE: "0"
       E2E_USERNAME: e2e
       # Clave efímera de este job (base de datos desechable); no es un secreto.
       E2E_PASSWORD: ci-e2e-${{ github.run_id }}-${{ github.run_attempt }}
@@ -149,6 +151,7 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
       # Playwright arranca Django (:8000) y Vite (:5173) y recorre Empresa → Sede → Planta → Área → Línea → Turno.
+      # Sin reintentos; falla si el flujo deja conexiones de PostgreSQL abiertas o repite consultas.
       - working-directory: frontend
         run: npm run e2e -- --trace off
       - if: failure()

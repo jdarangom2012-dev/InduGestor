@@ -123,6 +123,7 @@ Contrato: [`docs/openapi/openapi-v1.yaml`](openapi/openapi-v1.yaml). Todas las r
 | `DJANGO_CORS_ALLOWED_ORIGINS` / `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost:5173,...` | Orígenes del frontend |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_HOST` / `POSTGRES_PORT` | `indugestor` / `indugestor` / — / `localhost` / `5432` | Conexión a PostgreSQL (clave obligatoria en producción) |
 | `POSTGRES_CONNECT_TIMEOUT` | `5` | Segundos máximos para abrir la conexión |
+| `POSTGRES_CONN_MAX_AGE` | `0` | Segundos que se reutiliza una conexión. Debe ser 0 con `runserver` (un hilo y una conexión por solicitud); un valor mayor solo con un servidor de producción que reutilice procesos o hilos |
 | `APP_BUILD_SHA` | `dev` | Hash del commit; lo fija CI o el `docker build` |
 | `INTERNAL_NETWORKS` | `127.0.0.1/32,::1/128` | CIDR de clientes con acceso a `ready` y `meta` en producción |
 | `TRUSTED_PROXIES` | (vacío) | CIDR de proxies inversos cuya cabecera `X-Forwarded-For` se acepta |

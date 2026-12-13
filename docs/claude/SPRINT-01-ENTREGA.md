@@ -1,6 +1,6 @@
 # Sprint 01: entrega de Claude (13 de diciembre de 2026)
 
-Pendiente de revisión arquitectónica (Codex) y aceptación del orquestador (Juan). Rama `claude/project-thread-767gwq`.
+Pendiente de la segunda revisión arquitectónica (Codex) y de la aceptación del orquestador (Juan). Rama `claude/project-thread-767gwq`. Las correcciones de la primera revisión están en la sección 11.
 
 ## 1. Resultado
 
@@ -52,12 +52,12 @@ No se tocaron el logo aprobado, el login ni el identificador entero de usuario.
 | `Area` | `plant + code` | `parent` opcional de la misma planta (FK compuesta), `sort_order`. |
 | `ProductionLine` | `plant + code` | `area` de la misma planta (FK compuesta), capacidad `Decimal`. |
 | `Shift` / `ShiftBreak` | `plant + code` | Horas locales, vigencia, `crosses_midnight`; CHECK de duración y vigencia. |
-| `OrganizationAccess` | `user + company` / `user + plant` | Alcance del usuario (administración de Django, auditado). |
+| `OrganizationAccess` | `user + company` / `user + plant` | Alcance del usuario (administración de Django, auditado). PostgreSQL exige que la planta pertenezca a la empresa del acceso. |
 | `UserContext` | `user` | Empresa y planta activas (preferencia de interfaz). |
 
 Campos comunes: `id` UUID público, `created_at`/`updated_at` (UTC), `created_by`/`updated_by`, `is_active`, `deactivated_at/by/reason`. Las FK usan `PROTECT`. Índices por padre y estado.
 
-Migraciones: `organization.0001_initial`, `0002_composite_keys` (FK compuestas diferidas en SQL), `0003_roles` (grupos **Administrador corporativo** y **Administrador de planta**; permisos de consulta a los grupos existentes); `audit.0002_organization_events`. Aplican en base vacía (CI) y sobre la base del Sprint 00 (local).
+Migraciones: `organization.0001_initial`, `0002_composite_keys` (FK compuestas diferidas en SQL), `0003_roles` (grupos **Administrador corporativo** y **Administrador de planta**; permisos de consulta a los grupos existentes); `0004_access_company_integrity` (copia verificada `Plant.company` y FK compuestas que impiden un acceso con planta de otra empresa); `audit.0002_organization_events`. Aplican en base vacía (CI) y sobre la base del Sprint 00 (local).
 
 ## 5. Endpoints y OpenAPI
 
@@ -94,10 +94,10 @@ Se auditan creación, edición (valores anterior y nuevo), activación, desactiv
 
 | Verificación | Resultado |
 | --- | --- |
-| Backend `pytest` (PostgreSQL 18) | 162 aprobadas (65 funciones de prueba nuevas del módulo y del contrato, más la regresión del Sprint 00). |
+| Backend `pytest` (PostgreSQL 18) | 171 aprobadas (74 funciones de prueba nuevas del módulo, del contrato y de configuración, más la regresión del Sprint 00). |
 | `ruff check`, `ruff format --check`, `manage.py check`, `makemigrations --check` | Sin hallazgos. |
 | Frontend `npm run typecheck`, `npm test` (Vitest), `npm run build` | Sin errores; 41 pruebas aprobadas. |
-| E2E Playwright (Chrome, Django + PostgreSQL reales) | Aprobada: Empresa → código duplicado → cambio de contexto → Sede → Planta → Áreas padre e hija → Línea → Turno diurno y nocturno → solape rechazado → vista jerárquica. |
+| E2E Playwright (Chrome, Django + PostgreSQL reales) | Aprobada: Empresa → código duplicado → cambio de contexto → Sede → Planta → Áreas padre e hija → Línea → Turno diurno y nocturno → solape rechazado → vista jerárquica. Sin reintentos; además falla si el flujo deja conexiones de PostgreSQL abiertas o repite consultas a la API. |
 | OpenAPI | Válido (OpenAPI 3.1) y cubierto por prueba. |
 | `docker compose ... --profile app config --quiet` | Válido. |
 | `scripts/check_secrets.py` | Sin secretos. |
@@ -141,3 +141,43 @@ cd frontend; npm run dev
 - **Turnos semanales:** un turno aplica todos los días de su vigencia; días de la semana quedan para el backlog.
 - `@playwright/test` es la única dependencia nueva (desarrollo). En local se puede usar el Chrome instalado (`E2E_BROWSER_CHANNEL=chrome`).
 - Backlog propuesto: importación/exportación de maestros, filtros guardados por usuario, auditoría consultable en la interfaz para auditores, días de la semana en turnos.
+
+## 11. Correcciones tras la primera revisión de Codex
+
+### Bloqueante: E2E en rojo por agotamiento de conexiones de PostgreSQL
+
+**Causa raíz.** `POSTGRES_CONN_MAX_AGE` valía 60 por defecto (desde el Sprint 00), es decir, conexiones persistentes durante 60 s. El E2E levanta Django con `runserver`, que atiende **cada solicitud en un hilo nuevo**. Cada hilo abría su propia conexión y, al terminar la solicitud, Django no la cerraba porque aún no había vencido; el hilo terminaba y la conexión quedaba abierta sin dueño hasta vencer o hasta que el recolector la liberara. Con las solicitudes simultáneas del navegador, el flujo acumuló conexiones hasta las 100 de PostgreSQL (`too many clients already`); desde ahí, turnos, histórico, login y `/ready/` fallaron. Django desaconseja las conexiones persistentes con el servidor de desarrollo por este motivo.
+
+Reproducido en local: 80 solicitudes a `/ready/` con 8 en paralelo dejaron 43 conexiones abiertas con `CONN_MAX_AGE=60` y ninguna con `0`. El E2E completo deja 39 conexiones abiertas con el valor anterior y 0 con el nuevo.
+
+**No había ciclo de solicitudes en React.** El flujo completo hace 117 solicitudes a la API; la más repetida es `organization/catalogs/` (8 veces, una por formulario abierto, con el doble montaje de StrictMode en desarrollo) y con la página en reposo no se emite ninguna.
+
+**Corrección.**
+
+- `config/settings.py`: `CONN_MAX_AGE` por defecto 0 (valor de Django). Un valor mayor solo con un servidor de producción que reutilice procesos o hilos. Documentado en `.env.example` y `docs/INSTALL.md`. Esto también corrige la pila de desarrollo de Compose, que usa `runserver`.
+- CI (job E2E) y `playwright.config.ts` fijan `POSTGRES_CONN_MAX_AGE=0` explícitamente para el servidor de prueba.
+- Sin reintentos en Playwright (`retries: 0`): un fallo se ve en el primer intento.
+- No se aumentó `max_connections`.
+
+**Comprobaciones nuevas.**
+
+- `frontend/e2e/db-connections.mjs` (global setup/teardown de Playwright, con los servidores en marcha): cuenta las conexiones de clientes a la base al empezar y al terminar el flujo y falla si crecen más de 5. Con el valor anterior falla (39 conexiones); con el nuevo pasa (0).
+- `frontend/e2e/organization.spec.ts`: registra las solicitudes a la API y falla si hay solicitudes con la página en reposo, si una misma consulta se repite más de 12 veces o si el flujo supera 400.
+- `backend/tests/test_settings.py::test_conexiones_no_persistentes_por_defecto`.
+
+### Importante: integridad de OrganizationAccess
+
+La regla "la planta del acceso pertenece a su empresa" estaba solo en `clean()`. Ahora la hace cumplir PostgreSQL (migración `organization.0004_access_company_integrity`):
+
+- `Plant.company`: copia de `site.company`, asignada siempre desde la sede en `save()`, no editable. La FK compuesta `(site_id, company_id) → sede (id, company_id)` impide que difiera de la sede (y que una sede cambie de empresa dejando atrás sus plantas).
+- FK compuesta `(plant_id, company_id)` de `OrganizationAccess` → `planta (id, company_id)`. Con `plant_id` nulo (acceso a toda la empresa) no aplica.
+- `clean()` se conserva solo para mostrar el mensaje en el formulario de administración.
+
+Pruebas nuevas en `backend/tests/test_org_access_integrity.py` (8): `objects.create`, `bulk_create`, `update` de empresa y de planta, e `INSERT` SQL directo con "empresa A + planta de B" son rechazados por la base de datos (se verifica el nombre de la restricción); los accesos válidos se aceptan; la empresa de la planta se toma de la sede; la copia no puede diferir de la sede; y `clean()` mantiene el mensaje del formulario. La migración se aplicó y revirtió sobre la base local con datos.
+
+### Pruebas nuevas o modificadas en esta corrección
+
+- Nuevas: `backend/tests/test_org_access_integrity.py` (8 pruebas), `test_settings.py::test_conexiones_no_persistentes_por_defecto`, `frontend/e2e/db-connections.mjs`.
+- Modificadas: `backend/tests/test_settings.py` (el auxiliar `load_settings` permite consultar otro valor), `frontend/e2e/organization.spec.ts` (control de solicitudes), `frontend/playwright.config.ts` (sin reintentos, comprobación global, `POSTGRES_CONN_MAX_AGE=0`).
+
+Sin cambios en logo, login ni identificador de usuario, y sin funciones de sprints posteriores.

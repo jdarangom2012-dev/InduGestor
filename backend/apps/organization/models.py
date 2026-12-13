@@ -154,6 +154,8 @@ class Site(OrganizationalModel):
         ordering = ["name"]
         constraints = [
             models.UniqueConstraint("company", Lower("code"), name="org_site_code_ci_uniq"),
+            # Destino de la FK compuesta de Plant (site, company).
+            models.UniqueConstraint(fields=["id", "company"], name="org_site_id_company_uniq"),
         ]
         indexes = [
             models.Index(fields=["company", "is_active"], name="org_site_company_active_idx"),
@@ -167,6 +169,16 @@ class Plant(OrganizationalModel):
     site = models.ForeignKey(
         Site, verbose_name="sede", on_delete=models.PROTECT, related_name="plants"
     )
+    # Copia de site.company que PostgreSQL verifica con la FK compuesta (site, company) →
+    # sede (id, company). Permite que OrganizationAccess exija en la base de datos que la
+    # planta pertenezca a la empresa del acceso. Se asigna siempre desde la sede.
+    company = models.ForeignKey(
+        Company,
+        verbose_name="empresa",
+        on_delete=models.PROTECT,
+        related_name="+",
+        editable=False,
+    )
     code = code_field()
     name = models.CharField("nombre", max_length=150)
     description = models.TextField("descripción", max_length=1000, blank=True)
@@ -178,11 +190,18 @@ class Plant(OrganizationalModel):
         ordering = ["name"]
         constraints = [
             models.UniqueConstraint("site", Lower("code"), name="org_plant_code_ci_uniq"),
+            # Destino de la FK compuesta de OrganizationAccess (plant, company).
+            models.UniqueConstraint(fields=["id", "company"], name="org_plant_id_company_uniq"),
         ]
         indexes = [
             models.Index(fields=["site", "is_active"], name="org_plant_site_active_idx"),
             models.Index(fields=["name"], name="org_plant_name_idx"),
         ]
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        if self.site_id:
+            self.company_id = self.site.company_id
+        super().save(*args, **kwargs)  # type: ignore[arg-type]
 
 
 class Area(OrganizationalModel):
@@ -394,7 +413,9 @@ class OrganizationAccess(models.Model):
         return f"{self.user} → {self.company.trade_name} ({scope})"
 
     def clean(self) -> None:
-        if self.plant_id and self.plant.site.company_id != self.company_id:  # type: ignore[union-attr]
+        # Mensaje amable para el formulario; la regla la hace cumplir PostgreSQL con la FK
+        # compuesta org_access_plant_same_company_fk (migración 0004).
+        if self.plant_id and self.plant.company_id != self.company_id:  # type: ignore[union-attr]
             raise ValidationError({"plant": "La planta no pertenece a la empresa indicada."})
 
 
