@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "indugestor-backend"
 version = "0.1.0"
@@ -19,6 +23,10 @@ dev = [
   "ruff>=0.14,<1",
   "mypy>=1.18,<2",
 ]
+
+# Proyecto Django (no se publica como paquete): `pip install -e ".[dev]"` solo instala dependencias.
+[tool.setuptools]
+packages = []
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"

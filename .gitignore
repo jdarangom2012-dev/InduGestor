@@ -45,3 +45,7 @@ ScriptDB.sql
 ScriptDBIndugertor.txt
 legacy/**/*.sql
 *.tsbuildinfo
+
+# Empaquetado Python
+*.egg-info/
+build/
