@@ -1,56 +1,130 @@
-# Sprint 05: Recetas, fórmulas y versiones
+# Sprint 05: Recetas, fórmulas y control de versiones
 
-## Calendario
+## Mandato para Claude
 
-- Inicio: martes, 16 de marzo de 2027.
-- Cierre: sábado, 27 de marzo de 2027.
-- Sesiones: martes, 16 de marzo de 2027; jueves, 18 de marzo de 2027; sábado, 20 de marzo de 2027; martes, 23 de marzo de 2027; jueves, 25 de marzo de 2027; sábado, 27 de marzo de 2027.
+Implementar únicamente el alcance de este documento. No cambiar el logo, la arquitectura Django/React/PostgreSQL ni la frontera MES-HMI sin un ADR aprobado por el arquitecto y el orquestador. Si una regla es ambigua, registrar la pregunta; no inventar comportamiento productivo.
 
-## Objetivo
+## Objetivo y resultado de negocio
 
-Gestionar especificaciones de producción aprobables y trazables.
+Gestionar especificaciones productivas aprobadas e inmutables para industrias de mezclas, procesos y manufactura.
 
-## Entregables
+## Dependencias de entrada
 
-- Recetas, componentes, cantidades, tolerancias, versiones, aprobación, vigencia y clonación.
+- Sprints anteriores aceptados y migraciones aplicadas.
+- Diseño visual y componentes compartidos vigentes.
+- Contexto multiempresa y permisos respetados en todas las consultas aplicables.
+- Datos de prueba sin información real de clientes ni direcciones PLC reales.
 
-## Criterios de aceptación
+## Historias de usuario
 
-- Una orden usa una versión inmutable.
-- Las sumas y tolerancias se validan.
-- Todo cambio aprobado conserva historial.
+- Como formulador, creo una receta borrador con componentes y parámetros.
+- Como aprobador, reviso diferencias y apruebo o rechazo una versión.
+- Como planificador, selecciono únicamente versiones vigentes y aprobadas.
+- Como auditor, reconstruyo exactamente qué especificación se usó.
 
-## Calidad obligatoria
+## Funcionalidad y pantallas
 
-- Pruebas automatizadas proporcionales al riesgo.
-- Revisión arquitectónica antes de integrar.
-- Migraciones reversibles o con plan explícito de recuperación.
-- Accesibilidad básica y estados de carga, vacío, error y sin conexión.
-- Documentación de API, configuración y decisiones relevantes.
-- Sin secretos, direcciones PLC reales ni datos sensibles en el repositorio.
+- Recetas: listado por producto, estado y vigencia.
+- Editor de versión con componentes, cantidades, secuencia y tolerancias.
+- Comparador entre versiones.
+- Flujo de revisión, aprobación, rechazo y obsolescencia.
+- Parámetros de proceso y documentos adjuntos.
+- Vista de solo lectura de versión aprobada.
 
-## Plan por sesión
+Todas las pantallas deben incluir búsqueda cuando aplique, filtros persistentes en la URL, paginación del servidor, ordenamiento permitido, estados de carga/vacío/error/sin permiso y confirmación para acciones destructivas.
 
-| Sesión | Fecha | Resultado esperado |
-| ---: | --- | --- |
-| 1 | martes, 16 de marzo de 2027 | Planeación, contratos y riesgos |
-| 2 | jueves, 18 de marzo de 2027 | Implementación vertical inicial |
-| 3 | sábado, 20 de marzo de 2027 | Integración y demostración parcial |
-| 4 | martes, 23 de marzo de 2027 | Segunda parte y correcciones |
-| 5 | jueves, 25 de marzo de 2027 | Pruebas, seguridad y documentación |
-| 6 | sábado, 27 de marzo de 2027 | Demostración, aceptación y retrospectiva |
+## Modelo de datos mínimo
 
-## Riesgos a revisar
+- Recipe: company, code, product_id, name, recipe_type, active.
+- RecipeVersion: recipe, version_no, status draft/in_review/approved/rejected/obsolete, batch_size, uom, yield_percent, effective dates, created_by, approved_by.
+- RecipeComponent: version, sequence, material, quantity, uom, lower/upper_tolerance, phase, optional.
+- ProcessParameter: version, equipment_type opcional, code, target, min, max, uom.
+- ApprovalDecision and attachment metadata.
 
-- Dependencias externas o equipos físicos no disponibles.
-- Cambios que afecten contratos entre MES y HMI Lite.
-- Rendimiento, concurrencia y recuperación ante fallos.
-- Seguridad de permisos, datos y escrituras industriales.
+Reglas técnicas comunes: UUID como identificador público; timestamps UTC; created_by/updated_by cuando aplique; baja lógica para maestros; restricciones e índices en base de datos además de validación de API; Decimal para cantidades industriales.
 
-## Evidencia de cierre
+## API requerida
 
-- Enlace al pull request o commit aceptado.
-- Resultado de pruebas.
-- Capturas o demostración del flujo.
-- Riesgos pendientes y decisión del orquestador.
+- /api/v1/recipes/ CRUD.
+- POST /recipes/{id}/versions/ y clone.
+- PUT /recipe-versions/{id}/components/ transaccional.
+- POST /recipe-versions/{id}/submit, approve, reject, obsolete.
+- GET /recipe-versions/{id}/compare/?other=.
+- GET /products/{id}/eligible-recipe-versions/?date=.
+
+Convenciones: JSON; nombres estables; paginación; errores con code, message, fields y correlation_id; transacciones en operaciones compuestas; OpenAPI actualizado; no filtrar stack traces.
+
+## Reglas de negocio
+
+- Versiones aprobadas son inmutables; cambios crean nueva versión.
+- Solo borrador se edita; en revisión queda bloqueado salvo devolución.
+- Cantidades positivas, unidades convertibles y material activo.
+- Tolerancia inferior <= objetivo <= superior.
+- Suma y rendimiento se validan según recipe_type configurable.
+- Aprobador no puede aprobar su propio cambio si política de doble control está activa.
+- Fecha de vigencia no se solapa con otra versión aprobada equivalente.
+
+## Permisos y auditoría
+
+- recipes.view, create, edit_draft, submit, approve, obsolete y compare.
+- Formulador no aprueba salvo política explícita.
+- Operador solo consulta versión asociada a su orden.
+
+Toda creación, cambio de estado, importación, exportación y modificación sensible debe registrar actor, fecha, contexto organizacional, entidad, resultado y correlation_id.
+
+## Pruebas obligatorias
+
+- Máquina de estados completa y transiciones inválidas.
+- Inmutabilidad de aprobadas.
+- Cálculos con Decimal, conversiones y redondeo.
+- Conflictos de vigencia.
+- Separación de funciones creador/aprobador.
+- Comparador de versiones y auditoría.
+
+Además: lint, type-check, pruebas unitarias y de API, build de React, ausencia de secretos y regresión de permisos. Ninguna prueba debe depender del orden de ejecución.
+
+## Datos y demostración de aceptación
+
+- Crear receta de 1.000 kg, enviarla, rechazarla, corregirla y aprobarla.
+- Clonar versión, cambiar componente y visualizar diferencias.
+- Intentar editar versión aprobada.
+- Consultar versión elegible por fecha.
+
+Claude debe entregar comandos reproducibles, usuario de demostración, evidencia de pruebas y pasos exactos de la demostración.
+
+## Fuera de alcance
+
+- Optimización matemática de fórmulas.
+- Costeo y precios.
+- Descarga automática al PLC, prevista más adelante.
+
+No implementar elementos fuera de alcance “por conveniencia”. Registrar propuestas en backlog.
+
+## Trabajo por sesión
+
+1. **Sesión 1:** Aprobar tipos de receta, estados y política de aprobación.
+2. **Sesión 2:** Implementar receta, versión y componentes.
+3. **Sesión 3:** Implementar parámetros, tolerancias y validaciones.
+4. **Sesión 4:** Implementar flujo de aprobación y comparador.
+5. **Sesión 5:** Construir UI, permisos y pruebas de precisión.
+6. **Sesión 6:** Demostración completa y aceptación.
+
+## Criterio de terminado
+
+- Todas las historias y reglas demostradas.
+- Migraciones aplican en base vacía y actualización.
+- API y UI usan permisos de backend.
+- Pruebas pasan localmente y en CI.
+- Documentación, OpenAPI y decisiones actualizadas.
+- Revisión arquitectónica sin hallazgos críticos.
+- Aceptación expresa del orquestador.
+
+## Entrega de Claude
+
+1. Resumen funcional.
+2. Archivos y migraciones modificados.
+3. Decisiones y supuestos.
+4. Comandos ejecutados y resultados.
+5. Evidencia de criterios de aceptación.
+6. Riesgos, deuda y trabajo no realizado.
 

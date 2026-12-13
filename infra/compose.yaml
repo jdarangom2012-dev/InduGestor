@@ -1,10 +1,15 @@
-# Servicios de desarrollo. Los puertos se publican solo en 127.0.0.1
-# para que PostgreSQL y Redis no queden expuestos a la red de la empresa.
-# Uso, desde la raíz del repositorio:
-#   docker compose --env-file .env -f infra/compose.yaml up -d
+# Servicios de InduGestor MES SOLO PARA DESARROLLO (imágenes de backend y frontend de desarrollo).
+# Versiones de imágenes fijadas al parche; los digest SHA-256 se fijarán para entregas. Los puertos se publican solo en 127.0.0.1
+# para que PostgreSQL, Redis y la aplicación no queden expuestos a la red de la empresa.
+#
+# Desde la raíz del repositorio:
+#   Solo PostgreSQL y Redis (backend y frontend nativos):
+#     docker compose --env-file .env -f infra/compose.yaml up -d
+#   Todo en contenedores (PostgreSQL, Redis, Django y React):
+#     docker compose --env-file .env -f infra/compose.yaml --profile app up -d --build
 services:
   postgres:
-    image: postgres:18
+    image: postgres:18.7-trixie
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-indugestor}
       POSTGRES_USER: ${POSTGRES_USER:-indugestor}
@@ -23,7 +28,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:8-alpine
+    image: redis:8.10.2-alpine
     ports:
       - "127.0.0.1:6379:6379"
     command: ["redis-server", "--appendonly", "yes"]
@@ -34,6 +39,52 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
+
+  backend:
+    profiles: ["app"]
+    build:
+      context: ../backend
+      target: development
+      args:
+        APP_BUILD_SHA: ${APP_BUILD_SHA:-dev}
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      DJANGO_CORS_ALLOWED_ORIGINS: ${DJANGO_CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      # Dentro de la red de Compose, PostgreSQL escucha en el puerto 5432 del servicio.
+      POSTGRES_DB: ${POSTGRES_DB:-indugestor}
+      POSTGRES_USER: ${POSTGRES_USER:-indugestor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      # REDIS_URL no se define: el paquete Python "redis" aún no es dependencia del backend
+      # (pendiente de decisión). Con un solo proceso de desarrollo basta la caché en memoria.
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    profiles: ["app"]
+    build:
+      context: ../frontend
+      target: development
+    environment:
+      API_PROXY_TARGET: http://backend:8000
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:

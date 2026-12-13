@@ -1,3 +1,4 @@
+import ipaddress
 from pathlib import Path
 
 import environ
@@ -8,6 +9,21 @@ env = environ.Env(DJANGO_DEBUG=(bool, False))
 environ.Env.read_env(BASE_DIR.parent / ".env")
 
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
+
+# Modo de ejecución: development, test, staging o production.
+# Sin valor: development si DJANGO_DEBUG=true; si no, production (la opción más restrictiva).
+APP_ENV = (env("APP_ENV", default="") or ("development" if DEBUG else "production")).strip().lower()
+_APP_ENVS = {"development", "test", "staging", "production"}
+if APP_ENV not in _APP_ENVS:
+    raise ImproperlyConfigured(f"APP_ENV debe ser uno de: {', '.join(sorted(_APP_ENVS))}.")
+if APP_ENV == "production" and DEBUG:
+    raise ImproperlyConfigured("DJANGO_DEBUG no puede estar activo cuando APP_ENV=production.")
+# Hash del commit compilado; lo entrega el pipeline o la imagen Docker.
+APP_BUILD_SHA = env("APP_BUILD_SHA", default="dev")
+# Redes que pueden consultar /api/v1/ready/ y /api/v1/meta/ en producción (CIDR).
+INTERNAL_NETWORKS = env.list("INTERNAL_NETWORKS", default=["127.0.0.1/32", "::1/128"])
+# Proxies inversos (CIDR) cuya cabecera X-Forwarded-For es confiable. Vacío: se usa REMOTE_ADDR.
+TRUSTED_PROXIES = env.list("TRUSTED_PROXIES", default=[])
 _DEV_SECRET_KEY = "unsafe-development-only"
 SECRET_KEY = env("DJANGO_SECRET_KEY", default="") or _DEV_SECRET_KEY
 if not DEBUG and SECRET_KEY in {_DEV_SECRET_KEY, "change-me"}:
@@ -39,6 +55,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "apps.common.correlation.CorrelationIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -67,15 +84,28 @@ TEMPLATES = [
 ]
 WSGI_APPLICATION = "config.wsgi.application"
 
+for _cidr in [*INTERNAL_NETWORKS, *TRUSTED_PROXIES]:
+    try:
+        ipaddress.ip_network(_cidr, strict=False)
+    except ValueError as _error:
+        raise ImproperlyConfigured(
+            f"Red no válida en INTERNAL_NETWORKS/TRUSTED_PROXIES: {_cidr}"
+        ) from _error
+
+_POSTGRES_PASSWORD = env("POSTGRES_PASSWORD", default="change-me")
+if APP_ENV == "production" and _POSTGRES_PASSWORD in {"", "change-me"}:
+    raise ImproperlyConfigured("POSTGRES_PASSWORD debe definirse en producción.")
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": env("POSTGRES_DB", default="indugestor"),
         "USER": env("POSTGRES_USER", default="indugestor"),
-        "PASSWORD": env("POSTGRES_PASSWORD", default="change-me"),
+        "PASSWORD": _POSTGRES_PASSWORD,
         "HOST": env("POSTGRES_HOST", default="localhost"),
         "PORT": env("POSTGRES_PORT", default="5432"),
-        "CONN_MAX_AGE": 60,
+        "CONN_MAX_AGE": env.int("POSTGRES_CONN_MAX_AGE", default=60),
+        "CONN_HEALTH_CHECKS": True,
+        "OPTIONS": {"connect_timeout": env.int("POSTGRES_CONNECT_TIMEOUT", default=5)},
     }
 }
 
@@ -93,6 +123,7 @@ SESSION_SAVE_EVERY_REQUEST = True
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_FAILURE_VIEW = "apps.common.errors.csrf_failure"
 
 # Correo (MAILERS de Django 6.1). En desarrollo se imprime en la consola del servidor.
 _EMAIL_BACKEND = env(
@@ -157,7 +188,11 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_THROTTLE_RATES": {"login": "20/min", "password_reset": "5/min"},
+    "EXCEPTION_HANDLER": "apps.common.errors.api_exception_handler",
 }
+
+# `python manage.py test` ejecuta la suite de pytest.
+TEST_RUNNER = "config.test_runner.PytestTestRunner"
 
 # Administración (Jazzmin sobre django.contrib.admin).
 JAZZMIN_SETTINGS = {

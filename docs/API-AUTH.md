@@ -12,6 +12,24 @@ Autenticación por **sesión de Django** (cookie `sessionid`, HttpOnly) y **toke
 | POST | `password/reset/` | No | `{email}`. Siempre 202, exista o no el correo. Envía un enlace que vence en 2 horas. |
 | POST | `password/reset/confirm/` | No | `{uid, token, new_password}`. El enlace solo sirve una vez. 400 `invalid_token`. |
 
+## Errores
+
+Todos los errores usan el formato común de la API v1 (ver `docs/openapi/openapi-v1.yaml`):
+
+```json
+{"code": "invalid_credentials", "message": "Usuario o contraseña incorrectos.", "fields": {}, "correlation_id": "5d9cb93f940b48ed841a2ce27d66d830"}
+```
+
+| Código | HTTP | Cuándo |
+| --- | --- | --- |
+| `validation_error` | 400 | Datos faltantes o inválidos; detalle por campo en `fields` (incluida la política de contraseña). |
+| `invalid_credentials` | 400 | Usuario o contraseña incorrectos. |
+| `locked` | 429 | Bloqueo temporal por intentos fallidos. |
+| `throttled` | 429 | Límite de solicitudes por IP. |
+| `invalid_token` | 400 | Enlace de recuperación inválido, vencido o ya usado. |
+| `not_authenticated` / `permission_denied` | 403 | Sin sesión o sin permiso. |
+| `csrf_failed` | 403 | Falta el token CSRF o no es válido. |
+
 ## Usuario (`me/`, `login/`)
 
 ```json

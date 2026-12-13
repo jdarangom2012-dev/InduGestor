@@ -1,7 +1,8 @@
-import { Activity, AlertTriangle, Clock3, FlaskConical, Gauge, Layers, PackageCheck, PauseCircle, PlayCircle, Plus } from "lucide-react";
+import { Activity, AlertTriangle, Clock3, FlaskConical, Gauge, Info, Layers, PackageCheck, PauseCircle, PlayCircle, Plus, RefreshCw, WifiOff } from "lucide-react";
 import { batchSummary, hourlyKg, lines, metrics, orders, runningBatches, type OrderStatus, type Tone } from "../data/mock";
 import { StatusBadge, toneBar, toneSoft, toneText } from "../components/StatusBadge";
 import { href } from "../router";
+import { useBackendStatus } from "../system/BackendStatusProvider";
 
 const icons = { package: PackageCheck, gauge: Gauge, activity: Activity, alert: AlertTriangle };
 const orderTone: Record<OrderStatus, Tone> = { "En proceso": "accent", "Por liberar": "info", Programada: "neutral", Detenida: "danger" };
@@ -106,14 +107,41 @@ function BatchPanel() {
   );
 }
 
+const clock = new Intl.DateTimeFormat("es-CO", { timeStyle: "short", timeZone: "America/Bogota" });
+
+/** Aviso de servidor degradado: los datos visibles pueden estar desactualizados. */
+function DegradedBanner() {
+  const { state, lastOkAt, checking, check } = useBackendStatus();
+  if (state !== "disconnected" && state !== "error") return null;
+  const offline = state === "disconnected";
+  return (
+    <div role="alert" className={`mb-6 flex flex-col gap-3 rounded-2xl border px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between ${offline ? "border-warning/40 bg-warning-soft text-warning" : "border-danger/40 bg-danger-soft text-danger"}`}>
+      <p className="flex items-start gap-2.5 text-sm font-medium">
+        {offline ? <WifiOff size={18} className="mt-px shrink-0" aria-hidden="true" /> : <AlertTriangle size={18} className="mt-px shrink-0" aria-hidden="true" />}
+        <span>
+          <b>{offline ? "Sin conexión con el servidor." : "El servidor no está disponible por completo."}</b>{" "}
+          La información puede estar desactualizada{lastOkAt ? ` (última respuesta correcta a las ${clock.format(lastOkAt)})` : ""}.
+        </span>
+      </p>
+      <button type="button" onClick={() => void check()} disabled={checking} className="ig-touch inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-current px-4 text-sm font-semibold disabled:opacity-60">
+        <RefreshCw size={16} className={checking ? "animate-spin" : ""} aria-hidden="true" />{checking ? "Verificando…" : "Reintentar"}
+      </button>
+    </div>
+  );
+}
+
 export function Dashboard() {
   return (
     <>
+      <DegradedBanner />
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="text-sm font-semibold text-accent-text">Centro de operaciones</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-heading sm:text-3xl">Resumen de planta</h1>
           <p className="mt-2 text-sm text-muted">Estado operativo consolidado del turno actual.</p>
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-info-soft px-2.5 py-1 text-xs font-semibold text-info">
+            <Info size={14} aria-hidden="true" />Datos de demostración: los indicadores se conectarán a la API en sprints posteriores.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <p className="flex items-center gap-2 rounded-xl border border-success/30 bg-success-soft px-4 py-2.5 text-sm font-semibold text-success" role="status">

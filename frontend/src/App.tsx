@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { Loader2, RefreshCw, WifiOff } from "lucide-react";
 import { useAuth } from "./auth/AuthProvider";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Header } from "./components/Header";
 import { Sidebar } from "./components/Sidebar";
 import { ChangePassword } from "./pages/ChangePassword";
@@ -11,11 +12,13 @@ import { NewOrder } from "./pages/NewOrder";
 import { Placeholder } from "./pages/Placeholder";
 import { ResetPassword } from "./pages/ResetPassword";
 import { Settings } from "./pages/Settings";
+import { SystemStatus } from "./pages/SystemStatus";
 import { useRoute, type Route } from "./router";
 
 const titles: Record<Route, string> = {
   "/": "Resumen", "/produccion": "Producción", "/ordenes": "Órdenes", "/ordenes/nueva": "Nueva orden",
   "/materiales": "Materiales", "/calidad": "Calidad", "/personal": "Personal", "/configuracion": "Configuración",
+  "/sistema": "Estado del sistema",
   "/cambiar-clave": "Cambiar contraseña", "/login": "Iniciar sesión", "/recuperar": "Recuperar contraseña",
   "/restablecer": "Crear contraseña nueva",
 };
@@ -25,6 +28,7 @@ function Page({ route }: { route: Route }) {
   if (route === "/ordenes/nueva") return <NewOrder />;
   if (route === "/configuracion") return <Settings />;
   if (route === "/cambiar-clave") return <ChangePassword />;
+  if (route === "/sistema") return <SystemStatus />;
   return <Placeholder title={titles[route]} />;
 }
 
@@ -81,7 +85,9 @@ export function App() {
         <Header menuOpen={open} openMenu={() => setOpen(true)} />
         <main id="main" tabIndex={-1} className="px-4 py-5 focus:outline-none sm:p-8">
           <div className="mx-auto max-w-[120rem]">
-            <Page route={current} />
+            <ErrorBoundary resetKey={current}>
+              <Page route={current} />
+            </ErrorBoundary>
           </div>
         </main>
       </div>

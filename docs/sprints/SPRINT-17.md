@@ -1,57 +1,125 @@
 # Sprint 17: Endurecimiento, piloto y liberación
 
-## Calendario
+## Mandato para Claude
 
-- Inicio: martes, 31 de agosto de 2027.
-- Cierre: sábado, 11 de septiembre de 2027.
-- Sesiones: martes, 31 de agosto de 2027; jueves, 02 de septiembre de 2027; sábado, 04 de septiembre de 2027; martes, 07 de septiembre de 2027; jueves, 09 de septiembre de 2027; sábado, 11 de septiembre de 2027.
+Este documento es el contrato de ejecución. No modificar el logo aprobado ni las fronteras: Django gestiona MES, React presenta la experiencia, PostgreSQL es la fuente central y HMI Lite Python es el único componente que conversa con PLC. Cualquier cambio estructural requiere ADR y aprobación.
 
-## Objetivo
+## Objetivo y resultado de negocio
 
-Validar seguridad, recuperación, rendimiento y uso real antes del lanzamiento.
+Probar recuperación, seguridad, rendimiento y uso real para decidir responsablemente la primera liberación.
 
-## Entregables
+## Dependencias de entrada
 
-- Pruebas E2E, carga, seguridad, backups, restauración, instaladores, monitoreo, manuales, capacitación y piloto.
+- Todos los sprints anteriores aceptados.
+- Contratos versionados y datos semilla disponibles.
+- Permisos y auditoría aplicados.
+- Ambiente de integración aislado de equipos productivos.
 
-## Criterios de aceptación
+## Historias de usuario
 
-- Restauración demostrada.
-- Vulnerabilidades críticas en cero.
-- Piloto acepta flujos prioritarios.
-- Existe plan de reversión y soporte.
+- Administrador instala y actualiza siguiendo un procedimiento probado.
+- Operación completa flujos prioritarios en piloto.
+- Soporte detecta y diagnostica fallos.
+- Dirección recibe evidencia para decidir lanzamiento o aplazamiento.
 
-## Calidad obligatoria
+## Pantallas y experiencia
 
-- Pruebas automatizadas proporcionales al riesgo.
-- Revisión arquitectónica antes de integrar.
-- Migraciones reversibles o con plan explícito de recuperación.
-- Accesibilidad básica y estados de carga, vacío, error y sin conexión.
-- Documentación de API, configuración y decisiones relevantes.
-- Sin secretos, direcciones PLC reales ni datos sensibles en el repositorio.
+- Asistente/configuración de despliegue donde aplique.
+- Página de versión y diagnóstico.
+- Checklist de piloto y captura de incidencias.
+- Panel de monitoreo y alertas operativas.
+- Documentación de usuario integrada.
 
-## Plan por sesión
+Aplicar sistema visual aprobado, fuentes locales, contraste AA, teclado, táctil donde aplique y estados completos: carga, vacío, error, sin permiso, desconectado, obsoleto y operación parcial.
 
-| Sesión | Fecha | Resultado esperado |
-| ---: | --- | --- |
-| 1 | martes, 31 de agosto de 2027 | Planeación, contratos y riesgos |
-| 2 | jueves, 02 de septiembre de 2027 | Implementación vertical inicial |
-| 3 | sábado, 04 de septiembre de 2027 | Integración y demostración parcial |
-| 4 | martes, 07 de septiembre de 2027 | Segunda parte y correcciones |
-| 5 | jueves, 09 de septiembre de 2027 | Pruebas, seguridad y documentación |
-| 6 | sábado, 11 de septiembre de 2027 | Demostración, aceptación y retrospectiva |
+## Modelo de datos y configuración
 
-## Riesgos a revisar
+- ReleaseManifest: versions, migrations, checksums, compatibility.
+- PilotScenario/Result y AcceptanceRecord.
+- Incident: severity, component, timeline, resolution.
+- BackupRecord/RestoreTest.
+- KnownIssue and rollback decision.
 
-- Dependencias externas o equipos físicos no disponibles.
-- Cambios que afecten contratos entre MES y HMI Lite.
-- Rendimiento, concurrencia y recuperación ante fallos.
-- Seguridad de permisos, datos y escrituras industriales.
+UUID público, UTC, Decimal para valores industriales, retención explícita, índices, integridad en base y snapshots/eventos inmutables cuando el histórico lo requiera.
 
-## Evidencia de cierre
+## API y contratos
 
-- Enlace al pull request o commit aceptado.
-- Resultado de pruebas.
-- Capturas o demostración del flujo.
-- Riesgos pendientes y decisión del orquestador.
+- GET /api/v1/meta/release y compatibility.
+- GET /api/v1/operations/diagnostics redactado.
+- POST /api/v1/pilot/results/ controlado.
+- Endpoints existentes congelados salvo corrección aprobada.
+
+Documentar OpenAPI, autenticación, permisos, idempotencia, errores, límites, versionado, auditoría y ejemplos. Prohibido exponer secretos, stack traces o acceso directo a tablas.
+
+## Reglas de negocio y seguridad
+
+- No nuevas funciones salvo bloqueantes aprobadas.
+- Backup no cuenta hasta restauración demostrada.
+- Migraciones tienen ventana, respaldo y rollback/forward-fix.
+- Cero vulnerabilidades críticas/altas sin aceptación explícita.
+- Pruebas de carga usan datos sintéticos.
+- Piloto tiene criterios go/no-go, responsables y soporte.
+- Logs, métricas y alertas cubren servicios centrales y edge.
+
+## Permisos y auditoría
+
+- release.view/manage, diagnostics.view, pilot.record/approve.
+- Solo orquestador o delegado registra aceptación final.
+- Diagnóstico nunca expone secretos.
+
+Toda acción sensible registra actor/fuente, planta, entidad, resultado, motivo, correlation_id y marcas temporales. Redactar secretos y valores clasificados.
+
+## Pruebas obligatorias
+
+- E2E de flujos críticos completos.
+- Carga, concurrencia, soak y límites.
+- Seguridad: autorización, sesiones, dependencias, headers y secretos.
+- Backup/restauración y pérdida simulada.
+- Actualización desde versión anterior y rollback/forward-fix.
+- Caos: caída DB, red, HMI, reinicio y disco limitado.
+
+Añadir pruebas unitarias, integración, contrato, permisos negativos, regresión, build frontend y evidencia de rendimiento/recuperación cuando corresponda.
+
+## Demostración de aceptación
+
+- Instalar en ambiente limpio.
+- Restaurar backup en servidor alterno.
+- Ejecutar escenarios de piloto por rol.
+- Simular desconexión y recuperación.
+- Presentar matriz go/no-go con evidencia.
+
+## Fuera de alcance
+
+- Funciones nuevas no bloqueantes.
+- Protocolos o ERP no pilotados.
+- Certificaciones externas no contratadas.
+
+## Trabajo exacto por sesión
+
+1. **Sesión 1:** Congelar alcance y preparar plan/matriz de liberación.
+2. **Sesión 2:** Ejecutar seguridad, dependencias y hardening.
+3. **Sesión 3:** Ejecutar carga, caos, backup y restauración.
+4. **Sesión 4:** Instalar piloto, capacitar y ejecutar escenarios.
+5. **Sesión 5:** Corregir bloqueantes y repetir regresión.
+6. **Sesión 6:** Revisión go/no-go, aceptación y plan de soporte.
+
+## Criterio de terminado
+
+- Alcance, reglas y errores demostrados.
+- Configuración/migraciones reproducibles.
+- Pruebas y CI aprobados.
+- Documentación técnica, operativa y de usuario actualizada.
+- Sin secretos ni datos reales.
+- Riesgos residuales explícitos.
+- Revisión del arquitecto y aceptación del orquestador.
+
+## Entrega obligatoria de Claude
+
+1. Resumen de lo construido y lo omitido.
+2. Lista de archivos, migraciones, endpoints y configuración.
+3. Supuestos y ADR relacionados.
+4. Comandos y resultados de pruebas.
+5. Evidencia de rendimiento, seguridad o recuperación aplicable.
+6. Guion de demostración.
+7. Riesgos, deuda y propuesta del siguiente paso.
 

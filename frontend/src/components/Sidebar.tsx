@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Factory, LogOut, Settings, ShieldCheck, Users, X } from "lucide-react";
+import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Factory, LogOut, Server, Settings, ShieldCheck, Users, X } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { href, type Route } from "../router";
 import { plants } from "../data/mock";
@@ -82,6 +82,10 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
           <a href={href("/configuracion")} onClick={close} aria-current={route === "/configuracion" ? "page" : undefined} className={link(route === "/configuracion")}>
             <Settings size={19} aria-hidden="true" />
             Configuración
+          </a>
+          <a href={href("/sistema")} onClick={close} aria-current={route === "/sistema" ? "page" : undefined} className={`${link(route === "/sistema")} mt-1`}>
+            <Server size={19} aria-hidden="true" />
+            Estado del sistema
           </a>
           <div className="mt-3 flex items-center gap-3 rounded-xl bg-white/5 p-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-energy-500 text-sm font-bold text-brand-950" aria-hidden="true">{user?.initials}</span>

@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 
 export type Route =
   | "/" | "/produccion" | "/ordenes" | "/ordenes/nueva" | "/materiales" | "/calidad" | "/personal" | "/configuracion"
-  | "/cambiar-clave" | "/login" | "/recuperar" | "/restablecer";
+  | "/sistema" | "/cambiar-clave" | "/login" | "/recuperar" | "/restablecer";
 const known: Route[] = [
   "/", "/produccion", "/ordenes", "/ordenes/nueva", "/materiales", "/calidad", "/personal", "/configuracion",
-  "/cambiar-clave", "/login", "/recuperar", "/restablecer",
+  "/sistema", "/cambiar-clave", "/login", "/recuperar", "/restablecer",
 ];
 export const publicRoutes: Route[] = ["/login", "/recuperar", "/restablecer"];
 

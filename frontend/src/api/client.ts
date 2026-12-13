@@ -2,16 +2,45 @@
 
 const BASE = (import.meta.env.VITE_API_URL ?? "/api/v1").replace(/\/$/, "");
 
+export const API_BASE = BASE;
+/** Sin respuesta en este tiempo, la solicitud se trata como servidor no disponible. */
+export const REQUEST_TIMEOUT_MS = 15_000;
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
     public code?: string,
     public fields: Record<string, string[]> = {},
+    public correlationId?: string,
   ) {
     super(message);
   }
 }
+
+/** Formato único de error de la API v1 (ver docs/openapi/openapi-v1.yaml). */
+export type ErrorBody = {
+  code: string;
+  message: string;
+  fields: Record<string, string[]>;
+  correlation_id: string;
+};
+
+const fallbackMessage = (status: number) =>
+  status === 403
+    ? "Tu sesión no es válida. Vuelve a iniciar sesión."
+    : status >= 500
+      ? "El servidor tuvo un problema. Inténtalo más tarde."
+      : "Revisa los datos e inténtalo de nuevo.";
+
+/** Convierte una respuesta de error en ApiError. Tolera cuerpos vacíos o no JSON (p. ej. de un proxy). */
+export function toApiError(status: number, body: unknown, requestId: string | null): ApiError {
+  const data = (body && typeof body === "object" ? body : {}) as Partial<ErrorBody>;
+  const fields = data.fields && typeof data.fields === "object" ? data.fields : {};
+  return new ApiError(status, data.message ?? fallbackMessage(status), data.code, fields, data.correlation_id ?? requestId ?? undefined);
+}
+
+export const NETWORK_ERROR_MESSAGE = "No se pudo conectar con el servidor. Revisa la red e inténtalo de nuevo.";
 
 function readCookie(name: string) {
   return document.cookie.split("; ").find((row) => row.startsWith(`${name}=`))?.split("=")[1];
@@ -22,7 +51,7 @@ async function ensureCsrf() {
   return readCookie("csrftoken") ?? "";
 }
 
-export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(path: string, options: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
   const method = options.method ?? "GET";
   const headers: Record<string, string> = { Accept: "application/json" };
   if (method !== "GET") {
@@ -30,25 +59,23 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     headers["X-CSRFToken"] = await ensureCsrf();
   }
   let response: Response;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), options.timeoutMs ?? REQUEST_TIMEOUT_MS);
   try {
     response = await fetch(`${BASE}${path}`, {
       method,
       headers,
       credentials: "include",
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: controller.signal,
     });
   } catch {
-    throw new ApiError(0, "No se pudo conectar con el servidor. Revisa la red e inténtalo de nuevo.", "network");
+    throw new ApiError(0, NETWORK_ERROR_MESSAGE, "network");
+  } finally {
+    window.clearTimeout(timer);
   }
   if (response.status === 204) return undefined as T;
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const { detail, code, ...rest } = data as { detail?: string; code?: string } & Record<string, unknown>;
-    const fields = Object.fromEntries(Object.entries(rest).filter(([, v]) => Array.isArray(v))) as Record<string, string[]>;
-    const message =
-      detail ??
-      (response.status === 403 ? "Tu sesión no es válida. Vuelve a iniciar sesión." : response.status >= 500 ? "El servidor tuvo un problema. Inténtalo más tarde." : "Revisa los datos e inténtalo de nuevo.");
-    throw new ApiError(response.status, message, code, fields);
-  }
+  const data: unknown = await response.json().catch(() => ({}));
+  if (!response.ok) throw toApiError(response.status, data, response.headers.get("X-Request-ID"));
   return data as T;
 }

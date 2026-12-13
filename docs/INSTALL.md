@@ -1,0 +1,132 @@
+# Instalación y ejecución (desarrollo)
+
+Procedimiento único para preparar InduGestor MES en un equipo limpio. Los comandos se ejecutan desde la raíz del repositorio. En Windows usa PowerShell; en Linux o macOS, los equivalentes indicados.
+
+## Requisitos
+
+| Herramienta | Versión | Para qué |
+| --- | --- | --- |
+| Docker Desktop (o Docker Engine + Compose v2) | 29 o superior | PostgreSQL 18, Redis y, opcionalmente, toda la aplicación |
+| Python | 3.14 | Backend Django (modo nativo) |
+| Node.js | 24 LTS | Frontend React (modo nativo) |
+| Git | cualquiera reciente | Código fuente |
+
+## 1. Configuración (`.env`)
+
+```powershell
+Copy-Item .env.example .env        # Linux/macOS: cp .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(50))"
+```
+
+Edita `.env`:
+
+- `DJANGO_SECRET_KEY`: pega la clave generada.
+- `POSTGRES_PASSWORD`: una clave local cualquiera (no la reutilices en otros sistemas).
+- Si el puerto 5432 ya está ocupado (por ejemplo, un PostgreSQL instalado en Windows), usa otro, como `POSTGRES_PORT=55432`.
+
+`.env` está en `.gitignore` y nunca se versiona. `python scripts/check_secrets.py` lo verifica.
+
+## 2. Opción A: todo en contenedores
+
+```powershell
+docker compose --env-file .env -f infra/compose.yaml --profile app up -d --build --wait
+docker compose --env-file .env -f infra/compose.yaml --profile app exec backend python manage.py create_demo_user
+```
+
+- Frontend: http://localhost:5173
+- API: http://localhost:8000/api/v1/health/ (si el puerto 8000 está ocupado, define `BACKEND_PORT=8010` en `.env`; el frontend no cambia).
+- El backend aplica las migraciones al arrancar.
+- `create_demo_user` crea el usuario `demo` y muestra su contraseña una sola vez. Con `--reset` genera una nueva. También acepta `DEMO_USER_PASSWORD`. No funciona con `APP_ENV=production`.
+
+Para detener: `docker compose --env-file .env -f infra/compose.yaml --profile app down` (los datos de PostgreSQL se conservan en el volumen `postgres_data`).
+
+## 3. Opción B: backend y frontend nativos
+
+```powershell
+docker compose --env-file .env -f infra/compose.yaml up -d --wait     # PostgreSQL y Redis
+
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1            # Linux/macOS: source .venv/bin/activate
+pip install -r requirements-dev.lock    # versiones exactas probadas
+python manage.py migrate
+python manage.py create_demo_user       # o: python manage.py createsuperuser
+python manage.py runserver
+
+# En otra terminal
+cd frontend
+npm ci
+npm run dev                             # http://localhost:5173 (reenvía /api a :8000)
+```
+
+## 4. Verificaciones (las mismas que ejecuta CI)
+
+```powershell
+python scripts/check_secrets.py
+python -m compileall -q backend hmi-lite/src
+cd backend
+ruff check . ; ruff format --check .
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py test                   # ejecuta la suite de pytest (requiere PostgreSQL)
+cd ..\frontend
+npm ci ; npm run typecheck ; npm test ; npm run build
+cd ..
+docker compose --env-file .env -f infra/compose.yaml --profile app config --quiet
+```
+
+## Endpoints técnicos
+
+| Ruta | Acceso | Qué confirma |
+| --- | --- | --- |
+| `GET /api/v1/health/` | Público | El proceso Django responde. No consulta PostgreSQL. |
+| `GET /api/v1/ready/` | Red interna en producción | PostgreSQL acepta consultas (503 si no). |
+| `GET /api/v1/meta/` | Red interna en producción | Versión, entorno, zona horaria y compilación. |
+
+Contrato: [`docs/openapi/openapi-v1.yaml`](openapi/openapi-v1.yaml). Todas las respuestas llevan `X-Request-ID`; los errores usan `code`, `message`, `fields` y `correlation_id`.
+
+## Variables de entorno
+
+| Variable | Valor por defecto | Descripción |
+| --- | --- | --- |
+| `APP_ENV` | `development` con `DJANGO_DEBUG=true`; si no, `production` | `development`, `test`, `staging` o `production` |
+| `DJANGO_DEBUG` | `false` | Prohibido `true` en producción |
+| `DJANGO_SECRET_KEY` | (ninguno) | Obligatoria si `DJANGO_DEBUG=false` |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Hosts aceptados |
+| `DJANGO_CORS_ALLOWED_ORIGINS` / `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost:5173,...` | Orígenes del frontend |
+| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_HOST` / `POSTGRES_PORT` | `indugestor` / `indugestor` / — / `localhost` / `5432` | Conexión a PostgreSQL (clave obligatoria en producción) |
+| `POSTGRES_CONNECT_TIMEOUT` | `5` | Segundos máximos para abrir la conexión |
+| `APP_BUILD_SHA` | `dev` | Hash del commit; lo fija CI o el `docker build` |
+| `INTERNAL_NETWORKS` | `127.0.0.1/32,::1/128` | CIDR de clientes con acceso a `ready` y `meta` en producción |
+| `TRUSTED_PROXIES` | (vacío) | CIDR de proxies inversos cuya cabecera `X-Forwarded-For` se acepta |
+| `VITE_API_URL` | `/api/v1` | Base de la API para el frontend |
+| `API_PROXY_TARGET` | `http://localhost:8000` | Destino del proxy de Vite (`http://backend:8000` en Compose) |
+| `BACKEND_PORT` | `8000` | Puerto publicado del backend en Compose |
+
+## Acceso a `ready` y `meta` detrás de un proxy
+
+Política adoptada (dos capas):
+
+1. **Proxy inverso (recomendado como defensa principal):** no publicar `/api/v1/ready/` ni `/api/v1/meta/` hacia la red de usuarios; permitirlas solo a monitoreo u orquestación.
+2. **Django:** con `APP_ENV=production` solo responde a clientes de `INTERNAL_NETWORKS`. La IP del cliente es la de la conexión (`REMOTE_ADDR`), salvo que la conexión llegue desde una dirección de `TRUSTED_PROXIES`; entonces se toma de `X-Forwarded-For`, recorriéndola de derecha a izquierda y descartando los proxies confiables, porque lo que está a la izquierda lo escribe el cliente. Una cabecera mal formada se rechaza.
+
+Ejemplo: proxy en `10.0.0.5`, monitoreo en `192.168.10.0/24`:
+
+```
+TRUSTED_PROXIES=10.0.0.5/32
+INTERNAL_NETWORKS=192.168.10.0/24
+```
+
+El proxy debe **reemplazar o añadir** `X-Forwarded-For` con la IP real (por ejemplo, `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` en nginx). La IP del proxy no se incluye en `INTERNAL_NETWORKS`. La auditoría usa la misma IP de cliente.
+
+Cuando el frontend no puede leer `ready`/`meta` (403), la página "Estado del sistema" lo muestra como "Solo desde la red interna".
+
+## Estados visibles en la interfaz
+
+El encabezado muestra el estado del servidor (verificando, conectado, sin conexión, error) y enlaza a **Estado del sistema** (`#/sistema`), que muestra `health`, `ready`, `meta` y el catálogo de estados visuales. Si el backend se detiene, el resumen muestra un aviso de datos posiblemente desactualizados con la opción de reintentar.
+
+## Limitaciones conocidas
+
+- Las imágenes Docker son **solo de desarrollo** (etapa `development`: `runserver` y Vite); no se reutilizan en pilotos ni producción. El servidor de producción (WSGI/ASGI) y el producto de proxy inverso son decisiones pendientes.
+- Las imágenes base están fijadas a versión de parche (`python:3.14.11-slim-trixie`, `node:24.24.0-bookworm-slim`, `postgres:18.7-trixie`, `redis:8.10.2-alpine`); para entregas se fijarán por digest SHA-256.
+- `REDIS_URL` no se usa todavía: el paquete Python `redis` no es dependencia del backend. Con un solo proceso basta la caché en memoria.
