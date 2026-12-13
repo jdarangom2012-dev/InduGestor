@@ -32,7 +32,7 @@ export function App() {
       <div className="lg:pl-72">
         <Header menuOpen={open} openMenu={() => setOpen(true)} />
         <main id="main" tabIndex={-1} className="px-4 py-5 focus:outline-none sm:p-8">
-          <div className="mx-auto max-w-7xl">
+          <div className="mx-auto max-w-[120rem]">
             <Page route={route} />
           </div>
         </main>
