@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Django
+*.log
+media/
+staticfiles/
+local_settings.py
+
+# Node / React
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Runtime
+data/
+backups/
+tmp/
+
+# Legado: volcados con datos reales (usuarios, correos, hashes). No versionar.
+InduGestor_Full.sql
+ScriptDB.sql
+ScriptDBIndugertor.txt
+legacy/**/*.sql
+*.tsbuildinfo

@@ -1,0 +1,83 @@
+<div class="flex h-screen bg-[#F9F8F7] font-poppins">
+  <!-- Sidebar -->
+  <aside class="w-64 bg-[#161616] text-white flex flex-col">
+    <div class="p-6 text-2xl font-semibold text-[#F37A1B] tracking-wide">
+      INDU<b>GESTOR</b>
+    </div>
+    <nav class="flex-1 px-4 space-y-2">
+      <!-- Aquí se carga el menú dinámico generado desde JSON -->
+    </nav>
+  </aside>
+
+  <!-- Main content -->
+  <main class="flex-1 overflow-y-auto p-6">
+    <!-- Header -->
+    <header class="flex justify-between items-center mb-6">
+      <h1 class="text-2xl font-semibold text-[#F37A1B]">Panel Principal</h1>
+      <div class="flex items-center gap-4">
+        <span class="text-sm text-gray-600">👤 Operador: <b>Admin Planta</b></span>
+        <button class="bg-[#F37A1B] hover:bg-[#DD3F2E] text-white px-4 py-2 rounded-lg text-sm">Cerrar sesión</button>
+      </div>
+    </header>
+
+    <!-- KPIs -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-[#F37A1B]">
+        <h2 class="text-sm text-gray-500">Producción Total</h2>
+        <p class="text-2xl font-bold text-[#161616]">12,430 kg</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-[#28A745]">
+        <h2 class="text-sm text-gray-500">Lotes Aprobados</h2>
+        <p class="text-2xl font-bold text-[#161616]">24</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-[#FFC107]">
+        <h2 class="text-sm text-gray-500">OEE Promedio</h2>
+        <p class="text-2xl font-bold text-[#161616]">89 %</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-[#DC3545]">
+        <h2 class="text-sm text-gray-500">Alertas</h2>
+        <p class="text-2xl font-bold text-[#161616]">3</p>
+      </div>
+    </section>
+
+    <!-- Gráfico -->
+    <section class="bg-white p-6 rounded-xl shadow-md mb-6">
+      <h2 class="text-lg font-semibold text-[#161616] mb-4">Eficiencia por turno</h2>
+      <div class="h-60 bg-gradient-to-r from-[#F37A1B]/10 to-[#161616]/10 rounded-lg flex items-center justify-center text-gray-500">
+        [Gráfico OEE / Líneas de producción]
+      </div>
+    </section>
+
+    <!-- Tabla -->
+    <section class="bg-white p-6 rounded-xl shadow-md">
+      <h2 class="text-lg font-semibold text-[#161616] mb-4">Últimos lotes procesados</h2>
+      <table class="min-w-full text-sm">
+        <thead>
+          <tr class="text-left border-b border-gray-200">
+            <th class="pb-2">Lote</th>
+            <th class="pb-2">Referencia</th>
+            <th class="pb-2">Estado</th>
+            <th class="pb-2">Inicio</th>
+            <th class="pb-2">Fin</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="border-b border-gray-100 hover:bg-gray-50">
+            <td>PT-2401</td>
+            <td>Fórmula A-001</td>
+            <td><span class="text-green-600 font-semibold">Liberado</span></td>
+            <td>10/10 13:30</td>
+            <td>10/10 15:45</td>
+          </tr>
+          <tr class="border-b border-gray-100 hover:bg-gray-50">
+            <td>PT-2402</td>
+            <td>Fórmula B-002</td>
+            <td><span class="text-yellow-600 font-semibold">En validación</span></td>
+            <td>10/10 15:50</td>
+            <td>–</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+</div>

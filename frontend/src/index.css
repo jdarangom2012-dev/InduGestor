@@ -1,0 +1,196 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "tailwindcss";
+
+/* El modo oscuro se activa con data-theme="dark" en <html> (ver theme/theme.ts). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Colores de marca fijos (no cambian con el tema). */
+@theme {
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --color-brand-950: #082f38;
+  --color-brand-900: #123b4a;
+  --color-brand-700: #0b6b69;
+  --color-brand-600: #0e8f87;
+  --color-energy-500: #f47a24;
+}
+
+/* Tokens semánticos: los componentes solo usan estos nombres. */
+@theme inline {
+  --color-canvas: var(--ig-canvas);
+  --color-card: var(--ig-card);
+  --color-subtle: var(--ig-subtle);
+  --color-line: var(--ig-line);
+  --color-line-strong: var(--ig-line-strong);
+  --color-fg: var(--ig-fg);
+  --color-heading: var(--ig-heading);
+  --color-muted: var(--ig-muted);
+  --color-accent: var(--ig-accent);
+  --color-accent-hover: var(--ig-accent-hover);
+  --color-on-accent: var(--ig-on-accent);
+  --color-accent-text: var(--ig-accent-text);
+  --color-accent-soft: var(--ig-accent-soft);
+  --color-energy: var(--ig-energy);
+  --color-energy-soft: var(--ig-energy-soft);
+  --color-success: var(--ig-success);
+  --color-success-soft: var(--ig-success-soft);
+  --color-warning: var(--ig-warning);
+  --color-warning-soft: var(--ig-warning-soft);
+  --color-danger: var(--ig-danger);
+  --color-danger-soft: var(--ig-danger-soft);
+  --color-info: var(--ig-info);
+  --color-info-soft: var(--ig-info-soft);
+  --color-nav: var(--ig-nav);
+  --color-backdrop: var(--ig-backdrop);
+}
+
+:root {
+  color-scheme: light;
+  --ig-canvas: #f5f7f8;
+  --ig-card: #ffffff;
+  --ig-subtle: #e9eef0;
+  --ig-line: #dbe3e6;
+  --ig-line-strong: #80959c;
+  --ig-fg: #18262d;
+  --ig-heading: #123b4a;
+  --ig-muted: #52636b;
+  --ig-accent: #0b6b69;
+  --ig-accent-hover: #095856;
+  --ig-on-accent: #ffffff;
+  --ig-accent-text: #0b6b69;
+  --ig-accent-soft: #e3f3f1;
+  --ig-energy: #a94c0a;
+  --ig-energy-soft: #fdeee2;
+  --ig-success: #1d7a50;
+  --ig-success-soft: #e5f4ec;
+  --ig-warning: #8f5600;
+  --ig-warning-soft: #fbf1dd;
+  --ig-danger: #b23442;
+  --ig-danger-soft: #fbe9eb;
+  --ig-info: #2563a6;
+  --ig-info-soft: #e6eff9;
+  --ig-nav: #082f38;
+  --ig-backdrop: rgb(8 47 56 / 0.45);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ig-canvas: #061a1f;
+  --ig-card: #0c262d;
+  --ig-subtle: #12323b;
+  --ig-line: #1d424c;
+  --ig-line-strong: #527d89;
+  --ig-fg: #dfe9ec;
+  --ig-heading: #f2f7f8;
+  --ig-muted: #9cb3ba;
+  --ig-accent: #2bb3a8;
+  --ig-accent-hover: #46c4b9;
+  --ig-on-accent: #04211f;
+  --ig-accent-text: #5fd0c5;
+  --ig-accent-soft: #0f3a3a;
+  --ig-energy: #f7924a;
+  --ig-energy-soft: #3a2612;
+  --ig-success: #5ccf97;
+  --ig-success-soft: #0f3326;
+  --ig-warning: #eab152;
+  --ig-warning-soft: #3a2c10;
+  --ig-danger: #f38a95;
+  --ig-danger-soft: #3d1a20;
+  --ig-info: #7fb3ee;
+  --ig-info-soft: #132c47;
+  --ig-nav: #04161a;
+  --ig-backdrop: rgb(0 0 0 / 0.6);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--ig-canvas);
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--ig-canvas);
+  color: var(--ig-fg);
+  font-family: var(--font-sans);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--ig-accent) 28%, transparent);
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ig-accent) 70%, white);
+  outline-offset: 2px;
+}
+
+code,
+kbd,
+.font-technical {
+  font-family: var(--font-mono);
+}
+
+/* Barra lateral: fuera de pantalla en móvil, fija desde 1024 px. */
+.sidebar-shell {
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform 200ms ease, visibility 0s linear 200ms;
+}
+.sidebar-shell.is-open {
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform 200ms ease;
+}
+@media (min-width: 64rem) {
+  .sidebar-shell {
+    transform: translateX(0);
+    visibility: visible;
+  }
+}
+
+/* Controles de formulario: 16 px en móvil evita el zoom automático de iOS;
+   en pantallas táctiles los controles miden al menos 48 px. */
+.ig-control {
+  font-size: 1rem;
+  min-height: 2.75rem;
+}
+@media (min-width: 40rem) {
+  .ig-control {
+    font-size: 0.9375rem;
+  }
+}
+@media (pointer: coarse) {
+  .ig-control,
+  .ig-touch {
+    min-height: 3rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
