@@ -1,3 +1,4 @@
+import ipaddress
 from pathlib import Path
 
 import environ
@@ -21,6 +22,8 @@ if APP_ENV == "production" and DEBUG:
 APP_BUILD_SHA = env("APP_BUILD_SHA", default="dev")
 # Redes que pueden consultar /api/v1/ready/ y /api/v1/meta/ en producción (CIDR).
 INTERNAL_NETWORKS = env.list("INTERNAL_NETWORKS", default=["127.0.0.1/32", "::1/128"])
+# Proxies inversos (CIDR) cuya cabecera X-Forwarded-For es confiable. Vacío: se usa REMOTE_ADDR.
+TRUSTED_PROXIES = env.list("TRUSTED_PROXIES", default=[])
 _DEV_SECRET_KEY = "unsafe-development-only"
 SECRET_KEY = env("DJANGO_SECRET_KEY", default="") or _DEV_SECRET_KEY
 if not DEBUG and SECRET_KEY in {_DEV_SECRET_KEY, "change-me"}:
@@ -81,6 +84,14 @@ TEMPLATES = [
 ]
 WSGI_APPLICATION = "config.wsgi.application"
 
+for _cidr in [*INTERNAL_NETWORKS, *TRUSTED_PROXIES]:
+    try:
+        ipaddress.ip_network(_cidr, strict=False)
+    except ValueError as _error:
+        raise ImproperlyConfigured(
+            f"Red no válida en INTERNAL_NETWORKS/TRUSTED_PROXIES: {_cidr}"
+        ) from _error
+
 _POSTGRES_PASSWORD = env("POSTGRES_PASSWORD", default="change-me")
 if APP_ENV == "production" and _POSTGRES_PASSWORD in {"", "change-me"}:
     raise ImproperlyConfigured("POSTGRES_PASSWORD debe definirse en producción.")
@@ -112,6 +123,7 @@ SESSION_SAVE_EVERY_REQUEST = True
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_FAILURE_VIEW = "apps.common.errors.csrf_failure"
 
 # Correo (MAILERS de Django 6.1). En desarrollo se imprime en la consola del servidor.
 _EMAIL_BACKEND = env(

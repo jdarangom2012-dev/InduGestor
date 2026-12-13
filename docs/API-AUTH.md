@@ -14,7 +14,21 @@ Autenticación por **sesión de Django** (cookie `sessionid`, HttpOnly) y **toke
 
 ## Errores
 
-Los errores generados por DRF (validación, sesión ausente, permisos, límite de intentos, método no permitido) usan el formato común de la API v1: `{code, message, fields, correlation_id}` (ver `docs/openapi/openapi-v1.yaml`). Las respuestas propias de `login/` (`invalid_credentials`, `locked`) y `password/reset/confirm/` (`invalid_token`) conservan por ahora `{detail, code}`; su unificación está pendiente de revisión de arquitectura. El cliente del frontend acepta ambos formatos.
+Todos los errores usan el formato común de la API v1 (ver `docs/openapi/openapi-v1.yaml`):
+
+```json
+{"code": "invalid_credentials", "message": "Usuario o contraseña incorrectos.", "fields": {}, "correlation_id": "5d9cb93f940b48ed841a2ce27d66d830"}
+```
+
+| Código | HTTP | Cuándo |
+| --- | --- | --- |
+| `validation_error` | 400 | Datos faltantes o inválidos; detalle por campo en `fields` (incluida la política de contraseña). |
+| `invalid_credentials` | 400 | Usuario o contraseña incorrectos. |
+| `locked` | 429 | Bloqueo temporal por intentos fallidos. |
+| `throttled` | 429 | Límite de solicitudes por IP. |
+| `invalid_token` | 400 | Enlace de recuperación inválido, vencido o ya usado. |
+| `not_authenticated` / `permission_denied` | 403 | Sin sesión o sin permiso. |
+| `csrf_failed` | 403 | Falta el token CSRF o no es válido. |
 
 ## Usuario (`me/`, `login/`)
 

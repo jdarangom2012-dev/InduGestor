@@ -70,7 +70,7 @@ python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test                   # ejecuta la suite de pytest (requiere PostgreSQL)
 cd ..\frontend
-npm ci ; npm run typecheck ; npm run build
+npm ci ; npm run typecheck ; npm test ; npm run build
 cd ..
 docker compose --env-file .env -f infra/compose.yaml --profile app config --quiet
 ```
@@ -97,10 +97,29 @@ Contrato: [`docs/openapi/openapi-v1.yaml`](openapi/openapi-v1.yaml). Todas las r
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_HOST` / `POSTGRES_PORT` | `indugestor` / `indugestor` / — / `localhost` / `5432` | Conexión a PostgreSQL (clave obligatoria en producción) |
 | `POSTGRES_CONNECT_TIMEOUT` | `5` | Segundos máximos para abrir la conexión |
 | `APP_BUILD_SHA` | `dev` | Hash del commit; lo fija CI o el `docker build` |
-| `INTERNAL_NETWORKS` | `127.0.0.1/32,::1/128` | CIDR con acceso a `ready` y `meta` en producción |
+| `INTERNAL_NETWORKS` | `127.0.0.1/32,::1/128` | CIDR de clientes con acceso a `ready` y `meta` en producción |
+| `TRUSTED_PROXIES` | (vacío) | CIDR de proxies inversos cuya cabecera `X-Forwarded-For` se acepta |
 | `VITE_API_URL` | `/api/v1` | Base de la API para el frontend |
 | `API_PROXY_TARGET` | `http://localhost:8000` | Destino del proxy de Vite (`http://backend:8000` en Compose) |
 | `BACKEND_PORT` | `8000` | Puerto publicado del backend en Compose |
+
+## Acceso a `ready` y `meta` detrás de un proxy
+
+Política adoptada (dos capas):
+
+1. **Proxy inverso (recomendado como defensa principal):** no publicar `/api/v1/ready/` ni `/api/v1/meta/` hacia la red de usuarios; permitirlas solo a monitoreo u orquestación.
+2. **Django:** con `APP_ENV=production` solo responde a clientes de `INTERNAL_NETWORKS`. La IP del cliente es la de la conexión (`REMOTE_ADDR`), salvo que la conexión llegue desde una dirección de `TRUSTED_PROXIES`; entonces se toma de `X-Forwarded-For`, recorriéndola de derecha a izquierda y descartando los proxies confiables, porque lo que está a la izquierda lo escribe el cliente. Una cabecera mal formada se rechaza.
+
+Ejemplo: proxy en `10.0.0.5`, monitoreo en `192.168.10.0/24`:
+
+```
+TRUSTED_PROXIES=10.0.0.5/32
+INTERNAL_NETWORKS=192.168.10.0/24
+```
+
+El proxy debe **reemplazar o añadir** `X-Forwarded-For` con la IP real (por ejemplo, `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` en nginx). La IP del proxy no se incluye en `INTERNAL_NETWORKS`. La auditoría usa la misma IP de cliente.
+
+Cuando el frontend no puede leer `ready`/`meta` (403), la página "Estado del sistema" lo muestra como "Solo desde la red interna".
 
 ## Estados visibles en la interfaz
 
@@ -108,5 +127,6 @@ El encabezado muestra el estado del servidor (verificando, conectado, sin conexi
 
 ## Limitaciones conocidas
 
-- Las imágenes Docker son de desarrollo (`runserver` y Vite). El servidor de producción (WSGI/ASGI) y el proxy inverso son decisiones pendientes.
+- Las imágenes Docker son **solo de desarrollo** (etapa `development`: `runserver` y Vite); no se reutilizan en pilotos ni producción. El servidor de producción (WSGI/ASGI) y el producto de proxy inverso son decisiones pendientes.
+- Las imágenes base están fijadas a versión de parche (`python:3.14.11-slim-trixie`, `node:24.24.0-bookworm-slim`, `postgres:18.7-trixie`, `redis:8.10.2-alpine`); para entregas se fijarán por digest SHA-256.
 - `REDIS_URL` no se usa todavía: el paquete Python `redis` no es dependencia del backend. Con un solo proceso basta la caché en memoria.

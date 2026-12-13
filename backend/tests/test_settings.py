@@ -74,3 +74,9 @@ def test_debug_sin_app_env_asume_desarrollo() -> None:
     result = load_settings(DJANGO_DEBUG="true", APP_ENV="", DJANGO_SECRET_KEY="")
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "development"
+
+
+def test_red_interna_invalida_se_rechaza() -> None:
+    result = load_settings(INTERNAL_NETWORKS="10.0.0.0/8,no-es-red")
+    assert result.returncode != 0
+    assert "INTERNAL_NETWORKS" in result.stderr

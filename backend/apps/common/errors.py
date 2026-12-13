@@ -8,7 +8,7 @@ import logging
 from typing import Any
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
-from django.views import defaults
+from django.views import csrf, defaults
 from rest_framework import exceptions
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
@@ -22,6 +22,7 @@ MESSAGES = {
     "server_error": "El servidor tuvo un problema. Inténtalo más tarde.",
     "validation_error": "Revisa los datos enviados.",
     "permission_denied": "No tienes permiso para realizar esta acción.",
+    "csrf_failed": "La sesión de seguridad venció. Recarga la página e inténtalo de nuevo.",
 }
 
 
@@ -37,6 +38,18 @@ def error_body(
         "fields": fields or {},
         "correlation_id": get_correlation_id(request),
     }
+
+
+def error_response(
+    request: Any,
+    status: int,
+    code: str,
+    message: str,
+    fields: dict[str, list[str]] | None = None,
+) -> Response:
+    """Respuesta de error explícita de una vista, con el formato común de la API."""
+    django_request = getattr(request, "_request", request)
+    return Response(error_body(django_request, code, message, fields), status=status)
 
 
 def _as_messages(value: Any) -> list[str]:
@@ -96,3 +109,14 @@ def handler500(request: HttpRequest) -> HttpResponse:
             json_dumps_params={"ensure_ascii": False},
         )
     return defaults.server_error(request)
+
+
+def csrf_failure(request: HttpRequest, reason: str = "") -> HttpResponse:
+    """Rechazo CSRF del middleware o de ``csrf_protect``: JSON estándar en /api/."""
+    if _is_api(request):
+        return JsonResponse(
+            error_body(request, "csrf_failed", MESSAGES["csrf_failed"]),
+            status=403,
+            json_dumps_params={"ensure_ascii": False},
+        )
+    return csrf.csrf_failure(request, reason)

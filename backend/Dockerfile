@@ -1,7 +1,9 @@
-# Backend Django de InduGestor MES (imagen de desarrollo y pruebas).
+# Backend Django de InduGestor MES. SOLO DESARROLLO Y PRUEBAS: usa runserver;
+# no reutilizar en pilotos ni producción (servidor de producción pendiente de decisión).
 # Construcción desde la raíz del repositorio:
 #   docker compose --env-file .env -f infra/compose.yaml --profile app build backend
-FROM python:3.14-slim AS base
+# Versión de parche fija; actualizar de forma explícita y probada.
+FROM python:3.14.11-slim-trixie AS development
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

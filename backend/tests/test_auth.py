@@ -46,7 +46,8 @@ def test_contrasena_incorrecta_no_revela_si_el_usuario_existe(api: APIClient, us
     wrong = login(api, "operario1", "otra-clave")
     missing = login(APIClient(enforce_csrf_checks=True), "no-existe", "otra-clave")
     assert wrong.status_code == missing.status_code == 400
-    assert wrong.json()["detail"] == missing.json()["detail"]
+    assert wrong.json()["message"] == missing.json()["message"]
+    assert wrong.json()["code"] == missing.json()["code"] == "invalid_credentials"
     assert AuditEvent.objects.filter(action=AuditEvent.Action.LOGIN_FAILED).count() == 2
 
 

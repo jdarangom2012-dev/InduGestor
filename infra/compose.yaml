@@ -1,4 +1,5 @@
-# Servicios de InduGestor MES para desarrollo. Los puertos se publican solo en 127.0.0.1
+# Servicios de InduGestor MES SOLO PARA DESARROLLO (imágenes de backend y frontend de desarrollo).
+# Versiones de imágenes fijadas al parche; los digest SHA-256 se fijarán para entregas. Los puertos se publican solo en 127.0.0.1
 # para que PostgreSQL, Redis y la aplicación no queden expuestos a la red de la empresa.
 #
 # Desde la raíz del repositorio:
@@ -8,7 +9,7 @@
 #     docker compose --env-file .env -f infra/compose.yaml --profile app up -d --build
 services:
   postgres:
-    image: postgres:18
+    image: postgres:18.7-trixie
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-indugestor}
       POSTGRES_USER: ${POSTGRES_USER:-indugestor}
@@ -27,7 +28,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:8-alpine
+    image: redis:8.10.2-alpine
     ports:
       - "127.0.0.1:6379:6379"
     command: ["redis-server", "--appendonly", "yes"]
@@ -44,6 +45,7 @@ services:
     profiles: ["app"]
     build:
       context: ../backend
+      target: development
       args:
         APP_BUILD_SHA: ${APP_BUILD_SHA:-dev}
     environment:
@@ -75,6 +77,7 @@ services:
     profiles: ["app"]
     build:
       context: ../frontend
+      target: development
     environment:
       API_PROXY_TARGET: http://backend:8000
     ports:

@@ -11,7 +11,7 @@ info:
     - Los errores usan el esquema `Error`; nunca incluyen trazas ni datos internos.
 
     Este documento cubre los endpoints técnicos del Sprint 00. Los de acceso
-    (`/api/v1/auth/`) están descritos en `docs/API-AUTH.md`.
+    (`/api/v1/auth/`) están descritos en `docs/API-AUTH.md` y usan el mismo esquema `Error`.
 servers:
   - url: /api/v1
 paths:
@@ -36,17 +36,23 @@ paths:
       summary: El servicio puede atender (PostgreSQL disponible)
       description: |
         Ejecuta `SELECT 1` en PostgreSQL. Fuera de producción es abierto; con `APP_ENV=production`
-        solo responde a direcciones de `INTERNAL_NETWORKS`. Respuesta con `Cache-Control: no-store`.
+        solo responde a clientes de `INTERNAL_NETWORKS`. La IP del cliente es `REMOTE_ADDR` o, si la
+        conexión llega desde un proxy de `TRUSTED_PROXIES`, la dirección original de
+        `X-Forwarded-For`. Respuesta con `Cache-Control: no-store`.
       security: []
       responses:
         "200":
           description: PostgreSQL acepta consultas.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/XRequestId" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Readiness" }
               example: { service: indugestor-mes, status: ready, checks: { database: ok } }
         "503":
           description: PostgreSQL no está disponible. No se exponen detalles del error.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/XRequestId" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Readiness" }
@@ -61,6 +67,8 @@ paths:
       responses:
         "200":
           description: Metadatos del despliegue.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/XRequestId" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Meta" }
@@ -80,6 +88,8 @@ components:
   responses:
     InternalOnly:
       description: En producción, solo disponible desde la red interna.
+      headers:
+        X-Request-ID: { $ref: "#/components/headers/XRequestId" }
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -124,7 +134,8 @@ components:
           type: string
           description: |
             Código estable, p. ej. `validation_error`, `not_authenticated`, `permission_denied`,
-            `not_found`, `method_not_allowed`, `throttled`, `server_error`.
+            `not_found`, `method_not_allowed`, `throttled`, `server_error`, `invalid_credentials`,
+            `locked`, `invalid_token`, `csrf_failed`.
         message: { type: string, description: Mensaje en español apto para mostrar. }
         fields:
           type: object

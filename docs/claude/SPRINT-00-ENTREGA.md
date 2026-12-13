@@ -15,11 +15,19 @@ Pendiente de revisión arquitectónica (Codex) y aceptación del orquestador (Ju
 - Usuario de demostración con `python manage.py create_demo_user`; la clave no se guarda en Git.
 - El dashboard conserva sus datos de `mock.ts` y muestra el aviso "Datos de demostración".
 
+## Correcciones tras la revisión de Codex (aprobar con cambios)
+
+- **Errores uniformes:** `invalid_credentials`, `locked`, `invalid_token`, la política de contraseña en el restablecimiento y los rechazos CSRF (`csrf_failed`) usan `{code, message, fields, correlation_id}`. El frontend ya no interpreta el formato anterior.
+- **`ready`/`meta` detrás de proxy:** `TRUSTED_PROXIES` + `INTERNAL_NETWORKS`, con lectura segura de `X-Forwarded-For` (derecha a izquierda) y pruebas del escenario con proxy, cabecera falsificada y cabecera mal formada. Defensa principal recomendada: no publicarlas en el proxy (ver `docs/INSTALL.md`). La auditoría usa la misma IP de cliente.
+- **Pruebas del frontend (Vitest):** cliente HTTP (formato, tiempo agotado, red), `BackendStatusProvider` (conectado, 403, 503, sin `X-Request-ID`, tiempo agotado, recuperación), `ErrorBoundary`, aviso de datos obsoletos y navegación a "Estado del sistema". Se ejecutan en CI y en la imagen.
+- **OpenAPI:** `X-Request-ID` declarado en todas las respuestas.
+- **Imágenes:** versiones de parche fijas y etapa `development` explícita.
+
 ## Preguntas para el arquitecto o el orquestador
 
 1. **Autenticación ya en `main`.** El Sprint 00 la deja fuera de alcance, pero `main` ya incluye login, recuperación y auditoría (`feature/login-acceso` apunta al mismo commit). Se conservó sin cambios. ¿Se acepta como adelanto o se revierte?
-2. **Formato de error en `/auth/`.** Las respuestas explícitas de `login/` y `password/reset/confirm/` siguen con `{detail, code}`. Unificarlas cambia el contrato de API-AUTH.
-3. **"Red interna" para `ready` y `meta`.** ¿Incluye la LAN de usuarios o solo monitoreo y orquestador? ¿Se confía en un proxy inverso (`X-Forwarded-For`)? Por defecto: solo loopback.
+2. ~~Formato de error en `/auth/`~~: resuelto tras la revisión.
+3. **Proxy inverso de producción.** Mecanismo resuelto (`TRUSTED_PROXIES`); falta elegir el producto (nginx, Caddy u otro) y sus reglas al definir el despliegue.
 4. **Identificadores.** `accounts.User` expone `id` entero en la API, contrario a "UUID como identificador público". Cambiarlo requiere migración y cambio de contrato.
 5. **Servidor de producción y proxy inverso** (gunicorn/uvicorn, nginx/caddy): no definidos; las imágenes son de desarrollo.
 6. **Redis.** `settings.py` admite `REDIS_URL`, pero el paquete `redis` no es dependencia. ¿Se agrega ahora o con el worker asíncrono?
@@ -27,7 +35,7 @@ Pendiente de revisión arquitectónica (Codex) y aceptación del orquestador (Ju
 ## Backlog propuesto (no implementado)
 
 - Generación automática de OpenAPI (drf-spectacular) y publicación en CI.
-- ESLint y Vitest en el frontend; pruebas E2E (Playwright) de shell responsive y navegación por teclado.
+- ESLint en el frontend; pruebas E2E (Playwright) de shell responsive y navegación por teclado.
 - `mypy` con `django-stubs` y `djangorestframework-stubs` (hoy `mypy` está instalado pero sin stubs falla en 82 importaciones).
-- Imagen de producción multietapa (frontend estático servido por el proxy) y `manage.py check --deploy` sin advertencias.
+- Imagen de producción multietapa (frontend estático servido por el proxy), digest SHA-256 de imágenes base y `manage.py check --deploy` sin advertencias.
 - Selector de planta conectado al modelo organizacional (Sprint 01).

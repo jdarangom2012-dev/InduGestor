@@ -44,7 +44,7 @@ jobs:
       POSTGRES_PASSWORD: ci-only
     services:
       postgres:
-        image: postgres:18
+        image: postgres:18.7-trixie
         env:
           POSTGRES_DB: indugestor
           POSTGRES_USER: indugestor
@@ -100,6 +100,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build
 
   docker:

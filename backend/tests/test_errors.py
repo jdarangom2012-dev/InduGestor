@@ -69,3 +69,49 @@ def test_error_inesperado_no_filtra_trazas() -> None:
     assert "Traceback" not in response.content.decode()
     assert "detalle-interno" not in response.content.decode()
     assert body["correlation_id"] == response["X-Request-ID"]
+
+
+@pytest.mark.django_db
+def test_errores_de_acceso_usan_el_formato_estandar() -> None:
+    from django.conf import settings
+
+    from apps.accounts.models import User
+
+    from .conftest import PASSWORD, login
+
+    User.objects.create_user(username="formato1", email="formato1@planta.test", password=PASSWORD)
+    client = APIClient(enforce_csrf_checks=True)
+
+    invalid = login(client, "formato1", "mala")
+    assert invalid.status_code == 400
+    assert set(invalid.json()) == ERROR_KEYS
+    assert invalid.json()["code"] == "invalid_credentials"
+    assert invalid.json()["fields"] == {}
+    assert invalid.json()["correlation_id"] == invalid["X-Request-ID"]
+
+    for _ in range(settings.AUTH_LOCKOUT_ATTEMPTS):
+        locked = login(client, "formato1", "mala")
+    assert locked.status_code == 429
+    assert set(locked.json()) == ERROR_KEYS
+    assert locked.json()["code"] == "locked"
+
+    token = client.cookies["csrftoken"].value
+    bad_token = client.post(
+        "/api/v1/auth/password/reset/confirm/",
+        {"uid": "xx", "token": "falso", "new_password": "Otra-Clave-Planta-7"},
+        format="json",
+        HTTP_X_CSRFTOKEN=token,
+    )
+    assert bad_token.status_code == 400
+    assert set(bad_token.json()) == ERROR_KEYS
+    assert bad_token.json()["code"] == "invalid_token"
+
+
+@pytest.mark.django_db
+def test_rechazo_csrf_usa_el_formato_estandar() -> None:
+    client = APIClient(enforce_csrf_checks=True)
+    response = client.post("/api/v1/auth/login/", {"username": "x", "password": "y"}, format="json")
+    assert response.status_code == 403
+    body = response.json()
+    assert set(body) == ERROR_KEYS
+    assert body["code"] == "csrf_failed"

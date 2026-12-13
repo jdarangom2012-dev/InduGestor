@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 
 from apps.audit.models import AuditEvent
 from apps.audit.services import record
+from apps.common.errors import MESSAGES, error_response
 
 from . import lockout
 from .models import User
@@ -62,9 +63,8 @@ class LoginView(APIView):
 
         if lockout.is_locked(username):
             record(request._request, AuditEvent.Action.LOGIN_LOCKED, username=username)
-            return Response(
-                {"detail": LOCKED.format(minutes=minutes), "code": "locked"},
-                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            return error_response(
+                request, status.HTTP_429_TOO_MANY_REQUESTS, "locked", LOCKED.format(minutes=minutes)
             )
 
         user = authenticate(request._request, username=username, password=password)
@@ -77,13 +77,14 @@ class LoginView(APIView):
                 attempts=attempts,
             )
             if attempts >= settings.AUTH_LOCKOUT_ATTEMPTS:
-                return Response(
-                    {"detail": LOCKED.format(minutes=minutes), "code": "locked"},
-                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                return error_response(
+                    request,
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                    "locked",
+                    LOCKED.format(minutes=minutes),
                 )
-            return Response(
-                {"detail": INVALID_CREDENTIALS, "code": "invalid_credentials"},
-                status=status.HTTP_400_BAD_REQUEST,
+            return error_response(
+                request, status.HTTP_400_BAD_REQUEST, "invalid_credentials", INVALID_CREDENTIALS
             )
 
         lockout.reset(username)
@@ -175,12 +176,11 @@ class PasswordResetConfirmView(APIView):
     def post(self, request: Request) -> Response:
         data = PasswordResetConfirmSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        invalid = Response(
-            {
-                "detail": "El enlace no es válido o ya venció. Solicita uno nuevo.",
-                "code": "invalid_token",
-            },
-            status=status.HTTP_400_BAD_REQUEST,
+        invalid = error_response(
+            request,
+            status.HTTP_400_BAD_REQUEST,
+            "invalid_token",
+            "El enlace no es válido o ya venció. Solicita uno nuevo.",
         )
         try:
             user = User.objects.get(pk=force_str(urlsafe_base64_decode(data.validated_data["uid"])))
@@ -191,8 +191,12 @@ class PasswordResetConfirmView(APIView):
         try:
             password_validation.validate_password(data.validated_data["new_password"], user)
         except DjangoValidationError as error:
-            return Response(
-                {"new_password": list(error.messages)}, status=status.HTTP_400_BAD_REQUEST
+            return error_response(
+                request,
+                status.HTTP_400_BAD_REQUEST,
+                "validation_error",
+                MESSAGES["validation_error"],
+                {"new_password": list(error.messages)},
             )
         user.set_password(data.validated_data["new_password"])
         user.must_change_password = False

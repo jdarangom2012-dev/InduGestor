@@ -3,13 +3,14 @@ from typing import Any
 from django.http import HttpRequest
 
 from apps.common.correlation import get_correlation_id
+from apps.common.network import client_ip as network_client_ip
 
 from .models import AuditEvent
 
 
 def client_ip(request: HttpRequest) -> str | None:
-    # Detrás de un proxy inverso confiable, configurar el proxy para enviar REMOTE_ADDR real.
-    return request.META.get("REMOTE_ADDR") or None
+    # IP real del cliente; detrás de un proxy, solo si está en TRUSTED_PROXIES.
+    return network_client_ip(request)
 
 
 def record(
