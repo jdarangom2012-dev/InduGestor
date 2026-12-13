@@ -6,9 +6,9 @@ from .models import AuditEvent
 
 @admin.register(AuditEvent)
 class AuditEventAdmin(admin.ModelAdmin):
-    list_display = ("created_at", "action", "username", "ip_address")
-    list_filter = ("action",)
-    search_fields = ("username", "ip_address")
+    list_display = ("created_at", "action", "username", "entity_type", "entity_id", "ip_address")
+    list_filter = ("action", "entity_type")
+    search_fields = ("username", "ip_address", "entity_id")
     date_hierarchy = "created_at"
     readonly_fields = [f.name for f in AuditEvent._meta.fields]
 

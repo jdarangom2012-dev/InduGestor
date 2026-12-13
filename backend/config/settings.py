@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "apps.common",
     "apps.accounts",
     "apps.audit",
+    "apps.organization",
 ]
 
 MIDDLEWARE = [
@@ -221,6 +222,14 @@ JAZZMIN_SETTINGS = {
         "auth.Group": "fas fa-users",
         "audit": "fas fa-clipboard-list",
         "audit.AuditEvent": "fas fa-history",
+        "organization": "fas fa-sitemap",
+        "organization.Company": "fas fa-building",
+        "organization.Site": "fas fa-map-marker-alt",
+        "organization.Plant": "fas fa-industry",
+        "organization.Area": "fas fa-th-large",
+        "organization.ProductionLine": "fas fa-stream",
+        "organization.Shift": "fas fa-clock",
+        "organization.OrganizationAccess": "fas fa-user-lock",
     },
     "default_icon_parents": "fas fa-chevron-circle-right",
     "default_icon_children": "fas fa-circle",
