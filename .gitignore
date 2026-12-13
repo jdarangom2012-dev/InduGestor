@@ -35,9 +35,9 @@ coverage/
 Thumbs.db
 
 # Runtime
-data/
-backups/
-tmp/
+/data/
+/backups/
+/tmp/
 
 # Legado: volcados con datos reales (usuarios, correos, hashes). No versionar.
 InduGestor_Full.sql
