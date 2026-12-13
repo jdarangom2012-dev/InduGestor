@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.audit",
     "apps.organization",
+    "apps.security",
 ]
 
 MIDDLEWARE = [
@@ -63,6 +64,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Rechaza sesiones revocadas en la misma solicitud (después de autenticar).
+    "apps.security.sessions.SessionRevocationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -121,6 +124,12 @@ AUTH_LOCKOUT_ATTEMPTS = env.int("AUTH_LOCKOUT_ATTEMPTS", default=5)
 AUTH_LOCKOUT_MINUTES = env.int("AUTH_LOCKOUT_MINUTES", default=15)
 PASSWORD_RESET_TIMEOUT = 60 * 60 * 2  # El enlace de recuperación vence en 2 horas.
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173").rstrip("/")
+INVITATION_TIMEOUT = env.int("INVITATION_TIMEOUT_HOURS", default=72) * 3600
+# Cada cuántos segundos, como máximo, se anota la última actividad de una sesión.
+SESSION_ACTIVITY_INTERVAL = env.int("SESSION_ACTIVITY_INTERVAL", default=60)
+# Exportación CSV de auditoría: rango de fechas obligatorio y límite de filas.
+AUDIT_EXPORT_MAX_DAYS = env.int("AUDIT_EXPORT_MAX_DAYS", default=31)
+AUDIT_EXPORT_MAX_ROWS = env.int("AUDIT_EXPORT_MAX_ROWS", default=10000)
 
 # La sesión dura un turno largo y se renueva con la actividad.
 SESSION_COOKIE_AGE = env.int("SESSION_COOKIE_AGE", default=60 * 60 * 10)
@@ -152,8 +161,12 @@ MAILERS = {
 }
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="InduGestor <no-responder@indugestor.local>")
 
-# Caché: Redis si se configura (necesario con varios procesos), memoria local en desarrollo.
+# Caché: Redis si se configura, memoria local en desarrollo y pruebas. Con varios procesos o
+# instancias (producción) Redis es OBLIGATORIO: la memoria local no se comparte y el bloqueo por
+# intentos y la limitación de solicitudes dejarían de funcionar. `manage.py check --deploy`
+# avisa (security.W001) si falta en producción.
 _REDIS_URL = env("REDIS_URL", default="")
+REDIS_CONFIGURED = bool(_REDIS_URL)
 CACHES = {
     "default": (
         {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": _REDIS_URL}
@@ -189,10 +202,16 @@ if not DEBUG:
     SECURE_CONTENT_TYPE_NOSNIFF = True
 
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
+    # 401 sin sesión, 403 sin permiso (ver apps/common/authentication.py).
+    "DEFAULT_AUTHENTICATION_CLASSES": ["apps.common.authentication.SessionAuthentication401"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
-    "DEFAULT_THROTTLE_RATES": {"login": "20/min", "password_reset": "5/min"},
+    "DEFAULT_THROTTLE_RATES": {
+        "login": "20/min",
+        "password_reset": "5/min",
+        "invitation": "10/min",
+        "audit_export": "10/min",
+    },
     "EXCEPTION_HANDLER": "apps.common.errors.api_exception_handler",
 }
 

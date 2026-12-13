@@ -1,4 +1,4 @@
-"""El contrato OpenAPI documenta cada ruta y método de los maestros organizacionales."""
+"""El contrato OpenAPI documenta cada ruta y método de la API (maestros, acceso y seguridad)."""
 
 import re
 from pathlib import Path
@@ -54,6 +54,62 @@ def implemented() -> dict[str, set[str]]:
     return result
 
 
+def api_routes() -> dict[str, set[str]]:
+    """Todas las rutas bajo /api/v1/ (resolutor raíz) con sus métodos."""
+    from django.urls import URLPattern, URLResolver, get_resolver
+
+    result: dict[str, set[str]] = {}
+
+    def walk(patterns: list, prefix: str) -> None:  # type: ignore[type-arg]
+        for pattern in patterns:
+            route = str(pattern.pattern)
+            if "(?P<format>" in route:
+                continue
+            if isinstance(pattern, URLResolver):
+                walk(pattern.url_patterns, prefix + route)
+                continue
+            assert isinstance(pattern, URLPattern)
+            full = prefix + route
+            if not full.startswith("api/v1/"):
+                continue
+            path = "/" + full.removeprefix("api/v1/").lstrip("^").rstrip("$")
+            path = re.sub(r"\(\?P<pk>\[\^/\.\]\+\)", "{id}", path)
+            path = re.sub(r"<(?:str:)?(?:pk|public_id)>", "{id}", path)
+            if path == "/":
+                continue
+            callback = pattern.callback
+            view_class = getattr(callback, "cls", None) or getattr(callback, "view_class", None)
+            actions = getattr(callback, "actions", None)
+            if actions:
+                methods = set(actions) & {"get", "post", "put", "patch", "delete"}
+            else:
+                methods = {
+                    m for m in ("get", "post", "put", "patch", "delete") if hasattr(view_class, m)
+                }
+            result.setdefault(path, set()).update(methods)
+
+    walk(get_resolver().url_patterns, "")
+    return result
+
+
+def test_every_api_route_and_method_is_documented():
+    spec = documented()
+    routes = api_routes()
+    assert "/security/users/{id}/block/" in routes and "/auth/refresh/" in routes
+    missing = {
+        path: sorted(methods - spec.get(path, set()))
+        for path, methods in routes.items()
+        if methods - spec.get(path, set())
+    }
+    assert not missing, f"Rutas sin documentar en OpenAPI: {missing}"
+
+
+def test_no_documented_route_is_missing_in_code():
+    routes = api_routes()
+    stale = sorted(p for p in documented() if p not in routes)
+    assert not stale, f"Rutas documentadas que no existen: {stale}"
+
+
 def test_spec_is_present_and_versioned():
     text = SPEC.read_text(encoding="utf-8")
     assert text.startswith("openapi: 3.1.0")
@@ -70,19 +126,3 @@ def test_every_organization_route_and_method_is_documented():
         if methods - spec.get(path, set())
     }
     assert not missing, f"Rutas sin documentar en OpenAPI: {missing}"
-
-
-def test_no_documented_organization_route_is_missing_in_code():
-    routes = implemented()
-    prefixes = (
-        "/companies/",
-        "/sites/",
-        "/plants/",
-        "/areas/",
-        "/lines/",
-        "/shifts/",
-        "/organization/",
-        "/me/",
-    )
-    stale = sorted(p for p in documented() if p.startswith(prefixes) and p not in routes)
-    assert not stale, f"Rutas documentadas que no existen: {stale}"

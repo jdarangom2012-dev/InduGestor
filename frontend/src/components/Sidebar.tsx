@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Factory, LogOut, Network, Server, Settings, ShieldCheck, Users, X } from "lucide-react";
+import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Factory, Lock, LogOut, Network, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { ORG_NAV } from "../org/navigation";
+import { NO_CAPS, SECURITY_NAV } from "../pages/security/common";
 import { href, type Route } from "../router";
 import { ContextSelector } from "./ContextSelector";
 
@@ -24,6 +25,13 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
   useEffect(() => {
     if (inOrganization) setOrgOpen(true);
   }, [inOrganization]);
+  // Seguridad: solo las pantallas que las capacidades del usuario permiten (Django valida cada acción).
+  const security = SECURITY_NAV.filter((item) => item.visible(user?.capabilities ?? NO_CAPS));
+  const inSecurity = route.startsWith("/seguridad");
+  const [securityOpen, setSecurityOpen] = useState(inSecurity);
+  useEffect(() => {
+    if (inSecurity) setSecurityOpen(true);
+  }, [inSecurity]);
 
   // En móvil: Escape cierra y el foco entra al menú al abrirlo.
   useEffect(() => {
@@ -99,9 +107,40 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
               </ul>
             )}
           </div>
+          {security.length > 0 && (
+            <div className="pt-3">
+              <p className="px-4 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Administración</p>
+              <button
+                type="button"
+                onClick={() => setSecurityOpen((value) => !value)}
+                aria-expanded={securityOpen}
+                aria-controls="nav-security"
+                className={`${link(false)} w-full justify-between`}
+              >
+                <span className="flex items-center gap-3"><Lock size={19} aria-hidden="true" />Seguridad</span>
+                <ChevronDown size={16} className={`transition-transform ${securityOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+              </button>
+              {securityOpen && (
+                <ul id="nav-security" className="mt-1 space-y-1 border-l border-white/10 pl-3 ml-6">
+                  {security.map(({ label, route: target }) => {
+                    const active = route === target;
+                    return (
+                      <li key={target}>
+                        <a href={href(target)} onClick={close} aria-current={active ? "page" : undefined} className={`${link(active)} min-h-10 py-2`}>{label}</a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
         </nav>
 
         <div className="border-t border-white/10 p-4">
+          <a href={href("/perfil")} onClick={close} aria-current={route === "/perfil" ? "page" : undefined} className={`${link(route === "/perfil")} mb-1`}>
+            <UserRound size={19} aria-hidden="true" />
+            Mi perfil
+          </a>
           <a href={href("/configuracion")} onClick={close} aria-current={route === "/configuracion" ? "page" : undefined} className={link(route === "/configuracion")}>
             <Settings size={19} aria-hidden="true" />
             Configuración

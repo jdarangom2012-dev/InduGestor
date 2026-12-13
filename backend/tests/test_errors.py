@@ -41,9 +41,10 @@ def test_metodo_no_permitido_usa_formato_estandar() -> None:
 
 
 @pytest.mark.django_db
-def test_sin_sesion_responde_403_en_formato_estandar() -> None:
+def test_sin_sesion_responde_401_en_formato_estandar() -> None:
+    # Sprint 02: toda la API distingue «sin sesión» (401) de «sin permiso» (403).
     response = APIClient().get("/api/v1/auth/me/")
-    assert response.status_code == 403
+    assert response.status_code == 401
     body = response.json()
     assert set(body) == ERROR_KEYS
     assert body["code"] == "not_authenticated"

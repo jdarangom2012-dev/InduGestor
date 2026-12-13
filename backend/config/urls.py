@@ -1,11 +1,16 @@
 from django.contrib import admin
 from django.urls import include, path
 
+from apps.security.urls import me_urlpatterns
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/", include("apps.common.urls")),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/", include("apps.organization.urls")),
+    path("api/v1/me/", include((me_urlpatterns, "me"))),
+    path("api/v1/security/", include("apps.security.urls")),
+    path("api/v1/audit/", include("apps.audit.urls")),
 ]
 
 # Errores de /api/ en JSON con code, message, fields y correlation_id.

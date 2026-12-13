@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 from apps.accounts.models import User
 from apps.audit.models import AuditEvent
 
-from .conftest import PASSWORD, csrf, login
+from .conftest import PASSWORD, assign, csrf, login
 
 pytestmark = pytest.mark.django_db
 
@@ -18,8 +18,10 @@ def test_roles_base_existen() -> None:
     assert {"Administrador", "Supervisor", "Operario", "Calidad"} <= names
 
 
-def test_login_con_usuario_y_consulta_de_perfil(api: APIClient, user: User) -> None:
+def test_login_con_usuario_y_consulta_de_perfil(api: APIClient, user: User, org: dict) -> None:
+    # Los roles salen de asignaciones vigentes, no de pertenecer al grupo.
     user.groups.add(Group.objects.get(name="Operario"))
+    assign(user, "Operario", org["a"])
     response = login(api, "operario1")
     assert response.status_code == 200
     assert response.json()["display_name"] == "Ana Pérez"
@@ -68,16 +70,17 @@ def test_usuario_inactivo_no_entra(api: APIClient, user: User) -> None:
 
 
 def test_endpoints_protegidos_sin_sesion(api: APIClient) -> None:
-    assert api.get("/api/v1/auth/me/").status_code == 403
+    assert api.get("/api/v1/auth/me/").status_code == 401
+    assert api.get("/api/v1/me/").status_code == 401
     token = csrf(api)
-    assert api.post("/api/v1/auth/logout/", HTTP_X_CSRFTOKEN=token).status_code == 403
+    assert api.post("/api/v1/auth/logout/", HTTP_X_CSRFTOKEN=token).status_code == 401
 
 
 def test_logout_cierra_la_sesion(api: APIClient, user: User) -> None:
     login(api, "operario1")
     token = api.cookies["csrftoken"].value
     assert api.post("/api/v1/auth/logout/", HTTP_X_CSRFTOKEN=token).status_code == 204
-    assert api.get("/api/v1/auth/me/").status_code == 403
+    assert api.get("/api/v1/auth/me/").status_code == 401
     assert AuditEvent.objects.filter(action=AuditEvent.Action.LOGOUT).exists()
 
 

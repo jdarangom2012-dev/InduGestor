@@ -5,15 +5,19 @@ export type Route =
   | "/sistema" | "/cambiar-clave" | "/login" | "/recuperar" | "/restablecer"
   | "/maestros/organizacion" | "/maestros/organizacion/empresas" | "/maestros/organizacion/sedes"
   | "/maestros/organizacion/plantas" | "/maestros/organizacion/areas" | "/maestros/organizacion/lineas"
-  | "/maestros/organizacion/turnos";
+  | "/maestros/organizacion/turnos"
+  | "/perfil" | "/activar" | "/seguridad/usuarios" | "/seguridad/roles" | "/seguridad/asignaciones"
+  | "/seguridad/sesiones" | "/seguridad/auditoria";
 const known: Route[] = [
   "/", "/produccion", "/ordenes", "/ordenes/nueva", "/materiales", "/calidad", "/personal", "/configuracion",
   "/sistema", "/cambiar-clave", "/login", "/recuperar", "/restablecer",
   "/maestros/organizacion", "/maestros/organizacion/empresas", "/maestros/organizacion/sedes",
   "/maestros/organizacion/plantas", "/maestros/organizacion/areas", "/maestros/organizacion/lineas",
   "/maestros/organizacion/turnos",
+  "/perfil", "/activar", "/seguridad/usuarios", "/seguridad/roles", "/seguridad/asignaciones",
+  "/seguridad/sesiones", "/seguridad/auditoria",
 ];
-export const publicRoutes: Route[] = ["/login", "/recuperar", "/restablecer"];
+export const publicRoutes: Route[] = ["/login", "/recuperar", "/restablecer", "/activar"];
 
 const parse = () => {
   const [path, query = ""] = window.location.hash.replace(/^#/, "").split("?");

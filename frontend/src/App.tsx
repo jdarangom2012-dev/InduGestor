@@ -4,6 +4,7 @@ import { useAuth } from "./auth/AuthProvider";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Header } from "./components/Header";
 import { Sidebar } from "./components/Sidebar";
+import { Activate } from "./pages/Activate";
 import { ChangePassword } from "./pages/ChangePassword";
 import { Dashboard } from "./pages/Dashboard";
 import { ForgotPassword } from "./pages/ForgotPassword";
@@ -14,6 +15,12 @@ import { OrgTree } from "./pages/organization/OrgTree";
 import type { EntityKey } from "./pages/organization/entities";
 import { OrgContextProvider } from "./org/OrgContext";
 import { Placeholder } from "./pages/Placeholder";
+import { Profile } from "./pages/Profile";
+import { Assignments } from "./pages/security/Assignments";
+import { Audit } from "./pages/security/Audit";
+import { Roles } from "./pages/security/Roles";
+import { Sessions } from "./pages/security/Sessions";
+import { Users } from "./pages/security/Users";
 import { ResetPassword } from "./pages/ResetPassword";
 import { Settings } from "./pages/Settings";
 import { SystemStatus } from "./pages/SystemStatus";
@@ -29,6 +36,8 @@ const titles: Record<Route, string> = {
   "/maestros/organizacion/sedes": "Sedes", "/maestros/organizacion/plantas": "Plantas",
   "/maestros/organizacion/areas": "Áreas", "/maestros/organizacion/lineas": "Líneas de producción",
   "/maestros/organizacion/turnos": "Turnos",
+  "/perfil": "Mi perfil", "/activar": "Activar cuenta", "/seguridad/usuarios": "Usuarios", "/seguridad/roles": "Roles y permisos",
+  "/seguridad/asignaciones": "Asignaciones", "/seguridad/sesiones": "Sesiones", "/seguridad/auditoria": "Auditoría",
 };
 
 const masters: Partial<Record<Route, EntityKey>> = {
@@ -46,6 +55,12 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/configuracion") return <Settings />;
   if (route === "/cambiar-clave") return <ChangePassword />;
   if (route === "/sistema") return <SystemStatus />;
+  if (route === "/perfil") return <Profile params={params} />;
+  if (route === "/seguridad/usuarios") return <Users params={params} />;
+  if (route === "/seguridad/roles") return <Roles params={params} />;
+  if (route === "/seguridad/asignaciones") return <Assignments params={params} />;
+  if (route === "/seguridad/sesiones") return <Sessions params={params} />;
+  if (route === "/seguridad/auditoria") return <Audit params={params} />;
   return <Placeholder title={titles[route]} />;
 }
 
@@ -88,11 +103,12 @@ export function App() {
   if (status === "anonymous") {
     if (route === "/recuperar") return <ForgotPassword />;
     if (route === "/restablecer") return <ResetPassword params={params} />;
+    if (route === "/activar") return <Activate params={params} />;
     return <Login />;
   }
 
   // Autenticado: las pantallas de acceso llevan al inicio; si debe cambiar la contraseña, solo ve esa pantalla.
-  const current: Route = user?.must_change_password ? "/cambiar-clave" : route === "/login" || route === "/recuperar" || route === "/restablecer" ? "/" : route;
+  const current: Route = user?.must_change_password ? "/cambiar-clave" : route === "/login" || route === "/recuperar" || route === "/restablecer" || route === "/activar" ? "/" : route;
 
   return (
     <OrgContextProvider>

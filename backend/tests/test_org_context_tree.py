@@ -85,19 +85,11 @@ def test_catalogos(admin_client: APIClient) -> None:
 
 @pytest.mark.django_db
 def test_flujo_completo_empresa_sede_planta_area_linea_turno() -> None:
-    """E2E de API: un administrador corporativo crea la jerarquía completa."""
-    from django.contrib.auth.models import Permission
+    """E2E de API: el superusuario crea la empresa y su administrador corporativo, el resto."""
+    from apps.organization.models import Company
 
-    user = make_user("e2e", "Administrador corporativo")
-    user.user_permissions.add(Permission.objects.get(codename="add_company"))
-    client = client_for(user)
-
-    def post(url: str, data: dict[str, Any]) -> dict[str, Any]:
-        response = client.post(url, data, format="json")
-        assert response.status_code == 201, (url, response.json())
-        return response.json()
-
-    company = post(
+    root = client_for(make_user("raiz.e2e", superuser=True))
+    response = root.post(
         "/api/v1/companies/",
         {
             "code": "E2E",
@@ -107,7 +99,20 @@ def test_flujo_completo_empresa_sede_planta_area_linea_turno() -> None:
             "country": "CO",
             "timezone": "America/Bogota",
         },
+        format="json",
     )
+    assert response.status_code == 201, response.json()
+    company = response.json()
+    user = make_user(
+        "e2e", "Administrador corporativo", access=((Company.objects.get(code="E2E"), None),)
+    )
+    client = client_for(user)
+
+    def post(url: str, data: dict[str, Any]) -> dict[str, Any]:
+        response = client.post(url, data, format="json")
+        assert response.status_code == 201, (url, response.json())
+        return response.json()
+
     site = post(
         "/api/v1/sites/", {"company": company["id"], "code": "S1", "name": "Sede", "city": "C"}
     )
@@ -154,5 +159,6 @@ def test_flujo_completo_empresa_sede_planta_area_linea_turno() -> None:
     assert node["id"] == line["id"]
     assert client.get(f"/api/v1/shifts/?plant={plant['id']}").json()["count"] == 2
     created = AuditEvent.objects.filter(action=AuditEvent.Action.ORG_CREATED, actor=user)
-    assert created.count() == 8
+    # Sede, planta, 2 áreas, línea y 2 turnos (la empresa la creó el superusuario).
+    assert created.count() == 7
     assert set(created.values_list("company_id", flat=True)) == {uuid.UUID(company["id"])}

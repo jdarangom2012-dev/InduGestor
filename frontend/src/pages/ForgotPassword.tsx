@@ -18,7 +18,7 @@ export function ForgotPassword() {
     setBusy(true);
     setError(null);
     try {
-      await api("/auth/password/reset/", { method: "POST", body: { email } });
+      await api("/auth/password-reset/", { method: "POST", body: { email } });
       setSent(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No fue posible enviar el correo.");

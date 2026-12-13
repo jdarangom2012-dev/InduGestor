@@ -1,12 +1,17 @@
 from typing import Any
 
 from django.contrib.auth import get_user_model
-from django.contrib.auth.backends import ModelBackend
 from django.http import HttpRequest
 
+from apps.security.backends import ScopedPermissionBackend
 
-class UsernameOrEmailBackend(ModelBackend):
-    """Permite iniciar sesión con el nombre de usuario o con el correo."""
+
+class UsernameOrEmailBackend(ScopedPermissionBackend):
+    """Inicia sesión con el usuario o el correo (sin distinguir mayúsculas).
+
+    Los permisos los resuelve ``ScopedPermissionBackend`` (asignaciones con alcance).
+    Solo entran usuarios en estado activo: invitados y bloqueados tienen ``is_active=False``.
+    """
 
     def authenticate(
         self,

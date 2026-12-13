@@ -348,8 +348,8 @@ class OrganizationViewSet(viewsets.ModelViewSet):  # type: ignore[type-arg]
                 "username": event.username,
                 "result": event.details.get("result", ""),
                 "reason": event.details.get("reason", ""),
-                "changes": event.details.get("changes", {}),
-                "correlation_id": event.details.get("correlation_id"),
+                "changes": event.changes or event.details.get("changes", {}),
+                "correlation_id": event.correlation_id,
             }
             for event in (page if page is not None else events)
         ]
@@ -381,21 +381,6 @@ class CompanyViewSet(OrganizationViewSet):
     def authorize_create(self, data: dict[str, Any]) -> None:
         if not self.scope.can_create_company():
             self.deny("create")
-
-    def after_create(self, obj: Model) -> None:
-        # Quien crea la empresa recibe acceso a ella (si no es superusuario).
-        user = self.request.user
-        if not user.is_superuser:  # type: ignore[union-attr]
-            from .models import OrganizationAccess
-
-            OrganizationAccess.objects.create(user=user, company=obj, granted_by=user)
-            audit(
-                self.request._request,
-                AuditEvent.Action.ACCESS_GRANTED,
-                obj,
-                user=user.get_username(),
-                scope="company",
-            )
 
     def dependents(self, obj: Model) -> dict[str, int]:
         return {"sites": Site.objects.filter(company=obj).count()}

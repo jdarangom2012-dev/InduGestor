@@ -154,7 +154,7 @@ def test_descansos_se_reemplazan_en_transaccion(
     assert admin_client.patch(url, {"breaks": invalid}, format="json").status_code == 400
     assert [b.name for b in org["shift_a"].breaks.all()] == ["A"]
     event = AuditEvent.objects.filter(action=AuditEvent.Action.ORG_UPDATED).first()
-    assert event is not None and "breaks" in event.details["changes"]
+    assert event is not None and "breaks" in event.changes
 
 
 # --- Activación y desactivación ----------------------------------------------------------------
