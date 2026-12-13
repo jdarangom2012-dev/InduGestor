@@ -1,71 +1,118 @@
-# Sprint 00: Fundación, marca y experiencia base
+# Sprint 00: Fundación, arquitectura y experiencia base
 
-## Calendario
+## Mandato para Claude
 
-- Inicio: martes, 05 de enero de 2027.
-- Cierre: sábado, 16 de enero de 2027.
-- Sesiones: martes, 05 de enero de 2027; jueves, 07 de enero de 2027; sábado, 09 de enero de 2027; martes, 12 de enero de 2027; jueves, 14 de enero de 2027; sábado, 16 de enero de 2027.
+Implementar únicamente el alcance de este documento. No cambiar el logo, la arquitectura Django/React/PostgreSQL ni la frontera MES-HMI sin un ADR aprobado por el arquitecto y el orquestador. Si una regla es ambigua, registrar la pregunta; no inventar comportamiento productivo.
 
-## Objetivo
+## Objetivo y resultado de negocio
 
-Aprobar la identidad del producto, las reglas de trabajo y el entorno reproducible.
+Dejar una solución reproducible, segura y verificable que conecte React, Django y PostgreSQL, con reglas de trabajo suficientes para que todos los módulos posteriores mantengan la misma arquitectura.
 
-## Entregables
+## Dependencias de entrada
 
-- Arquitectura validada.
-- Identidad visual v1.
-- Repositorio y CI.
-- Entornos de desarrollo.
-- Definición de terminado.
+- Sprints anteriores aceptados y migraciones aplicadas.
+- Diseño visual y componentes compartidos vigentes.
+- Contexto multiempresa y permisos respetados en todas las consultas aplicables.
+- Datos de prueba sin información real de clientes ni direcciones PLC reales.
 
-## Criterios de aceptación
+## Historias de usuario
 
-- La solución inicia localmente.
-- Frontend y APIs responden.
-- Decisiones quedan registradas.
-- No existen secretos en Git.
+- Como desarrollador, puedo preparar el entorno con un solo procedimiento documentado.
+- Como revisor, puedo ejecutar análisis, pruebas y compilación antes de aceptar cambios.
+- Como usuario, veo una aplicación coherente con la identidad aprobada en escritorio y móvil.
+- Como administrador técnico, puedo comprobar por endpoints separados si el proceso y la base de datos están disponibles.
 
-## Calidad obligatoria
+## Funcionalidad y pantallas
 
-- Pruebas automatizadas proporcionales al riesgo.
-- Revisión arquitectónica antes de integrar.
-- Migraciones reversibles o con plan explícito de recuperación.
-- Accesibilidad básica y estados de carga, vacío, error y sin conexión.
-- Documentación de API, configuración y decisiones relevantes.
-- Sin secretos, direcciones PLC reales ni datos sensibles en el repositorio.
+- Shell principal: menú lateral, encabezado, selector de planta, perfil y área de contenido.
+- Dashboard demostrativo: KPIs, estado de líneas, órdenes recientes y estado de HMI Lite.
+- Página técnica de error y estados visuales: cargando, vacío, sin conexión, sin permiso y error inesperado.
 
-## Plan por sesión
+Todas las pantallas deben incluir búsqueda cuando aplique, filtros persistentes en la URL, paginación del servidor, ordenamiento permitido, estados de carga/vacío/error/sin permiso y confirmación para acciones destructivas.
 
-| Sesión | Fecha | Resultado esperado |
-| ---: | --- | --- |
-| 1 | martes, 05 de enero de 2027 | Planeación, contratos y riesgos |
-| 2 | jueves, 07 de enero de 2027 | Implementación vertical inicial |
-| 3 | sábado, 09 de enero de 2027 | Integración y demostración parcial |
-| 4 | martes, 12 de enero de 2027 | Segunda parte y correcciones |
-| 5 | jueves, 14 de enero de 2027 | Pruebas, seguridad y documentación |
-| 6 | sábado, 16 de enero de 2027 | Demostración, aceptación y retrospectiva |
+## Modelo de datos mínimo
 
-## Riesgos a revisar
+- Sin entidades de negocio definitivas. Solo configuración, metadatos de versión y convenciones de identificadores UUID.
+- Variables de entorno para PostgreSQL, Django, CORS, CSRF, URL de API y modo de ejecución.
 
-- Dependencias externas o equipos físicos no disponibles.
-- Cambios que afecten contratos entre MES y HMI Lite.
-- Rendimiento, concurrencia y recuperación ante fallos.
-- Seguridad de permisos, datos y escrituras industriales.
+Reglas técnicas comunes: UUID como identificador público; timestamps UTC; created_by/updated_by cuando aplique; baja lógica para maestros; restricciones e índices en base de datos además de validación de API; Decimal para cantidades industriales.
 
-## Evidencia de cierre
+## API requerida
 
-- Enlace al pull request o commit aceptado.
-- Resultado de pruebas.
-- Capturas o demostración del flujo.
-- Riesgos pendientes y decisión del orquestador.
+- GET /api/v1/health/: confirma que Django está vivo; público; no consulta dependencias.
+- GET /api/v1/ready/: confirma acceso a PostgreSQL; protegido para red interna en producción.
+- GET /api/v1/meta/: versión, entorno, zona horaria y hash de compilación; nunca devuelve secretos.
 
-## Decisiones tomadas
+Convenciones: JSON; nombres estables; paginación; errores con code, message, fields y correlation_id; transacciones en operaciones compuestas; OpenAPI actualizado; no filtrar stack traces.
 
-- 2026-12-12: nombre provisional confirmado como `InduGestor MES`.
-- 2026-12-12: seleccionada la propuesta 3, monograma geométrico `IG`, como dirección oficial del logo.
-- 2026-12-13: logo reconstruido en vector (v2) con variantes, favicon e iconos de aplicación; aprobado.
-- 2026-12-13: interfaz con tema claro, oscuro y automático; formularios responsive como norma.
-- 2026-12-13: indicador «Batches del turno»; «batch habilitado» significa batch en ejecución.
-- 2026-12-13: la administración de Django usa Jazzmin.
-- 2026-12-13: repositorio en GitHub con CI (lint, pruebas y build).
-- 2026-12-13: se adelanta el inicio de sesión del Sprint 02 (ver [ADR-0003](../ADR/0003-autenticacion-sesion-csrf.md)).
+## Reglas de negocio
+
+- React nunca consulta PostgreSQL ni PLC directamente.
+- Toda API funcional vive bajo /api/v1/.
+- Configuración sensible solo mediante variables de entorno o almacén de secretos.
+- El logo aprobado permanece congelado; se utilizan los SVG existentes sin reinterpretación.
+- Zona horaria predeterminada America/Bogota y almacenamiento temporal en UTC.
+- Frontend debe funcionar a 390 px, 1366x768 y 1920x1080 sin desbordamiento horizontal.
+
+## Permisos y auditoría
+
+- Health puede ser público; readiness y metadatos detallados se limitan por ambiente.
+- Ningún usuario anónimo accede a funciones MES, salvo login y recuperación futura.
+
+Toda creación, cambio de estado, importación, exportación y modificación sensible debe registrar actor, fecha, contexto organizacional, entidad, resultado y correlation_id.
+
+## Pruebas obligatorias
+
+- Django system check y migraciones en limpio.
+- Prueba de health sin autenticación y readiness con PostgreSQL.
+- Build TypeScript/Tailwind sin errores.
+- Prueba responsive del shell y navegación por teclado.
+- Escaneo de secretos y verificación de que .env no está versionado.
+
+Además: lint, type-check, pruebas unitarias y de API, build de React, ausencia de secretos y regresión de permisos. Ninguna prueba debe depender del orden de ejecución.
+
+## Datos y demostración de aceptación
+
+- Levantar PostgreSQL, backend y frontend desde equipo limpio.
+- Abrir dashboard en escritorio y móvil.
+- Desconectar backend y demostrar estado visual degradado.
+- Mostrar CI pasando y documentación de instalación.
+
+Claude debe entregar comandos reproducibles, usuario de demostración, evidencia de pruebas y pasos exactos de la demostración.
+
+## Fuera de alcance
+
+- Autenticación completa, maestros industriales y lógica real de producción.
+- Conexión PLC o HMI funcional.
+- Datos reales de clientes.
+
+No implementar elementos fuera de alcance “por conveniencia”. Registrar propuestas en backlog.
+
+## Trabajo por sesión
+
+1. **Sesión 1:** Cerrar estructura del repositorio, convenciones y ADR pendientes.
+2. **Sesión 2:** Completar Django, API de salud, PostgreSQL y variables de entorno.
+3. **Sesión 3:** Completar shell React, componentes base y conexión controlada con API.
+4. **Sesión 4:** Crear contenedores, scripts de desarrollo y datos demostrativos estáticos.
+5. **Sesión 5:** Agregar CI, pruebas, seguridad básica y documentación operativa.
+6. **Sesión 6:** Demostración completa, correcciones, retrospectiva y aceptación.
+
+## Criterio de terminado
+
+- Todas las historias y reglas demostradas.
+- Migraciones aplican en base vacía y actualización.
+- API y UI usan permisos de backend.
+- Pruebas pasan localmente y en CI.
+- Documentación, OpenAPI y decisiones actualizadas.
+- Revisión arquitectónica sin hallazgos críticos.
+- Aceptación expresa del orquestador.
+
+## Entrega de Claude
+
+1. Resumen funcional.
+2. Archivos y migraciones modificados.
+3. Decisiones y supuestos.
+4. Comandos ejecutados y resultados.
+5. Evidencia de criterios de aceptación.
+6. Riesgos, deuda y trabajo no realizado.
+

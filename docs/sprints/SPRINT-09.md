@@ -1,56 +1,128 @@
-# Sprint 09: Calidad en proceso
+# Sprint 09: Calidad en proceso y liberación
 
-## Calendario
+## Mandato para Claude
 
-- Inicio: martes, 11 de mayo de 2027.
-- Cierre: sábado, 22 de mayo de 2027.
-- Sesiones: martes, 11 de mayo de 2027; jueves, 13 de mayo de 2027; sábado, 15 de mayo de 2027; martes, 18 de mayo de 2027; jueves, 20 de mayo de 2027; sábado, 22 de mayo de 2027.
+Implementar exactamente este alcance. HMI Lite es un proceso Python separado; Django no lee PLC dentro de peticiones HTTP. React no accede a PostgreSQL ni a PLC. No modificar el logo aprobado. Las dudas de producto se registran antes de codificar.
 
-## Objetivo
+## Objetivo y resultado de negocio
 
-Capturar planes, muestras, resultados y decisiones de conformidad.
+Definir planes de control, capturar resultados y gobernar bloqueo o liberación de lotes con evidencia.
 
-## Entregables
+## Dependencias de entrada
 
-- Parámetros, especificaciones, muestreo, resultados, liberación, bloqueo, no conformidad y evidencias.
+- Sprints anteriores aceptados.
+- Contexto organizacional, permisos y auditoría reutilizados.
+- Contratos bajo /api/v1 y errores normalizados.
+- Datos de prueba ficticios y reproducibles.
 
-## Criterios de aceptación
+## Historias de usuario
 
-- Un lote bloqueado no se libera sin permiso.
-- Unidades y rangos son consistentes.
-- Decisiones conservan responsable y motivo.
+- Calidad define especificaciones por producto y etapa.
+- Inspector registra muestras y resultados.
+- Supervisor bloquea o libera lote con decisión trazable.
+- Producción visualiza restricciones sin alterar resultados.
 
-## Calidad obligatoria
+## Pantallas y experiencia
 
-- Pruebas automatizadas proporcionales al riesgo.
-- Revisión arquitectónica antes de integrar.
-- Migraciones reversibles o con plan explícito de recuperación.
-- Accesibilidad básica y estados de carga, vacío, error y sin conexión.
-- Documentación de API, configuración y decisiones relevantes.
-- Sin secretos, direcciones PLC reales ni datos sensibles en el repositorio.
+- Planes de calidad y versiones.
+- Parámetros, métodos, unidades, límites y frecuencia.
+- Bandeja de inspecciones pendientes.
+- Captura de muestra y resultados con evidencias.
+- Detalle de lote, desviaciones y decisión.
+- No conformidades y acciones básicas.
 
-## Plan por sesión
+Requisitos comunes: filtros en URL, paginación de servidor, ordenamiento seguro, estados de carga/vacío/error/sin conexión/sin permiso, accesibilidad de teclado, confirmación de acciones críticas y diseño táctil para terminales.
 
-| Sesión | Fecha | Resultado esperado |
-| ---: | --- | --- |
-| 1 | martes, 11 de mayo de 2027 | Planeación, contratos y riesgos |
-| 2 | jueves, 13 de mayo de 2027 | Implementación vertical inicial |
-| 3 | sábado, 15 de mayo de 2027 | Integración y demostración parcial |
-| 4 | martes, 18 de mayo de 2027 | Segunda parte y correcciones |
-| 5 | jueves, 20 de mayo de 2027 | Pruebas, seguridad y documentación |
-| 6 | sábado, 22 de mayo de 2027 | Demostración, aceptación y retrospectiva |
+## Modelo de datos
 
-## Riesgos a revisar
+- QualityPlan/Version con producto, etapa, vigencia y estado.
+- QualityParameter: code, method, data_type, target/min/max, uom, required.
+- Inspection: batch/run, plan snapshot, sampling_time, inspector, status.
+- InspectionResult: parameter snapshot, numeric/text/boolean value, conformity.
+- QualityDecision: status pending/released/blocked/conditionally_released, actor, reason.
+- NonConformance: code, severity, description, disposition, status.
 
-- Dependencias externas o equipos físicos no disponibles.
-- Cambios que afecten contratos entre MES y HMI Lite.
-- Rendimiento, concurrencia y recuperación ante fallos.
-- Seguridad de permisos, datos y escrituras industriales.
+Usar UUID público, UTC, Decimal, restricciones e índices de base de datos, snapshots donde el histórico no pueda depender de maestros mutables y eventos append-only donde se exija trazabilidad.
 
-## Evidencia de cierre
+## API y contratos
 
-- Enlace al pull request o commit aceptado.
-- Resultado de pruebas.
-- Capturas o demostración del flujo.
-- Riesgos pendientes y decisión del orquestador.
+- /api/v1/quality-plans/ CRUD, submit, approve, obsolete.
+- /api/v1/inspections/ create, results, complete.
+- POST /batches/{id}/quality-decision/.
+- /api/v1/non-conformances/ CRUD y acciones.
+- GET /quality/pending/?plant=&line=.
+
+Cada endpoint debe documentar solicitud, respuesta, permisos, códigos de error, idempotencia, paginación y efectos de auditoría. Operaciones compuestas deben ser transaccionales.
+
+## Reglas de negocio
+
+- Plan aprobado es inmutable; inspección guarda snapshot.
+- Tipos de resultado se validan según parámetro.
+- Conformidad automática por límites, con revisión humana cuando corresponda.
+- Lote bloqueado no se consume ni despacha sin excepción explícita.
+- Liberación exige resultados requeridos completos y permiso.
+- Decisiones no se sobrescriben; nuevas decisiones crean historial.
+- Evidencias se validan por tipo/tamaño y se analizan de forma segura.
+
+## Permisos y auditoría
+
+- quality.design_plan, approve_plan, inspect, decide, override_block y view.
+- Producción consulta; calidad modifica.
+- Liberación condicional y override requieren motivo y rol especial.
+
+Registrar actor o fuente, contexto, acción, entidad, estado anterior/posterior permitido, resultado, motivo y correlation_id. No registrar secretos ni payloads industriales sensibles sin redacción.
+
+## Pruebas obligatorias
+
+- Límites inclusivos/exclusivos y precisión.
+- Resultados por tipo.
+- Plan snapshot e inmutabilidad.
+- Bloqueo integrado con consumo.
+- Decisiones concurrentes.
+- Archivos inválidos y permisos.
+
+Incluir unitarias, API, integración, permisos negativos, concurrencia cuando aplique, build frontend y regresión de flujos anteriores.
+
+## Demostración de aceptación
+
+- Crear y aprobar plan.
+- Generar inspección para lote y registrar resultados.
+- Bloquear por resultado fuera de rango.
+- Corregir mediante nueva muestra y liberar con historial.
+
+La demostración debe partir de datos semilla documentados y entregar evidencia de pruebas.
+
+## Fuera de alcance
+
+- LIMS completo y calibración de instrumentos.
+- Control estadístico avanzado.
+- Firma regulatoria.
+
+## Trabajo exacto por sesión
+
+1. **Sesión 1:** Aprobar etapas, estados y política de muestreo.
+2. **Sesión 2:** Implementar planes, versiones y parámetros.
+3. **Sesión 3:** Implementar inspecciones y resultados.
+4. **Sesión 4:** Implementar decisiones y no conformidades.
+5. **Sesión 5:** Construir UI, integración de bloqueos y pruebas.
+6. **Sesión 6:** Demostración de calidad y aceptación.
+
+## Criterio de terminado
+
+- Historias, reglas, permisos y errores demostrados.
+- Migraciones verificadas desde base limpia.
+- Pruebas y CI aprobados.
+- API/OpenAPI y documentación actualizados.
+- Sin secretos ni datos reales.
+- Sin hallazgos críticos de arquitectura, seguridad o accesibilidad.
+- Aceptación expresa del orquestador.
+
+## Formato de entrega de Claude
+
+1. Resumen y alcance completado.
+2. Archivos, migraciones y endpoints.
+3. Supuestos y decisiones.
+4. Pruebas ejecutadas con resultados.
+5. Guion y evidencia de demostración.
+6. Riesgos, deuda y fuera de alcance.
 

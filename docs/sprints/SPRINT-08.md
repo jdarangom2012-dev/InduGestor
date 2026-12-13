@@ -1,56 +1,126 @@
-# Sprint 08: Consumos, inventario y trazabilidad
+# Sprint 08: Consumos, inventario operativo y trazabilidad
 
-## Calendario
+## Mandato para Claude
 
-- Inicio: martes, 27 de abril de 2027.
-- Cierre: sábado, 08 de mayo de 2027.
-- Sesiones: martes, 27 de abril de 2027; jueves, 29 de abril de 2027; sábado, 01 de mayo de 2027; martes, 04 de mayo de 2027; jueves, 06 de mayo de 2027; sábado, 08 de mayo de 2027.
+Implementar exactamente este alcance. HMI Lite es un proceso Python separado; Django no lee PLC dentro de peticiones HTTP. React no accede a PostgreSQL ni a PLC. No modificar el logo aprobado. Las dudas de producto se registran antes de codificar.
 
-## Objetivo
+## Objetivo y resultado de negocio
 
-Relacionar materiales consumidos con producto terminado y lotes de origen.
+Registrar movimientos de materiales y construir genealogía bidireccional entre lotes consumidos y lotes producidos.
 
-## Entregables
+## Dependencias de entrada
 
-- Consumos manuales y automáticos, devoluciones, ajustes, genealogía, inventario operativo y conciliación.
+- Sprints anteriores aceptados.
+- Contexto organizacional, permisos y auditoría reutilizados.
+- Contratos bajo /api/v1 y errores normalizados.
+- Datos de prueba ficticios y reproducibles.
 
-## Criterios de aceptación
+## Historias de usuario
 
-- Se puede rastrear hacia atrás y adelante.
-- Movimientos balancean.
-- Correcciones crean contramovimientos y auditoría.
+- Operador registra consumo por lote contra una ejecución.
+- Almacén entrega, devuelve y ajusta materiales con trazabilidad.
+- Supervisor concilia consumo teórico y real.
+- Calidad rastrea productos afectados por un lote de materia prima.
 
-## Calidad obligatoria
+## Pantallas y experiencia
 
-- Pruebas automatizadas proporcionales al riesgo.
-- Revisión arquitectónica antes de integrar.
-- Migraciones reversibles o con plan explícito de recuperación.
-- Accesibilidad básica y estados de carga, vacío, error y sin conexión.
-- Documentación de API, configuración y decisiones relevantes.
-- Sin secretos, direcciones PLC reales ni datos sensibles en el repositorio.
+- Inventario por ubicación, material y lote.
+- Entrega de materiales a línea.
+- Consumo manual/automático pendiente de validación.
+- Devolución y ajuste mediante contramovimiento.
+- Conciliación teórico-real y tolerancias.
+- Explorador de genealogía hacia atrás y adelante.
 
-## Plan por sesión
+Requisitos comunes: filtros en URL, paginación de servidor, ordenamiento seguro, estados de carga/vacío/error/sin conexión/sin permiso, accesibilidad de teclado, confirmación de acciones críticas y diseño táctil para terminales.
 
-| Sesión | Fecha | Resultado esperado |
-| ---: | --- | --- |
-| 1 | martes, 27 de abril de 2027 | Planeación, contratos y riesgos |
-| 2 | jueves, 29 de abril de 2027 | Implementación vertical inicial |
-| 3 | sábado, 01 de mayo de 2027 | Integración y demostración parcial |
-| 4 | martes, 04 de mayo de 2027 | Segunda parte y correcciones |
-| 5 | jueves, 06 de mayo de 2027 | Pruebas, seguridad y documentación |
-| 6 | sábado, 08 de mayo de 2027 | Demostración, aceptación y retrospectiva |
+## Modelo de datos
 
-## Riesgos a revisar
+- StorageLocation: plant, code, type, active.
+- InventoryLot: material/product, lot_code, expiry, quality_status.
+- InventoryBalance: location, item, lot, quantity/uom.
+- InventoryMovement append-only: type, from/to, qty, reference, actor/source.
+- MaterialConsumption: run, component snapshot, lot, actual_qty, theoretical_qty.
+- GenealogyLink: source_lot, target_batch, quantity, event.
 
-- Dependencias externas o equipos físicos no disponibles.
-- Cambios que afecten contratos entre MES y HMI Lite.
-- Rendimiento, concurrencia y recuperación ante fallos.
-- Seguridad de permisos, datos y escrituras industriales.
+Usar UUID público, UTC, Decimal, restricciones e índices de base de datos, snapshots donde el histórico no pueda depender de maestros mutables y eventos append-only donde se exija trazabilidad.
 
-## Evidencia de cierre
+## API y contratos
 
-- Enlace al pull request o commit aceptado.
-- Resultado de pruebas.
-- Capturas o demostración del flujo.
-- Riesgos pendientes y decisión del orquestador.
+- /api/v1/inventory/balances/ y movements/.
+- POST /inventory/issue, return, transfer, adjust.
+- POST /production-runs/{id}/consumptions/.
+- GET /production-runs/{id}/reconciliation/.
+- GET /traceability/backward/?batch= y /forward/?lot=.
+
+Cada endpoint debe documentar solicitud, respuesta, permisos, códigos de error, idempotencia, paginación y efectos de auditoría. Operaciones compuestas deben ser transaccionales.
+
+## Reglas de negocio
+
+- Movimientos nunca se editan ni borran; corrección es contramovimiento.
+- Cantidad y unidad se normalizan a unidad base con precisión Decimal.
+- No permitir saldo negativo salvo política explícita y auditada.
+- Lote bloqueado o vencido no se consume sin excepción autorizada.
+- Consumo se asocia a componente de snapshot, no a receta mutable.
+- Genealogía conserva cantidades y referencias incluso si maestros se desactivan.
+
+## Permisos y auditoría
+
+- inventory.view/move/adjust, consumption.record/approve_exception y traceability.view/export.
+- Ajustes y consumo excepcional requieren motivo y supervisor.
+
+Registrar actor o fuente, contexto, acción, entidad, estado anterior/posterior permitido, resultado, motivo y correlation_id. No registrar secretos ni payloads industriales sensibles sin redacción.
+
+## Pruebas obligatorias
+
+- Balance transaccional y concurrencia.
+- Transferencias, devoluciones y contramovimientos.
+- Unidades y redondeo.
+- Bloqueo por calidad/vencimiento.
+- Genealogía profunda sin ciclos inválidos.
+- Rastreo multiempresa y exportación autorizada.
+
+Incluir unitarias, API, integración, permisos negativos, concurrencia cuando aplique, build frontend y regresión de flujos anteriores.
+
+## Demostración de aceptación
+
+- Recibir lote, entregarlo a línea y consumirlo.
+- Comparar teórico vs real.
+- Corregir consumo mediante contramovimiento.
+- Rastrear lote de materia prima hasta productos afectados.
+
+La demostración debe partir de datos semilla documentados y entregar evidencia de pruebas.
+
+## Fuera de alcance
+
+- Valoración contable y costeo.
+- Compras, ventas y logística completa.
+- Integración automática con ERP.
+
+## Trabajo exacto por sesión
+
+1. **Sesión 1:** Aprobar tipos de movimiento y política de saldo.
+2. **Sesión 2:** Implementar ubicaciones, lotes, balances y movimientos.
+3. **Sesión 3:** Implementar consumos ligados a ejecución.
+4. **Sesión 4:** Implementar conciliación y excepciones.
+5. **Sesión 5:** Implementar genealogía, UI y pruebas de concurrencia.
+6. **Sesión 6:** Demostración de trazabilidad completa y aceptación.
+
+## Criterio de terminado
+
+- Historias, reglas, permisos y errores demostrados.
+- Migraciones verificadas desde base limpia.
+- Pruebas y CI aprobados.
+- API/OpenAPI y documentación actualizados.
+- Sin secretos ni datos reales.
+- Sin hallazgos críticos de arquitectura, seguridad o accesibilidad.
+- Aceptación expresa del orquestador.
+
+## Formato de entrega de Claude
+
+1. Resumen y alcance completado.
+2. Archivos, migraciones y endpoints.
+3. Supuestos y decisiones.
+4. Pruebas ejecutadas con resultados.
+5. Guion y evidencia de demostración.
+6. Riesgos, deuda y fuera de alcance.
 
