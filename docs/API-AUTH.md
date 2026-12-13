@@ -27,7 +27,7 @@ Todos los errores usan el formato común de la API v1 (ver `docs/openapi/openapi
 | `locked` | 429 | Bloqueo temporal por intentos fallidos. |
 | `throttled` | 429 | Límite de solicitudes por IP. |
 | `invalid_token` | 400 | Enlace de recuperación inválido, vencido o ya usado. |
-| `not_authenticated` / `permission_denied` | 403 | Sin sesión o sin permiso. |
+| `not_authenticated` / `permission_denied` | 403 | Sin sesión o sin permiso (endpoints de `auth/`). |
 | `csrf_failed` | 403 | Falta el token CSRF o no es válido. |
 
 ## Usuario (`me/`, `login/`)
@@ -58,7 +58,15 @@ Todos los errores usan el formato común de la API v1 (ver `docs/openapi/openapi
 
 ## Roles base
 
-Se crean con la migración `accounts.0002_roles` como grupos de Django: **Administrador**, **Supervisor**, **Operario** y **Calidad**. Se asignan en la administración (`/admin/`). Los permisos por planta llegan con el modelo organizacional (Sprint 01) y el alcance por planta (Sprint 02).
+Se crean con la migración `accounts.0002_roles` como grupos de Django: **Administrador**, **Supervisor**, **Operario** y **Calidad**. Se asignan en la administración (`/admin/`). Desde el Sprint 01 existen además **Administrador corporativo** y **Administrador de planta** (migración `organization.0003_roles`); los grupos anteriores reciben permiso de consulta de la estructura.
+
+## Alcance organizacional (Sprint 01)
+
+- Lo que un usuario ve lo define `OrganizationAccess` (administración de Django): acceso a una **empresa** (toda su estructura) o a una **planta** (esa planta y, solo para consulta, su sede y empresa). El superusuario ve todo.
+- El grupo da el permiso (`view_*`, `organization.manage_company`, `organization.manage_plant`, `organization.deactivate_structure`, `organization.add_company`); el alcance decide sobre qué registros se aplica.
+- Fuera de alcance: **404** (no se revela si existe). Visible pero sin permiso: **403**, y el intento queda auditado como `organization.denied`.
+- Los endpoints de maestros (`companies/`, `sites/`, `plants/`, `areas/`, `lines/`, `shifts/`, `organization/`, `me/context/`) responden **401** `not_authenticated` sin sesión, con `WWW-Authenticate: Session`. Los de `auth/` mantienen su comportamiento del Sprint 00 (403), para no cambiar la autenticación en este sprint.
+- La empresa y planta activas (`me/context/`) son una preferencia de interfaz, no un permiso: cada consulta se valida igual contra el alcance.
 
 ## Primer usuario
 

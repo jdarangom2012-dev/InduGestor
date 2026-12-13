@@ -49,3 +49,7 @@ legacy/**/*.sql
 # Empaquetado Python
 *.egg-info/
 build/
+
+# Resultados de Playwright (E2E)
+frontend/test-results/
+frontend/playwright-report/

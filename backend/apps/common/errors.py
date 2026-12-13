@@ -120,3 +120,11 @@ def csrf_failure(request: HttpRequest, reason: str = "") -> HttpResponse:
             json_dumps_params={"ensure_ascii": False},
         )
     return csrf.csrf_failure(request, reason)
+
+
+class Conflict(exceptions.APIException):
+    """La operación no es posible por el estado actual del recurso (HTTP 409)."""
+
+    status_code = 409
+    default_detail = "La operación no es posible en el estado actual del recurso."
+    default_code = "conflict"

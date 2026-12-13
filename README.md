@@ -20,7 +20,9 @@ Plataforma MES web, multiempresa y multisede para plantas industriales. La soluc
 
 ## Estado
 
-Base arquitectónica, identidad visual v2, interfaz base (tema claro/oscuro, formularios responsive) e inicio de sesión con recuperación de contraseña y auditoría. El modelo de dominio MES empieza en el Sprint 01.
+Base arquitectónica, identidad visual v2, interfaz base (tema claro/oscuro, formularios responsive) e inicio de sesión con recuperación de contraseña y auditoría (Sprint 00).
+
+Sprint 01 (en revisión): maestros organizacionales **Empresa › Sede › Planta › Área › Línea de producción** y **Turnos** por planta, con alcance por empresa y planta, selector global de contexto, vista jerárquica, borrado lógico y auditoría. Entrega: [docs/claude/SPRINT-01-ENTREGA.md](docs/claude/SPRINT-01-ENTREGA.md).
 
 ## Desarrollo local
 

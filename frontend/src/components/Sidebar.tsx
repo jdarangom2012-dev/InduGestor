@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
-import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Factory, LogOut, Server, Settings, ShieldCheck, Users, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Factory, LogOut, Network, Server, Settings, ShieldCheck, Users, X } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
+import { ORG_NAV } from "../org/navigation";
 import { href, type Route } from "../router";
-import { plants } from "../data/mock";
+import { ContextSelector } from "./ContextSelector";
 
 const nav: { label: string; route: Route; icon: typeof Factory }[] = [
   { label: "Resumen", route: "/", icon: CircleGauge },
@@ -18,6 +19,11 @@ const isActive = (item: Route, route: Route) => (item === "/" ? route === "/" : 
 export function Sidebar({ open, close, route }: { open: boolean; close: () => void; route: Route }) {
   const closeButton = useRef<HTMLButtonElement>(null);
   const { user, logout } = useAuth();
+  const inOrganization = route.startsWith("/maestros/organizacion");
+  const [orgOpen, setOrgOpen] = useState(inOrganization);
+  useEffect(() => {
+    if (inOrganization) setOrgOpen(true);
+  }, [inOrganization]);
 
   // En móvil: Escape cierra y el foco entra al menú al abrirlo.
   useEffect(() => {
@@ -55,15 +61,7 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
         </div>
 
         <div className="px-5 py-5 sm:px-6">
-          <label htmlFor="plant" className="text-xs font-semibold uppercase tracking-wider text-slate-400">Planta activa</label>
-          <div className="relative mt-2">
-            <select id="plant" className="ig-touch w-full appearance-none rounded-xl border border-white/15 bg-white/5 py-3 pl-4 pr-10 text-sm font-semibold text-white">
-              {plants.map((plant) => (
-                <option key={plant.id} value={plant.id} className="text-ink-900">{plant.name} · {plant.city}</option>
-              ))}
-            </select>
-            <ChevronDown size={17} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-300" aria-hidden="true" />
-          </div>
+          <ContextSelector />
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-4" aria-label="Navegación principal">
@@ -76,6 +74,31 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
               </a>
             );
           })}
+          <div className="pt-3">
+            <p className="px-4 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Maestros</p>
+            <button
+              type="button"
+              onClick={() => setOrgOpen((value) => !value)}
+              aria-expanded={orgOpen}
+              aria-controls="nav-organization"
+              className={`${link(false)} w-full justify-between`}
+            >
+              <span className="flex items-center gap-3"><Network size={19} aria-hidden="true" />Organización</span>
+              <ChevronDown size={16} className={`transition-transform ${orgOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+            </button>
+            {orgOpen && (
+              <ul id="nav-organization" className="mt-1 space-y-1 border-l border-white/10 pl-3 ml-6">
+                {ORG_NAV.map(({ label, route: target }) => {
+                  const active = route === target;
+                  return (
+                    <li key={target}>
+                      <a href={href(target)} onClick={close} aria-current={active ? "page" : undefined} className={`${link(active)} min-h-10 py-2`}>{label}</a>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         </nav>
 
         <div className="border-t border-white/10 p-4">

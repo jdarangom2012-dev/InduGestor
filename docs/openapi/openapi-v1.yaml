@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: InduGestor MES API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     API v1 del servidor central Django. Toda API funcional vive bajo `/api/v1/`.
 
@@ -10,8 +10,22 @@ info:
       proxy envía un `X-Request-ID` válido (8 a 64 caracteres `A-Z a-z 0-9 . _ -`), se reutiliza.
     - Los errores usan el esquema `Error`; nunca incluyen trazas ni datos internos.
 
-    Este documento cubre los endpoints técnicos del Sprint 00. Los de acceso
-    (`/api/v1/auth/`) están descritos en `docs/API-AUTH.md` y usan el mismo esquema `Error`.
+    Cubre los endpoints técnicos del Sprint 00 y los maestros organizacionales del Sprint 01
+    (Empresa, Sede, Planta, Área, Línea de producción, Turno, árbol y contexto del usuario).
+    Los de acceso (`/api/v1/auth/`) están descritos en `docs/API-AUTH.md` y usan el mismo esquema `Error`.
+
+    Maestros organizacionales:
+
+    - Requieren sesión: sin ella responden 401 (`not_authenticated`).
+    - Alcance: cada usuario ve solo las empresas y plantas asignadas (superusuario: todas). Un
+      registro fuera del alcance responde 404, sin revelar si existe; uno visible sin permiso, 403.
+    - Identificadores públicos UUID. Códigos únicos por ámbito sin distinguir mayúsculas,
+      garantizados por PostgreSQL.
+    - Sin borrado físico con registros relacionados: se desactiva con motivo (borrado lógico).
+    - Listas paginadas: `page`, `page_size` (máx. 100), `search`, `ordering`, `is_active` y filtros
+      por padre. Respuesta `{count, page, page_size, total_pages, results}`.
+    - Toda creación, edición, activación, desactivación, eliminación e intento denegado de
+      escritura queda en la auditoría.
 servers:
   - url: /api/v1
 paths:
@@ -80,6 +94,1558 @@ paths:
                 time_zone: America/Bogota
                 build: dev
         "403": { $ref: "#/components/responses/InternalOnly" }
+  # --- Sprint 01: maestros organizacionales (generado; ver docs/claude/SPRINT-01-ENTREGA.md) ---
+  /companies/:
+    get:
+      operationId: list_companies
+      tags: [Empresas]
+      summary: Lista paginada de empresas visibles
+      description: "Solo registros dentro del alcance organizacional del usuario. Requiere permiso `view` del modelo."
+      parameters:
+        - name: is_active
+          in: query
+          description: "`true` activos, `false` inactivos; sin valor, todos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial (sin distinguir mayúsculas) por código, razón social, nombre comercial o identificación tributaria."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos separados por coma; `-` para descendente. Permitidos: `code`, `name`, `trade_name`, `legal_name`, `country`, `created_at`, `updated_at`, `is_active`. Por defecto `trade_name`. Un campo no permitido responde 400."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - name: country
+          in: query
+          description: "Código ISO 3166-1 alfa-2."
+          schema: { type: string }
+      responses:
+        "200":
+          description: "Página de resultados."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Company" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_companies
+      tags: [Empresas]
+      summary: Crear empresa
+      description: "Requiere `organization.add_company` (por defecto solo superusuario). Un creador que no es superusuario recibe acceso a la empresa creada."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Company" }
+      responses:
+        "201":
+          description: Empresa creada.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Company" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /companies/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: get_companies
+      tags: [Empresas]
+      summary: Detalle de empresa
+      responses:
+        "200":
+          description: Registro.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Company" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    put:
+      operationId: replace_companies
+      tags: [Empresas]
+      summary: Reemplazar empresa
+      description: "Requiere `organization.manage_company` sobre la empresa. Los padres no cambian tras crear el registro (salvo `parent` de área y `area` de línea, dentro de la misma planta)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Company" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Company" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_companies
+      tags: [Empresas]
+      summary: Modificar empresa
+      description: "Requiere `organization.manage_company` sobre la empresa. Cada cambio queda auditado con valores anterior y nuevo."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Company" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Company" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    delete:
+      operationId: delete_companies
+      tags: [Empresas]
+      summary: Eliminar empresa sin registros relacionados
+      description: "Requiere `organization.deactivate_structure` y permiso de gestión. Si el registro tiene registros relacionados responde 409 `has_dependents`: se debe desactivar para conservar el histórico."
+      responses:
+        "204":
+          description: Eliminado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /companies/{id}/activate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: activate_companies
+      tags: [Empresas]
+      summary: Activar empresa
+      description: "Requiere `organization.deactivate_structure` y permiso de gestión. 409 `already_active`, 409 `inactive_parent` si un nivel superior está inactivo."
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StatusChange" }
+      responses:
+        "200":
+          description: Registro activado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Company" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /companies/{id}/deactivate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: deactivate_companies
+      tags: [Empresas]
+      summary: Desactivar empresa
+      description: "Borrado lógico. Requiere `organization.deactivate_structure` y permiso de gestión, y un motivo de 5 a 500 caracteres. No desactiva en cascada; los registros inferiores conservan su estado, pero no admiten configuración nueva mientras un nivel superior esté inactivo. 409 `already_inactive`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StatusChange" }
+      responses:
+        "200":
+          description: Registro desactivado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Company" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /companies/{id}/history/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: history_companies
+      tags: [Empresas]
+      summary: "Histórico de auditoría de empresa"
+      description: "Eventos de creación, edición, activación, desactivación y eliminación, del más reciente al más antiguo."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/HistoryEvent" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /sites/:
+    get:
+      operationId: list_sites
+      tags: [Sedes]
+      summary: Lista paginada de sedes visibles
+      description: "Solo registros dentro del alcance organizacional del usuario. Requiere permiso `view` del modelo."
+      parameters:
+        - name: company
+          in: query
+          description: Empresa (UUID).
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "`true` activos, `false` inactivos; sin valor, todos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial (sin distinguir mayúsculas) por código, nombre o ciudad."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos separados por coma; `-` para descendente. Permitidos: `code`, `name`, `city`, `created_at`, `updated_at`, `is_active`. Por defecto `name`. Un campo no permitido responde 400."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de resultados."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Site" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_sites
+      tags: [Sedes]
+      summary: Crear sede
+      description: "Requiere `organization.manage_company` sobre la empresa. El padre debe estar activo y dentro del alcance; si no, 400 en su campo."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Site" }
+      responses:
+        "201":
+          description: Sede creado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Site" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /sites/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: get_sites
+      tags: [Sedes]
+      summary: Detalle de sede
+      responses:
+        "200":
+          description: Registro.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Site" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    put:
+      operationId: replace_sites
+      tags: [Sedes]
+      summary: Reemplazar sede
+      description: "Requiere `organization.manage_company` sobre la empresa. Los padres no cambian tras crear el registro (salvo `parent` de área y `area` de línea, dentro de la misma planta)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Site" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Site" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_sites
+      tags: [Sedes]
+      summary: Modificar sede
+      description: "Requiere `organization.manage_company` sobre la empresa. Cada cambio queda auditado con valores anterior y nuevo."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Site" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Site" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    delete:
+      operationId: delete_sites
+      tags: [Sedes]
+      summary: Eliminar sede sin registros relacionados
+      description: "Requiere `organization.deactivate_structure` y permiso de gestión. Si el registro tiene registros relacionados responde 409 `has_dependents`: se debe desactivar para conservar el histórico."
+      responses:
+        "204":
+          description: Eliminado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /sites/{id}/activate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: activate_sites
+      tags: [Sedes]
+      summary: Activar sede
+      description: "Requiere `organization.deactivate_structure` y permiso de gestión. 409 `already_active`, 409 `inactive_parent` si un nivel superior está inactivo."
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StatusChange" }
+      responses:
+        "200":
+          description: Registro activado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Site" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /sites/{id}/deactivate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: deactivate_sites
+      tags: [Sedes]
+      summary: Desactivar sede
+      description: "Borrado lógico. Requiere `organization.deactivate_structure` y permiso de gestión, y un motivo de 5 a 500 caracteres. No desactiva en cascada; los registros inferiores conservan su estado, pero no admiten configuración nueva mientras un nivel superior esté inactivo. 409 `already_inactive`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StatusChange" }
+      responses:
+        "200":
+          description: Registro desactivado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Site" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /sites/{id}/history/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: history_sites
+      tags: [Sedes]
+      summary: "Histórico de auditoría de sede"
+      description: "Eventos de creación, edición, activación, desactivación y eliminación, del más reciente al más antiguo."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/HistoryEvent" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /plants/:
+    get:
+      operationId: list_plants
+      tags: [Plantas]
+      summary: Lista paginada de plantas visibles
+      description: "Solo registros dentro del alcance organizacional del usuario. Requiere permiso `view` del modelo."
+      parameters:
+        - name: company
+          in: query
+          description: Empresa (UUID).
+          schema: { type: string, format: uuid }
+        - name: site
+          in: query
+          description: Sede (UUID).
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "`true` activos, `false` inactivos; sin valor, todos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial (sin distinguir mayúsculas) por código, nombre o nombre de la sede."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos separados por coma; `-` para descendente. Permitidos: `code`, `name`, `site`, `created_at`, `updated_at`, `is_active`. Por defecto `name`. Un campo no permitido responde 400."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de resultados."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Plant" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_plants
+      tags: [Plantas]
+      summary: Crear planta
+      description: "Requiere `organization.manage_company` sobre la empresa (crear planta); editar: también `manage_plant` sobre la planta. El padre debe estar activo y dentro del alcance; si no, 400 en su campo."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Plant" }
+      responses:
+        "201":
+          description: Planta creada.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Plant" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /plants/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: get_plants
+      tags: [Plantas]
+      summary: Detalle de planta
+      responses:
+        "200":
+          description: Registro.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Plant" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    put:
+      operationId: replace_plants
+      tags: [Plantas]
+      summary: Reemplazar planta
+      description: "Requiere `organization.manage_company` sobre la empresa (crear planta); editar: también `manage_plant` sobre la planta. Los padres no cambian tras crear el registro (salvo `parent` de área y `area` de línea, dentro de la misma planta)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Plant" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Plant" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_plants
+      tags: [Plantas]
+      summary: Modificar planta
+      description: "Requiere `organization.manage_company` sobre la empresa (crear planta); editar: también `manage_plant` sobre la planta. Cada cambio queda auditado con valores anterior y nuevo."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Plant" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Plant" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    delete:
+      operationId: delete_plants
+      tags: [Plantas]
+      summary: Eliminar planta sin registros relacionados
+      description: "Requiere `organization.deactivate_structure` y permiso de gestión. Si el registro tiene registros relacionados responde 409 `has_dependents`: se debe desactivar para conservar el histórico."
+      responses:
+        "204":
+          description: Eliminado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /plants/{id}/activate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: activate_plants
+      tags: [Plantas]
+      summary: Activar planta
+      description: "Requiere `organization.deactivate_structure` y permiso de gestión. 409 `already_active`, 409 `inactive_parent` si un nivel superior está inactivo."
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StatusChange" }
+      responses:
+        "200":
+          description: Registro activado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Plant" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /plants/{id}/deactivate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: deactivate_plants
+      tags: [Plantas]
+      summary: Desactivar planta
+      description: "Borrado lógico. Requiere `organization.deactivate_structure` y permiso de gestión, y un motivo de 5 a 500 caracteres. No desactiva en cascada; los registros inferiores conservan su estado, pero no admiten configuración nueva mientras un nivel superior esté inactivo. 409 `already_inactive`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StatusChange" }
+      responses:
+        "200":
+          description: Registro desactivado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Plant" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /plants/{id}/history/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: history_plants
+      tags: [Plantas]
+      summary: "Histórico de auditoría de planta"
+      description: "Eventos de creación, edición, activación, desactivación y eliminación, del más reciente al más antiguo."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/HistoryEvent" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /areas/:
+    get:
+      operationId: list_areas
+      tags: ["Áreas"]
+      summary: "Lista paginada de áreas visibles"
+      description: "Solo registros dentro del alcance organizacional del usuario. Requiere permiso `view` del modelo."
+      parameters:
+        - name: company
+          in: query
+          description: Empresa (UUID).
+          schema: { type: string, format: uuid }
+        - name: plant
+          in: query
+          description: Planta (UUID).
+          schema: { type: string, format: uuid }
+        - name: parent
+          in: query
+          description: "Área superior (UUID)."
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "`true` activos, `false` inactivos; sin valor, todos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial (sin distinguir mayúsculas) por código o nombre."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos separados por coma; `-` para descendente. Permitidos: `code`, `name`, `sort_order`, `created_at`, `updated_at`, `is_active`. Por defecto `sort_order,name`. Un campo no permitido responde 400."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - name: root
+          in: query
+          description: "`true`: solo áreas de primer nivel."
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: "Página de resultados."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Area" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_areas
+      tags: ["Áreas"]
+      summary: "Crear área"
+      description: "Requiere `organization.manage_plant` sobre la planta (o `manage_company` sobre su empresa). El padre debe estar activo y dentro del alcance; si no, 400 en su campo."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Area" }
+      responses:
+        "201":
+          description: "Área creada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Area" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /areas/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: get_areas
+      tags: ["Áreas"]
+      summary: "Detalle de área"
+      responses:
+        "200":
+          description: Registro.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Area" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    put:
+      operationId: replace_areas
+      tags: ["Áreas"]
+      summary: "Reemplazar área"
+      description: "Requiere `organization.manage_plant` sobre la planta (o `manage_company` sobre su empresa). Los padres no cambian tras crear el registro (salvo `parent` de área y `area` de línea, dentro de la misma planta)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Area" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Area" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_areas
+      tags: ["Áreas"]
+      summary: "Modificar área"
+      description: "Requiere `organization.manage_plant` sobre la planta (o `manage_company` sobre su empresa). Cada cambio queda auditado con valores anterior y nuevo."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Area" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Area" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    delete:
+      operationId: delete_areas
+      tags: ["Áreas"]
+      summary: "Eliminar área sin registros relacionados"
+      description: "Requiere `organization.deactivate_structure` y permiso de gestión. Si el registro tiene registros relacionados responde 409 `has_dependents`: se debe desactivar para conservar el histórico."
+      responses:
+        "204":
+          description: Eliminado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /areas/{id}/activate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: activate_areas
+      tags: ["Áreas"]
+      summary: "Activar área"
+      description: "Requiere `organization.deactivate_structure` y permiso de gestión. 409 `already_active`, 409 `inactive_parent` si un nivel superior está inactivo."
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StatusChange" }
+      responses:
+        "200":
+          description: Registro activado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Area" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /areas/{id}/deactivate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: deactivate_areas
+      tags: ["Áreas"]
+      summary: "Desactivar área"
+      description: "Borrado lógico. Requiere `organization.deactivate_structure` y permiso de gestión, y un motivo de 5 a 500 caracteres. No desactiva en cascada; los registros inferiores conservan su estado, pero no admiten configuración nueva mientras un nivel superior esté inactivo. 409 `already_inactive`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StatusChange" }
+      responses:
+        "200":
+          description: Registro desactivado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Area" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /areas/{id}/history/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: history_areas
+      tags: ["Áreas"]
+      summary: "Histórico de auditoría de área"
+      description: "Eventos de creación, edición, activación, desactivación y eliminación, del más reciente al más antiguo."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/HistoryEvent" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /lines/:
+    get:
+      operationId: list_lines
+      tags: ["Líneas de producción"]
+      summary: "Lista paginada de líneas de producción visibles"
+      description: "Solo registros dentro del alcance organizacional del usuario. Requiere permiso `view` del modelo."
+      parameters:
+        - name: company
+          in: query
+          description: Empresa (UUID).
+          schema: { type: string, format: uuid }
+        - name: plant
+          in: query
+          description: Planta (UUID).
+          schema: { type: string, format: uuid }
+        - name: area
+          in: query
+          description: "Área (UUID)."
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "`true` activos, `false` inactivos; sin valor, todos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial (sin distinguir mayúsculas) por código, nombre o nombre del área."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos separados por coma; `-` para descendente. Permitidos: `code`, `name`, `area`, `nominal_capacity`, `sort_order`, `created_at`, `updated_at`, `is_active`. Por defecto `sort_order,name`. Un campo no permitido responde 400."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de resultados."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ProductionLine" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_lines
+      tags: ["Líneas de producción"]
+      summary: "Crear línea de producción"
+      description: "Requiere `organization.manage_plant` sobre la planta (o `manage_company` sobre su empresa). El padre debe estar activo y dentro del alcance; si no, 400 en su campo."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ProductionLine" }
+      responses:
+        "201":
+          description: "Línea de producción creada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionLine" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /lines/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: get_lines
+      tags: ["Líneas de producción"]
+      summary: "Detalle de línea de producción"
+      responses:
+        "200":
+          description: Registro.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionLine" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    put:
+      operationId: replace_lines
+      tags: ["Líneas de producción"]
+      summary: "Reemplazar línea de producción"
+      description: "Requiere `organization.manage_plant` sobre la planta (o `manage_company` sobre su empresa). Los padres no cambian tras crear el registro (salvo `parent` de área y `area` de línea, dentro de la misma planta)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ProductionLine" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionLine" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_lines
+      tags: ["Líneas de producción"]
+      summary: "Modificar línea de producción"
+      description: "Requiere `organization.manage_plant` sobre la planta (o `manage_company` sobre su empresa). Cada cambio queda auditado con valores anterior y nuevo."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ProductionLine" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionLine" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    delete:
+      operationId: delete_lines
+      tags: ["Líneas de producción"]
+      summary: "Eliminar línea de producción sin registros relacionados"
+      description: "Requiere `organization.deactivate_structure` y permiso de gestión. Si el registro tiene registros relacionados responde 409 `has_dependents`: se debe desactivar para conservar el histórico."
+      responses:
+        "204":
+          description: Eliminado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /lines/{id}/activate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: activate_lines
+      tags: ["Líneas de producción"]
+      summary: "Activar línea de producción"
+      description: "Requiere `organization.deactivate_structure` y permiso de gestión. 409 `already_active`, 409 `inactive_parent` si un nivel superior está inactivo."
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StatusChange" }
+      responses:
+        "200":
+          description: Registro activado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionLine" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /lines/{id}/deactivate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: deactivate_lines
+      tags: ["Líneas de producción"]
+      summary: "Desactivar línea de producción"
+      description: "Borrado lógico. Requiere `organization.deactivate_structure` y permiso de gestión, y un motivo de 5 a 500 caracteres. No desactiva en cascada; los registros inferiores conservan su estado, pero no admiten configuración nueva mientras un nivel superior esté inactivo. 409 `already_inactive`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StatusChange" }
+      responses:
+        "200":
+          description: Registro desactivado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionLine" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /lines/{id}/history/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: history_lines
+      tags: ["Líneas de producción"]
+      summary: "Histórico de auditoría de línea de producción"
+      description: "Eventos de creación, edición, activación, desactivación y eliminación, del más reciente al más antiguo."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/HistoryEvent" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /shifts/:
+    get:
+      operationId: list_shifts
+      tags: [Turnos]
+      summary: Lista paginada de turnos visibles
+      description: "Solo registros dentro del alcance organizacional del usuario. Requiere permiso `view` del modelo."
+      parameters:
+        - name: company
+          in: query
+          description: Empresa (UUID).
+          schema: { type: string, format: uuid }
+        - name: plant
+          in: query
+          description: Planta (UUID).
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "`true` activos, `false` inactivos; sin valor, todos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial (sin distinguir mayúsculas) por código o nombre."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos separados por coma; `-` para descendente. Permitidos: `code`, `name`, `start_time`, `effective_from`, `created_at`, `updated_at`, `is_active`. Por defecto `start_time,name`. Un campo no permitido responde 400."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - name: date
+          in: query
+          description: Solo turnos vigentes en esa fecha (AAAA-MM-DD).
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: "Página de resultados."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Shift" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_shifts
+      tags: [Turnos]
+      summary: Crear turno
+      description: "Requiere `organization.manage_plant` sobre la planta (o `manage_company` sobre su empresa). El padre debe estar activo y dentro del alcance; si no, 400 en su campo."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Shift" }
+      responses:
+        "201":
+          description: Turno creado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Shift" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /shifts/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: get_shifts
+      tags: [Turnos]
+      summary: Detalle de turno
+      responses:
+        "200":
+          description: Registro.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Shift" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    put:
+      operationId: replace_shifts
+      tags: [Turnos]
+      summary: Reemplazar turno
+      description: "Requiere `organization.manage_plant` sobre la planta (o `manage_company` sobre su empresa). Los padres no cambian tras crear el registro (salvo `parent` de área y `area` de línea, dentro de la misma planta)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Shift" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Shift" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_shifts
+      tags: [Turnos]
+      summary: Modificar turno
+      description: "Requiere `organization.manage_plant` sobre la planta (o `manage_company` sobre su empresa). Cada cambio queda auditado con valores anterior y nuevo."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Shift" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Shift" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    delete:
+      operationId: delete_shifts
+      tags: [Turnos]
+      summary: Eliminar turno sin registros relacionados
+      description: "Requiere `organization.deactivate_structure` y permiso de gestión. Si el registro tiene registros relacionados responde 409 `has_dependents`: se debe desactivar para conservar el histórico."
+      responses:
+        "204":
+          description: Eliminado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /shifts/{id}/activate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: activate_shifts
+      tags: [Turnos]
+      summary: Activar turno
+      description: "Requiere `organization.deactivate_structure` y permiso de gestión. 409 `already_active`, 409 `inactive_parent` si un nivel superior está inactivo, 409 `shift_overlap` si se solapa con un turno activo."
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StatusChange" }
+      responses:
+        "200":
+          description: Registro activado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Shift" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /shifts/{id}/deactivate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: deactivate_shifts
+      tags: [Turnos]
+      summary: Desactivar turno
+      description: "Borrado lógico. Requiere `organization.deactivate_structure` y permiso de gestión, y un motivo de 5 a 500 caracteres. No desactiva en cascada; los registros inferiores conservan su estado, pero no admiten configuración nueva mientras un nivel superior esté inactivo. 409 `already_inactive`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StatusChange" }
+      responses:
+        "200":
+          description: Registro desactivado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Shift" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /shifts/{id}/history/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: history_shifts
+      tags: [Turnos]
+      summary: "Histórico de auditoría de turno"
+      description: "Eventos de creación, edición, activación, desactivación y eliminación, del más reciente al más antiguo."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/HistoryEvent" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /organization/tree/:
+    get:
+      operationId: organization_tree
+      tags: [Estructura]
+      summary: "Árbol Empresa › Sede › Planta › Área › Línea"
+      description: "Solo organizaciones visibles para el usuario. Número de consultas constante."
+      parameters:
+        - name: company
+          in: query
+          schema: { type: string, format: uuid }
+          description: Limita a una empresa (404 si no es visible).
+        - name: plant
+          in: query
+          schema: { type: string, format: uuid }
+          description: Limita a una planta (404 si no es visible).
+        - name: include_inactive
+          in: query
+          schema: { type: boolean, default: true }
+          description: Incluir registros inactivos.
+      responses:
+        "200":
+          description: "Árbol."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [companies]
+                properties:
+                  companies:
+                    type: array
+                    items: { "$ref": "#/components/schemas/TreeCompany" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /organization/catalogs/:
+    get:
+      operationId: organization_catalogs
+      tags: [Estructura]
+      summary: "Países (ISO 3166-1 alfa-2) y zonas horarias IANA permitidos"
+      responses:
+        "200":
+          description: "Catálogos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Catalogs" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+  /me/context/:
+    get:
+      operationId: get_context
+      tags: [Contexto]
+      summary: Empresa y planta activas del usuario
+      description: "Preferencia de interfaz. Si no hay una guardada válida, propone la primera empresa y planta activas visibles. Incluye opciones y permisos `organization.*` del usuario."
+      responses:
+        "200":
+          description: Contexto.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/UserContext" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+    put:
+      operationId: set_context
+      tags: [Contexto]
+      summary: Cambiar empresa y planta activas
+      description: "Solo organizaciones activas dentro del alcance; si no, 400 en `company` o `plant`. El cambio queda auditado."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [company]
+              properties:
+                company: { type: string, format: uuid }
+                plant: { type: [string, "null"], format: uuid }
+      responses:
+        "200":
+          description: Contexto guardado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/UserContext" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
 components:
   headers:
     XRequestId:
@@ -98,6 +1664,77 @@ components:
             message: Este recurso solo está disponible desde la red interna.
             fields: {}
             correlation_id: 5d9cb93f940b48ed841a2ce27d66d830
+    ValidationError:
+      description: "Datos inválidos o regla de negocio incumplida en un campo."
+      headers:
+        X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { "$ref": "#/components/schemas/Error" }
+          example:
+            code: validation_error
+            message: Revisa los datos enviados.
+            fields: { code: ["Ya existe una sede con este código en la empresa."] }
+            correlation_id: "5d9cb93f940b48ed841a2ce27d66d830"
+    NotAuthenticated:
+      description: "Sin sesión. Incluye `WWW-Authenticate: Session`."
+      headers:
+        X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { "$ref": "#/components/schemas/Error" }
+          example:
+            code: not_authenticated
+            message: "Las credenciales de autenticación no se proveyeron."
+            fields: {}
+            correlation_id: "5d9cb93f940b48ed841a2ce27d66d830"
+    Forbidden:
+      description: "El registro es visible, pero el usuario no tiene el permiso. El intento queda auditado."
+      headers:
+        X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { "$ref": "#/components/schemas/Error" }
+          example:
+            code: permission_denied
+            message: "No tienes permiso para realizar esta acción."
+            fields: {}
+            correlation_id: "5d9cb93f940b48ed841a2ce27d66d830"
+    NotFound:
+      description: "No existe o está fuera del alcance organizacional del usuario (no se revela cuál)."
+      headers:
+        X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { "$ref": "#/components/schemas/Error" }
+          example:
+            code: not_found
+            message: El recurso solicitado no existe.
+            fields: {}
+            correlation_id: "5d9cb93f940b48ed841a2ce27d66d830"
+    Conflict:
+      description: "Conflicto de estado. Códigos: `has_dependents`, `already_active`, `already_inactive`, `inactive_parent`, `shift_overlap`."
+      headers:
+        X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { "$ref": "#/components/schemas/Error" }
+          example:
+            code: has_dependents
+            message: "No se puede eliminar: tiene registros relacionados. Desactívalo para conservar el histórico."
+            fields: {}
+            correlation_id: "5d9cb93f940b48ed841a2ce27d66d830"
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+      description: "Página (desde 1)."
+    PageSize:
+      name: page_size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      description: "Tamaño de página (máximo 100)."
   schemas:
     Health:
       type: object
@@ -135,7 +1772,8 @@ components:
           description: |
             Código estable, p. ej. `validation_error`, `not_authenticated`, `permission_denied`,
             `not_found`, `method_not_allowed`, `throttled`, `server_error`, `invalid_credentials`,
-            `locked`, `invalid_token`, `csrf_failed`.
+            `locked`, `invalid_token`, `csrf_failed`; y en conflictos de estado (409)
+            `has_dependents`, `already_active`, `already_inactive`, `inactive_parent`, `shift_overlap`.
         message: { type: string, description: Mensaje en español apto para mostrar. }
         fields:
           type: object
@@ -144,3 +1782,402 @@ components:
             type: array
             items: { type: string }
         correlation_id: { type: string }
+    PageMeta:
+      type: object
+      required: [count, page, page_size, total_pages]
+      properties:
+        count: { type: integer }
+        page: { type: integer }
+        page_size: { type: integer }
+        total_pages: { type: integer }
+    Capabilities:
+      type: object
+      readOnly: true
+      description: Acciones que el usuario actual puede hacer sobre el registro.
+      required: [change, change_status, delete]
+      properties:
+        change: { type: boolean }
+        change_status: { type: boolean }
+        delete: { type: boolean }
+    StatusChange:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          description: "Obligatorio (mínimo 5 caracteres) al desactivar; opcional al activar."
+    Company:
+      type: object
+      required:
+        - id
+        - code
+        - legal_name
+        - trade_name
+        - tax_id
+        - country
+        - timezone
+        - is_active
+        - created_at
+        - updated_at
+        - capabilities
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        code:
+          type: string
+          maxLength: 32
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"
+          description: "Único en su ámbito sin distinguir mayúsculas."
+        legal_name: { type: string, maxLength: 200 }
+        trade_name: { type: string, maxLength: 200 }
+        tax_id: { type: string, maxLength: 40 }
+        country: { type: string, minLength: 2, maxLength: 2, description: ISO 3166-1 alfa-2. }
+        timezone:
+          type: string
+          maxLength: 64
+          description: Zona horaria predeterminada de sus sedes (IANA).
+        is_active: { type: boolean, readOnly: true, description: Se cambia solo con activate/deactivate. }
+        created_at: { type: string, format: date-time, readOnly: true }
+        updated_at: { type: string, format: date-time, readOnly: true }
+        created_by:
+          type: [string, "null"]
+          readOnly: true
+          description: Usuario creador (null en carga inicial).
+        updated_by: { type: [string, "null"], readOnly: true }
+        deactivated_at: { type: [string, "null"], format: date-time, readOnly: true }
+        deactivated_by: { type: [string, "null"], readOnly: true }
+        deactivation_reason: { type: string, readOnly: true }
+        capabilities: { "$ref": "#/components/schemas/Capabilities" }
+    Site:
+      type: object
+      required: [id, company, code, name, city, is_active, created_at, updated_at, capabilities]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        company: { type: string, format: uuid, description: Empresa (inmutable tras crear). }
+        company_name: { type: string, readOnly: true }
+        code:
+          type: string
+          maxLength: 32
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"
+          description: "Único por empresa sin distinguir mayúsculas."
+        name: { type: string, maxLength: 150 }
+        address: { type: string, maxLength: 250 }
+        city: { type: string, maxLength: 120 }
+        country:
+          type: string
+          minLength: 2
+          maxLength: 2
+          description: "ISO 3166-1 alfa-2. Si se omite al crear, se hereda de la empresa."
+        timezone:
+          type: string
+          maxLength: 64
+          description: "IANA. Si se omite al crear, se hereda de la empresa."
+        is_active: { type: boolean, readOnly: true, description: Se cambia solo con activate/deactivate. }
+        created_at: { type: string, format: date-time, readOnly: true }
+        updated_at: { type: string, format: date-time, readOnly: true }
+        created_by:
+          type: [string, "null"]
+          readOnly: true
+          description: Usuario creador (null en carga inicial).
+        updated_by: { type: [string, "null"], readOnly: true }
+        deactivated_at: { type: [string, "null"], format: date-time, readOnly: true }
+        deactivated_by: { type: [string, "null"], readOnly: true }
+        deactivation_reason: { type: string, readOnly: true }
+        capabilities: { "$ref": "#/components/schemas/Capabilities" }
+    Plant:
+      type: object
+      required: [id, site, code, name, timezone, is_active, created_at, updated_at, capabilities]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        site: { type: string, format: uuid, description: Sede (inmutable tras crear). }
+        site_name: { type: string, readOnly: true }
+        company: { type: string, format: uuid, readOnly: true }
+        company_name: { type: string, readOnly: true }
+        code:
+          type: string
+          maxLength: 32
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"
+          description: "Único por sede sin distinguir mayúsculas."
+        name: { type: string, maxLength: 150 }
+        description: { type: string, maxLength: 1000 }
+        timezone:
+          type: string
+          maxLength: 64
+          description: "Zona horaria local de la planta (IANA). Si se omite al crear, se hereda de la sede."
+        is_active: { type: boolean, readOnly: true, description: Se cambia solo con activate/deactivate. }
+        created_at: { type: string, format: date-time, readOnly: true }
+        updated_at: { type: string, format: date-time, readOnly: true }
+        created_by:
+          type: [string, "null"]
+          readOnly: true
+          description: Usuario creador (null en carga inicial).
+        updated_by: { type: [string, "null"], readOnly: true }
+        deactivated_at: { type: [string, "null"], format: date-time, readOnly: true }
+        deactivated_by: { type: [string, "null"], readOnly: true }
+        deactivation_reason: { type: string, readOnly: true }
+        capabilities: { "$ref": "#/components/schemas/Capabilities" }
+    Area:
+      type: object
+      required: [id, plant, code, name, is_active, created_at, updated_at, capabilities]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        plant: { type: string, format: uuid, description: Planta (inmutable tras crear). }
+        plant_name: { type: string, readOnly: true }
+        company: { type: string, format: uuid, readOnly: true }
+        parent:
+          type: [string, "null"]
+          format: uuid
+          description: "Área superior de la misma planta; null en primer nivel. Un ciclo responde 400 en `parent`."
+        parent_name: { type: [string, "null"], readOnly: true }
+        code:
+          type: string
+          maxLength: 32
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"
+          description: "Único por planta sin distinguir mayúsculas."
+        name: { type: string, maxLength: 150 }
+        sort_order: { type: integer, minimum: 0, default: 0 }
+        is_active: { type: boolean, readOnly: true, description: Se cambia solo con activate/deactivate. }
+        created_at: { type: string, format: date-time, readOnly: true }
+        updated_at: { type: string, format: date-time, readOnly: true }
+        created_by:
+          type: [string, "null"]
+          readOnly: true
+          description: Usuario creador (null en carga inicial).
+        updated_by: { type: [string, "null"], readOnly: true }
+        deactivated_at: { type: [string, "null"], format: date-time, readOnly: true }
+        deactivated_by: { type: [string, "null"], readOnly: true }
+        deactivation_reason: { type: string, readOnly: true }
+        capabilities: { "$ref": "#/components/schemas/Capabilities" }
+    ProductionLine:
+      type: object
+      required: [id, area, plant, code, name, is_active, created_at, updated_at, capabilities]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        area:
+          type: string
+          format: uuid
+          description: "Área; solo puede cambiar a otra área de la misma planta."
+        area_name: { type: string, readOnly: true }
+        plant: { type: string, format: uuid, readOnly: true }
+        plant_name: { type: string, readOnly: true }
+        company: { type: string, format: uuid, readOnly: true }
+        code:
+          type: string
+          maxLength: 32
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"
+          description: "Único por planta sin distinguir mayúsculas."
+        name: { type: string, maxLength: 150 }
+        description: { type: string, maxLength: 1000 }
+        nominal_capacity:
+          type: [string, "null"]
+          format: decimal
+          description: "Decimal > 0 (14 dígitos, 4 decimales). Si se indica, `capacity_unit` es obligatoria."
+        capacity_unit: { type: string, maxLength: 20, description: "Unidad libre, p. ej. `unid/h`." }
+        sort_order: { type: integer, minimum: 0, default: 0 }
+        is_active: { type: boolean, readOnly: true, description: Se cambia solo con activate/deactivate. }
+        created_at: { type: string, format: date-time, readOnly: true }
+        updated_at: { type: string, format: date-time, readOnly: true }
+        created_by:
+          type: [string, "null"]
+          readOnly: true
+          description: Usuario creador (null en carga inicial).
+        updated_by: { type: [string, "null"], readOnly: true }
+        deactivated_at: { type: [string, "null"], format: date-time, readOnly: true }
+        deactivated_by: { type: [string, "null"], readOnly: true }
+        deactivation_reason: { type: string, readOnly: true }
+        capabilities: { "$ref": "#/components/schemas/Capabilities" }
+    ShiftBreak:
+      type: object
+      required: [start_time, end_time]
+      properties:
+        name: { type: string, maxLength: 80 }
+        start_time: { type: string, format: time, example: "12:00" }
+        end_time: { type: string, format: time, example: "12:30" }
+      description: Dentro del horario del turno y sin solaparse con otros descansos.
+    Shift:
+      type: object
+      required:
+        - id
+        - plant
+        - code
+        - name
+        - start_time
+        - end_time
+        - effective_from
+        - is_active
+        - created_at
+        - updated_at
+        - capabilities
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        plant:
+          type: string
+          format: uuid
+          description: Planta (inmutable tras crear). Las horas se interpretan en su zona horaria.
+        plant_name: { type: string, readOnly: true }
+        plant_timezone: { type: string, readOnly: true }
+        company: { type: string, format: uuid, readOnly: true }
+        code:
+          type: string
+          maxLength: 32
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"
+          description: "Único por planta sin distinguir mayúsculas."
+        name: { type: string, maxLength: 150 }
+        start_time: { type: string, format: time, description: "Hora local de inicio (HH:MM)." }
+        end_time:
+          type: string
+          format: time
+          description: "Hora local de fin. Menor que el inicio = cruza medianoche. Igual al inicio no se permite."
+        crosses_midnight: { type: boolean, readOnly: true }
+        duration_minutes: { type: integer, readOnly: true }
+        effective_from: { type: string, format: date }
+        effective_to:
+          type: [string, "null"]
+          format: date
+          description: "Null = vigencia indefinida. No anterior a `effective_from`."
+        breaks:
+          type: array
+          items: { "$ref": "#/components/schemas/ShiftBreak" }
+          description: Se reemplazan completos al enviarse.
+        is_active: { type: boolean, readOnly: true, description: Se cambia solo con activate/deactivate. }
+        created_at: { type: string, format: date-time, readOnly: true }
+        updated_at: { type: string, format: date-time, readOnly: true }
+        created_by:
+          type: [string, "null"]
+          readOnly: true
+          description: Usuario creador (null en carga inicial).
+        updated_by: { type: [string, "null"], readOnly: true }
+        deactivated_at: { type: [string, "null"], format: date-time, readOnly: true }
+        deactivated_by: { type: [string, "null"], readOnly: true }
+        deactivation_reason: { type: string, readOnly: true }
+        capabilities: { "$ref": "#/components/schemas/Capabilities" }
+    HistoryEvent:
+      type: object
+      required: [id, created_at, action, action_label, username]
+      properties:
+        id: { type: integer }
+        created_at: { type: string, format: date-time }
+        action:
+          type: string
+          enum:
+            - organization.created
+            - organization.updated
+            - organization.activated
+            - organization.deactivated
+            - organization.deleted
+            - organization.context_changed
+        action_label: { type: string }
+        username: { type: string }
+        result: { type: string }
+        reason: { type: string }
+        changes:
+          type: object
+          description: "Por campo: `{\"from\": anterior, \"to\": nuevo}`."
+          additionalProperties: true
+        correlation_id: { type: [string, "null"] }
+    TreeNode:
+      type: object
+      required: [id, code, name, is_active]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        is_active: { type: boolean }
+    TreeLine:
+      allOf:
+        - { "$ref": "#/components/schemas/TreeNode" }
+        - type: object
+          properties:
+            nominal_capacity: { type: [string, "null"] }
+            capacity_unit: { type: string }
+    TreeArea:
+      allOf:
+        - { "$ref": "#/components/schemas/TreeNode" }
+        - type: object
+          properties:
+            sort_order: { type: integer }
+            lines:
+              type: array
+              items: { "$ref": "#/components/schemas/TreeLine" }
+            children:
+              type: array
+              items: { "$ref": "#/components/schemas/TreeArea" }
+    TreePlant:
+      allOf:
+        - { "$ref": "#/components/schemas/TreeNode" }
+        - type: object
+          properties:
+            timezone: { type: string }
+            areas:
+              type: array
+              items: { "$ref": "#/components/schemas/TreeArea" }
+    TreeSite:
+      allOf:
+        - { "$ref": "#/components/schemas/TreeNode" }
+        - type: object
+          properties:
+            city: { type: string }
+            plants:
+              type: array
+              items: { "$ref": "#/components/schemas/TreePlant" }
+    TreeCompany:
+      allOf:
+        - { "$ref": "#/components/schemas/TreeNode" }
+        - type: object
+          properties:
+            sites:
+              type: array
+              items: { "$ref": "#/components/schemas/TreeSite" }
+    Catalogs:
+      type: object
+      required: [countries, timezones]
+      properties:
+        countries:
+          type: array
+          items: { type: string }
+        timezones:
+          type: array
+          items: { type: string }
+    CompanyOption:
+      type: object
+      required: [id, code, name, country, timezone]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        country: { type: string }
+        timezone: { type: string }
+    PlantOption:
+      type: object
+      required: [id, code, name, timezone, company, site, site_name]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        timezone: { type: string }
+        company: { type: string, format: uuid }
+        site: { type: string, format: uuid }
+        site_name: { type: string }
+    UserContext:
+      type: object
+      required: [company, plant, companies, plants, permissions]
+      properties:
+        company:
+          oneOf:
+            - { "$ref": "#/components/schemas/CompanyOption" }
+            - { type: "null" }
+        plant:
+          oneOf:
+            - { "$ref": "#/components/schemas/PlantOption" }
+            - { type: "null" }
+        companies:
+          type: array
+          items: { "$ref": "#/components/schemas/CompanyOption" }
+          description: Empresas activas visibles.
+        plants:
+          type: array
+          items: { "$ref": "#/components/schemas/PlantOption" }
+          description: Plantas activas visibles (de todas las empresas).
+        permissions:
+          type: array
+          items: { type: string }
+          description: "Permisos `organization.*` del usuario."

@@ -51,6 +51,7 @@ python -m venv .venv
 pip install -r requirements-dev.lock    # versiones exactas probadas
 python manage.py migrate
 python manage.py create_demo_user       # o: python manage.py createsuperuser
+python manage.py seed_organization_demo # opcional: dos empresas de demostración y usuarios con alcances distintos
 python manage.py runserver
 
 # En otra terminal
@@ -75,6 +76,30 @@ cd ..
 docker compose --env-file .env -f infra/compose.yaml --profile app config --quiet
 ```
 
+### Prueba E2E en navegador (Playwright)
+
+Recorre Empresa → Sede → Planta → Área → Línea → Turno contra Django y PostgreSQL reales. Necesita un superusuario de prueba cuyas credenciales se pasan por variables (nunca en Git):
+
+```powershell
+cd frontend
+npx playwright install chromium         # o usa el Chrome instalado con $env:E2E_BROWSER_CHANNEL="chrome"
+$env:E2E_USERNAME="e2e"; $env:E2E_PASSWORD="<clave del superusuario de prueba>"
+npm run e2e                              # arranca Django (:8000) y Vite (:5173)
+# Con los servidores ya en marcha en otros puertos:
+$env:E2E_BASE_URL="http://localhost:5173"; npm run e2e
+```
+
+Sin `E2E_PASSWORD` la prueba se omite. En CI se ejecuta en el job `E2E (navegador)` con una base desechable.
+
+## Datos de demostración organizacional
+
+`python manage.py seed_organization_demo` (no se ejecuta con `APP_ENV=production`) crea, de forma idempotente:
+
+- **DEMO-A** (sede, plantas `PN` y `PS`, áreas `PROD` › `MEZ`/`ENV` y `MANT`, líneas `L-01`…`L-03`, turnos `T1`/`T2`/`T3` con descansos; `T3` cruza medianoche) y **DEMO-B** (estructura mínima).
+- Usuarios `corporativo.a` (Administrador corporativo de DEMO-A), `planta.a` (Administrador de planta de `PN`), `consulta` (Supervisor con acceso de consulta a ambas) y `corporativo.b` (DEMO-B).
+
+Las contraseñas se toman de `DEMO_USER_PASSWORD` o se generan y se muestran una sola vez. Son datos ficticios de prueba: no se cargan en los componentes productivos.
+
 ## Endpoints técnicos
 
 | Ruta | Acceso | Qué confirma |
@@ -82,6 +107,8 @@ docker compose --env-file .env -f infra/compose.yaml --profile app config --quie
 | `GET /api/v1/health/` | Público | El proceso Django responde. No consulta PostgreSQL. |
 | `GET /api/v1/ready/` | Red interna en producción | PostgreSQL acepta consultas (503 si no). |
 | `GET /api/v1/meta/` | Red interna en producción | Versión, entorno, zona horaria y compilación. |
+
+Maestros organizacionales (Sprint 01, requieren sesión): `companies/`, `sites/`, `plants/`, `areas/`, `lines/`, `shifts/` (lista, detalle, crear, editar, `activate/`, `deactivate/`, `history/`), `organization/tree/`, `organization/catalogs/` y `me/context/`.
 
 Contrato: [`docs/openapi/openapi-v1.yaml`](openapi/openapi-v1.yaml). Todas las respuestas llevan `X-Request-ID`; los errores usan `code`, `message`, `fields` y `correlation_id`.
 
@@ -96,6 +123,7 @@ Contrato: [`docs/openapi/openapi-v1.yaml`](openapi/openapi-v1.yaml). Todas las r
 | `DJANGO_CORS_ALLOWED_ORIGINS` / `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost:5173,...` | Orígenes del frontend |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_HOST` / `POSTGRES_PORT` | `indugestor` / `indugestor` / — / `localhost` / `5432` | Conexión a PostgreSQL (clave obligatoria en producción) |
 | `POSTGRES_CONNECT_TIMEOUT` | `5` | Segundos máximos para abrir la conexión |
+| `POSTGRES_CONN_MAX_AGE` | `0` | Segundos que se reutiliza una conexión. Debe ser 0 con `runserver` (un hilo y una conexión por solicitud); un valor mayor solo con un servidor de producción que reutilice procesos o hilos |
 | `APP_BUILD_SHA` | `dev` | Hash del commit; lo fija CI o el `docker build` |
 | `INTERNAL_NETWORKS` | `127.0.0.1/32,::1/128` | CIDR de clientes con acceso a `ready` y `meta` en producción |
 | `TRUSTED_PROXIES` | (vacío) | CIDR de proxies inversos cuya cabecera `X-Forwarded-For` se acepta |

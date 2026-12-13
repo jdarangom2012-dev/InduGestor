@@ -9,6 +9,10 @@ import { Dashboard } from "./pages/Dashboard";
 import { ForgotPassword } from "./pages/ForgotPassword";
 import { Login } from "./pages/Login";
 import { NewOrder } from "./pages/NewOrder";
+import { MasterList } from "./pages/organization/MasterList";
+import { OrgTree } from "./pages/organization/OrgTree";
+import type { EntityKey } from "./pages/organization/entities";
+import { OrgContextProvider } from "./org/OrgContext";
 import { Placeholder } from "./pages/Placeholder";
 import { ResetPassword } from "./pages/ResetPassword";
 import { Settings } from "./pages/Settings";
@@ -21,10 +25,23 @@ const titles: Record<Route, string> = {
   "/sistema": "Estado del sistema",
   "/cambiar-clave": "Cambiar contraseña", "/login": "Iniciar sesión", "/recuperar": "Recuperar contraseña",
   "/restablecer": "Crear contraseña nueva",
+  "/maestros/organizacion": "Organización", "/maestros/organizacion/empresas": "Empresas",
+  "/maestros/organizacion/sedes": "Sedes", "/maestros/organizacion/plantas": "Plantas",
+  "/maestros/organizacion/areas": "Áreas", "/maestros/organizacion/lineas": "Líneas de producción",
+  "/maestros/organizacion/turnos": "Turnos",
 };
 
-function Page({ route }: { route: Route }) {
+const masters: Partial<Record<Route, EntityKey>> = {
+  "/maestros/organizacion/empresas": "companies", "/maestros/organizacion/sedes": "sites",
+  "/maestros/organizacion/plantas": "plants", "/maestros/organizacion/areas": "areas",
+  "/maestros/organizacion/lineas": "lines", "/maestros/organizacion/turnos": "shifts",
+};
+
+function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/") return <Dashboard />;
+  if (route === "/maestros/organizacion") return <OrgTree params={params} />;
+  const entity = masters[route];
+  if (entity) return <MasterList key={entity} entity={entity} params={params} />;
   if (route === "/ordenes/nueva") return <NewOrder />;
   if (route === "/configuracion") return <Settings />;
   if (route === "/cambiar-clave") return <ChangePassword />;
@@ -78,19 +95,21 @@ export function App() {
   const current: Route = user?.must_change_password ? "/cambiar-clave" : route === "/login" || route === "/recuperar" || route === "/restablecer" ? "/" : route;
 
   return (
-    <div className="min-h-screen bg-canvas">
-      <a href="#main" className="sr-only z-50 rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Saltar al contenido</a>
-      <Sidebar open={open} close={close} route={current} />
-      <div className="lg:pl-72">
-        <Header menuOpen={open} openMenu={() => setOpen(true)} />
-        <main id="main" tabIndex={-1} className="px-4 py-5 focus:outline-none sm:p-8">
-          <div className="mx-auto max-w-[120rem]">
-            <ErrorBoundary resetKey={current}>
-              <Page route={current} />
-            </ErrorBoundary>
-          </div>
-        </main>
+    <OrgContextProvider>
+      <div className="min-h-screen bg-canvas">
+        <a href="#main" className="sr-only z-50 rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Saltar al contenido</a>
+        <Sidebar open={open} close={close} route={current} />
+        <div className="lg:pl-72">
+          <Header menuOpen={open} openMenu={() => setOpen(true)} />
+          <main id="main" tabIndex={-1} className="px-4 py-5 focus:outline-none sm:p-8">
+            <div className="mx-auto max-w-[120rem]">
+              <ErrorBoundary resetKey={current}>
+                <Page route={current} params={params} />
+              </ErrorBoundary>
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
+    </OrgContextProvider>
   );
 }
