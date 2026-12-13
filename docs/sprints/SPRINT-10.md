@@ -12,13 +12,13 @@ Medir disponibilidad, rendimiento y calidad con reglas transparentes.
 
 ## Entregables
 
-- Catálogo de causas, captura de paro, clasificación, turnos, tiempos planificados y cálculo OEE..
+- Catálogo de causas, captura de paro, clasificación, turnos, tiempos planificados y cálculo OEE.
 
 ## Criterios de aceptación
 
 - Cada indicador muestra fórmula y periodo.
-- solapamientos se detectan.
-- recálculos son reproducibles..
+- Solapamientos se detectan.
+- Recálculos son reproducibles.
 
 ## Calidad obligatoria
 

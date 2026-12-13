@@ -113,3 +113,15 @@ El trabajo formal se realizará martes, jueves y sábado. Cada sprint contiene s
 | 17 | 5 | jueves, 09 de septiembre de 2027 | Pruebas, seguridad y documentación |
 | 17 | 6 | sábado, 11 de septiembre de 2027 | Demostración, aceptación y retrospectiva |
 
+## Festivos que coinciden con sesiones
+
+El cronograma no excluye festivos. En Colombia coinciden con sesiones:
+
+| Sprint | Sesión | Fecha | Festivo |
+| --- | ---: | --- | --- |
+| 05 | 5 | jueves, 25 de marzo de 2027 | Jueves Santo |
+| 08 | 3 | sábado, 01 de mayo de 2027 | Día del Trabajo |
+| 14 | 1 | martes, 20 de julio de 2027 | Día de la Independencia |
+| 15 | 3 | sábado, 07 de agosto de 2027 | Batalla de Boyacá |
+
+Decisión pendiente del orquestador: trabajar esas fechas o moverlas a la siguiente sesión disponible.

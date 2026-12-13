@@ -12,13 +12,13 @@ Relacionar materiales consumidos con producto terminado y lotes de origen.
 
 ## Entregables
 
-- Consumos manuales y automáticos, devoluciones, ajustes, genealogía, inventario operativo y conciliación..
+- Consumos manuales y automáticos, devoluciones, ajustes, genealogía, inventario operativo y conciliación.
 
 ## Criterios de aceptación
 
 - Se puede rastrear hacia atrás y adelante.
-- movimientos balancean.
-- correcciones crean contramovimientos y auditoría..
+- Movimientos balancean.
+- Correcciones crean contramovimientos y auditoría.
 
 ## Calidad obligatoria
 

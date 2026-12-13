@@ -1,26 +1,33 @@
 import { useEffect, useState } from "react";
 
-export type Route = "/" | "/produccion" | "/ordenes" | "/ordenes/nueva" | "/materiales" | "/calidad" | "/personal" | "/configuracion";
-const known: Route[] = ["/", "/produccion", "/ordenes", "/ordenes/nueva", "/materiales", "/calidad", "/personal", "/configuracion"];
+export type Route =
+  | "/" | "/produccion" | "/ordenes" | "/ordenes/nueva" | "/materiales" | "/calidad" | "/personal" | "/configuracion"
+  | "/cambiar-clave" | "/login" | "/recuperar" | "/restablecer";
+const known: Route[] = [
+  "/", "/produccion", "/ordenes", "/ordenes/nueva", "/materiales", "/calidad", "/personal", "/configuracion",
+  "/cambiar-clave", "/login", "/recuperar", "/restablecer",
+];
+export const publicRoutes: Route[] = ["/login", "/recuperar", "/restablecer"];
 
-const current = (): Route => {
-  const path = window.location.hash.replace(/^#/, "") || "/";
-  return (known as string[]).includes(path) ? (path as Route) : "/";
+const parse = () => {
+  const [path, query = ""] = window.location.hash.replace(/^#/, "").split("?");
+  const route = ((known as string[]).includes(path || "/") ? path || "/" : "/") as Route;
+  return { route, params: new URLSearchParams(query) };
 };
 
-/** Enrutador mínimo por hash, suficiente para el prototipo; se cambiará por React Router en el Sprint 00. */
+/** Enrutador mínimo por hash, suficiente para el prototipo. */
 export function useRoute() {
-  const [route, setRoute] = useState<Route>(current);
+  const [state, setState] = useState(parse);
   useEffect(() => {
     const onChange = () => {
-      setRoute(current());
+      setState(parse());
       window.scrollTo({ top: 0 });
       document.getElementById("main")?.focus({ preventScroll: true });
     };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
-  return route;
+  return state;
 }
 
 export const href = (route: Route) => `#${route}`;

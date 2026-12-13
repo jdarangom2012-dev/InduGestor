@@ -13,13 +13,13 @@ Definir el lenguaje común del producto para cualquier industria.
 ## Entregables
 
 - Empresa, sede, planta, área, línea, equipo, turno, unidad de medida y zona horaria.
-- diccionario de dominio..
+- Diccionario de dominio.
 
 ## Criterios de aceptación
 
 - El modelo soporta varias empresas y plantas.
-- no contiene términos exclusivos de concentrados.
-- migraciones y pruebas pasan..
+- No contiene términos exclusivos de concentrados.
+- Migraciones y pruebas pasan.
 
 ## Calidad obligatoria
 

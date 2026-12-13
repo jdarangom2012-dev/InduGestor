@@ -12,13 +12,13 @@ Transformar demanda en órdenes ejecutables.
 
 ## Entregables
 
-- Órdenes, prioridades, cantidades, línea, fechas, estados, liberación, cancelación y programación básica..
+- Órdenes, prioridades, cantidades, línea, fechas, estados, liberación, cancelación y programación básica.
 
 ## Criterios de aceptación
 
 - Solo recetas aprobadas pueden liberarse.
-- transiciones inválidas se rechazan.
-- concurrencia no duplica consecutivos..
+- Transiciones inválidas se rechazan.
+- Concurrencia no duplica consecutivos.
 
 ## Calidad obligatoria
 

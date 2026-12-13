@@ -12,14 +12,14 @@ Conectar sistemas externos mediante adaptadores y contratos estables.
 
 ## Entregables
 
-- API versionada, webhooks, JSON/CSV, importaciones, exportaciones, conector de referencia y monitoreo..
+- API versionada, webhooks, JSON/CSV, importaciones, exportaciones, conector de referencia y monitoreo.
 
 ## Criterios de aceptación
 
 - Errores son reintentables.
-- cargas son idempotentes.
-- contratos tienen ejemplos.
-- ninguna integración escribe tablas internas directamente..
+- Cargas son idempotentes.
+- Contratos tienen ejemplos.
+- Ninguna integración escribe tablas internas directamente.
 
 ## Calidad obligatoria
 

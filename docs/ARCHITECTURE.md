@@ -36,6 +36,13 @@ Usuarios -> React -> Django API -> PostgreSQL
 
 El PLC conserva secuencias, PID, interlocks, paradas de emergencia y cualquier función determinística o de seguridad. HMI Lite solicita acciones; el PLC decide si las condiciones permiten ejecutarlas.
 
+## Acceso y auditoría
+
+- Sesión de Django con cookie HttpOnly y token CSRF ([ADR-0003](ADR/0003-autenticacion-sesion-csrf.md)); contrato en [API-AUTH.md](API-AUTH.md).
+- Usuario propio `accounts.User`; roles base como grupos (Administrador, Supervisor, Operario, Calidad).
+- Auditoría inmutable de acciones sensibles en `apps.audit`.
+- Administración web con Jazzmin en `/admin/`, solo para usuarios de personal.
+
 ## Fronteras obligatorias
 
 - React no accede directamente a PostgreSQL.

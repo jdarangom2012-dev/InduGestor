@@ -27,3 +27,7 @@ python_files = ["test_*.py", "*_test.py"]
 [tool.ruff]
 line-length = 100
 target-version = "py314"
+
+[tool.ruff.lint]
+# RUF012 choca con los atributos de clase habituales de Django y DRF.
+ignore = ["RUF012"]

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Factory, Settings, ShieldCheck, Users, X } from "lucide-react";
+import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Factory, LogOut, Settings, ShieldCheck, Users, X } from "lucide-react";
+import { useAuth } from "../auth/AuthProvider";
 import { href, type Route } from "../router";
 import { plants } from "../data/mock";
 
@@ -16,6 +17,7 @@ const isActive = (item: Route, route: Route) => (item === "/" ? route === "/" : 
 
 export function Sidebar({ open, close, route }: { open: boolean; close: () => void; route: Route }) {
   const closeButton = useRef<HTMLButtonElement>(null);
+  const { user, logout } = useAuth();
 
   // En móvil: Escape cierra y el foco entra al menú al abrirlo.
   useEffect(() => {
@@ -82,11 +84,14 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
             Configuración
           </a>
           <div className="mt-3 flex items-center gap-3 rounded-xl bg-white/5 p-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-energy-500 text-sm font-bold text-brand-950" aria-hidden="true">JA</span>
-            <span className="min-w-0">
-              <b className="block truncate text-sm">Juan Administrador</b>
-              <small className="text-slate-400">Administrador</small>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-energy-500 text-sm font-bold text-brand-950" aria-hidden="true">{user?.initials}</span>
+            <span className="min-w-0 flex-1">
+              <b className="block truncate text-sm">{user?.display_name}</b>
+              <small className="block truncate text-slate-400">{user?.roles.join(" · ") || "Sin rol asignado"}</small>
             </span>
+            <button onClick={() => void logout()} className="ig-touch grid h-10 w-10 shrink-0 place-items-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white" aria-label="Cerrar sesión" title="Cerrar sesión">
+              <LogOut size={18} />
+            </button>
           </div>
         </div>
       </aside>

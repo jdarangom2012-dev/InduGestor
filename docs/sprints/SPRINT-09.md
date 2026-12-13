@@ -12,13 +12,13 @@ Capturar planes, muestras, resultados y decisiones de conformidad.
 
 ## Entregables
 
-- Parámetros, especificaciones, muestreo, resultados, liberación, bloqueo, no conformidad y evidencias..
+- Parámetros, especificaciones, muestreo, resultados, liberación, bloqueo, no conformidad y evidencias.
 
 ## Criterios de aceptación
 
 - Un lote bloqueado no se libera sin permiso.
-- unidades y rangos son consistentes.
-- decisiones conservan responsable y motivo..
+- Unidades y rangos son consistentes.
+- Decisiones conservan responsable y motivo.
 
 ## Calidad obligatoria
 

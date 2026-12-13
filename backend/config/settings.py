@@ -34,6 +34,8 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
     "apps.common",
+    "apps.accounts",
+    "apps.audit",
 ]
 
 MIDDLEWARE = [
@@ -77,6 +79,53 @@ DATABASES = {
     }
 }
 
+# Usuarios y acceso.
+AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = ["apps.accounts.backends.UsernameOrEmailBackend"]
+AUTH_LOCKOUT_ATTEMPTS = env.int("AUTH_LOCKOUT_ATTEMPTS", default=5)
+AUTH_LOCKOUT_MINUTES = env.int("AUTH_LOCKOUT_MINUTES", default=15)
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 2  # El enlace de recuperación vence en 2 horas.
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173").rstrip("/")
+
+# La sesión dura un turno largo y se renueva con la actividad.
+SESSION_COOKIE_AGE = env.int("SESSION_COOKIE_AGE", default=60 * 60 * 10)
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+
+# Correo (MAILERS de Django 6.1). En desarrollo se imprime en la consola del servidor.
+_EMAIL_BACKEND = env(
+    "DJANGO_EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend"
+)
+MAILERS = {
+    "default": {
+        "BACKEND": _EMAIL_BACKEND,
+        "OPTIONS": (
+            {
+                "host": env("EMAIL_HOST", default="localhost"),
+                "port": env.int("EMAIL_PORT", default=587),
+                "username": env("EMAIL_HOST_USER", default=""),
+                "password": env("EMAIL_HOST_PASSWORD", default=""),
+                "use_tls": env.bool("EMAIL_USE_TLS", default=True),
+            }
+            if _EMAIL_BACKEND.endswith("smtp.EmailBackend")
+            else {}
+        ),
+    }
+}
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="InduGestor <no-responder@indugestor.local>")
+
+# Caché: Redis si se configura (necesario con varios procesos), memoria local en desarrollo.
+_REDIS_URL = env("REDIS_URL", default="")
+CACHES = {
+    "default": (
+        {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": _REDIS_URL}
+        if _REDIS_URL
+        else {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
+    )
+}
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {
@@ -104,8 +153,10 @@ if not DEBUG:
     SECURE_CONTENT_TYPE_NOSNIFF = True
 
 REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
-    "DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.NamespaceVersioning",
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_THROTTLE_RATES": {"login": "20/min", "password_reset": "5/min"},
 }
 
 # Administración (Jazzmin sobre django.contrib.admin).
@@ -120,18 +171,21 @@ JAZZMIN_SETTINGS = {
     "site_icon": "brand/favicon.svg",
     "welcome_sign": "Administración de InduGestor MES",
     "copyright": "InduGestor",
-    "search_model": ["auth.User"],
+    "search_model": ["accounts.User"],
     "user_avatar": None,
     "topmenu_links": [
-        {"name": "Inicio", "url": "admin:index", "permissions": ["auth.view_user"]},
+        {"name": "Inicio", "url": "admin:index", "permissions": ["accounts.view_user"]},
         {"name": "Ir a InduGestor", "url": "/", "new_window": False},
     ],
     "show_sidebar": True,
     "navigation_expanded": True,
     "icons": {
         "auth": "fas fa-users-cog",
-        "auth.user": "fas fa-user",
+        "accounts": "fas fa-user-shield",
+        "accounts.User": "fas fa-user",
         "auth.Group": "fas fa-users",
+        "audit": "fas fa-clipboard-list",
+        "audit.AuditEvent": "fas fa-history",
     },
     "default_icon_parents": "fas fa-chevron-circle-right",
     "default_icon_children": "fas fa-circle",

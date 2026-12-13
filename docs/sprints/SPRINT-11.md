@@ -12,14 +12,14 @@ Crear el servicio edge independiente y probarlo sin PLC físico.
 
 ## Entregables
 
-- Dispositivos, tags, scheduler, calidad, reconexión, caché local, simulador, diagnóstico y API local..
+- Dispositivos, tags, scheduler, calidad, reconexión, caché local, simulador, diagnóstico y API local.
 
 ## Criterios de aceptación
 
 - El servicio continúa sin interfaz.
-- reinicia recuperando configuración.
-- simulador permite pruebas deterministas.
-- lectura no bloquea el servidor MES..
+- Reinicia recuperando configuración.
+- Simulador permite pruebas deterministas.
+- Lectura no bloquea el servidor MES.
 
 ## Calidad obligatoria
 

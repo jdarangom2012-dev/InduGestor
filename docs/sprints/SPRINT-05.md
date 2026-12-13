@@ -12,13 +12,13 @@ Gestionar especificaciones de producción aprobables y trazables.
 
 ## Entregables
 
-- Recetas, componentes, cantidades, tolerancias, versiones, aprobación, vigencia y clonación..
+- Recetas, componentes, cantidades, tolerancias, versiones, aprobación, vigencia y clonación.
 
 ## Criterios de aceptación
 
 - Una orden usa una versión inmutable.
-- las sumas y tolerancias se validan.
-- todo cambio aprobado conserva historial..
+- Las sumas y tolerancias se validan.
+- Todo cambio aprobado conserva historial.
 
 ## Calidad obligatoria
 

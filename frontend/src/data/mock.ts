@@ -34,7 +34,7 @@ export const plants = [
 ];
 
 // Batches (lotes de fabricación) del turno. En la base anterior: prd_lotes.
-// "Habilitado" = batch que se está ejecutando actualmente (definición de Juan).
+// "Habilitado" = batch que se está ejecutando actualmente (definición del equipo de planta).
 export const batchSummary = {
   processed: 18, // terminados en el turno
   planned: 32, // programados para el turno

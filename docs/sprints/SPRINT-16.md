@@ -12,13 +12,13 @@ Entregar información accionable para planta, calidad y dirección.
 
 ## Entregables
 
-- Paneles por rol, tendencias, reportes, exportaciones, notificaciones, salud del sistema y mantenimiento..
+- Paneles por rol, tendencias, reportes, exportaciones, notificaciones, salud del sistema y mantenimiento.
 
 ## Criterios de aceptación
 
 - Consultas críticas cumplen presupuesto de rendimiento.
-- permisos se respetan en exportaciones.
-- paneles explican periodo y unidad..
+- Permisos se respetan en exportaciones.
+- Paneles explican periodo y unidad.
 
 ## Calidad obligatoria
 

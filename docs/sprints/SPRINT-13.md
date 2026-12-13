@@ -12,14 +12,14 @@ Permitir crear pantallas operativas sin programar cada vista.
 
 ## Entregables
 
-- Editor por cuadrícula, widgets, enlaces a tags, alarmas, reconocimiento, tendencias y perfiles de pantalla..
+- Editor por cuadrícula, widgets, enlaces a tags, alarmas, reconocimiento, tendencias y perfiles de pantalla.
 
 ## Criterios de aceptación
 
 - La configuración se versiona.
-- color no es el único indicador.
-- pantallas funcionan a 1366x768 y táctil.
-- alarmas conservan historial..
+- Color no es el único indicador.
+- Pantallas funcionan a 1366x768 y táctil.
+- Alarmas conservan historial.
 
 ## Calidad obligatoria
 

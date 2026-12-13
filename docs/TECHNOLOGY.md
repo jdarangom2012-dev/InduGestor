@@ -5,6 +5,7 @@
 - Python 3.14 para nuevos servicios, sujeto a compatibilidad de drivers industriales.
 - Django 6.1 para el inicio; evaluar migración a Django 6.2 LTS cuando esté disponible y validado.
 - Django REST Framework para la API HTTP.
+- Jazzmin 4 para la administración de Django (tema de la marca, claro/oscuro automático).
 - PostgreSQL 18 como base estable de despliegue inicial.
 - React 19 + TypeScript.
 - Vite para compilación del frontend.

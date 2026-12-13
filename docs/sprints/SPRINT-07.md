@@ -13,13 +13,13 @@ Registrar la ejecución real de una orden desde una interfaz apta para operació
 ## Entregables
 
 - Inicio, pausa, reanudación, cierre, lote, turno, operador, cantidades buenas y rechazadas.
-- terminal responsiva..
+- Terminal responsiva.
 
 ## Criterios de aceptación
 
 - La interfaz funciona con teclado y táctil.
-- cada evento tiene hora y actor.
-- una orden no se ejecuta simultáneamente sin autorización..
+- Cada evento tiene hora y actor.
+- Una orden no se ejecuta simultáneamente sin autorización.
 
 ## Calidad obligatoria
 

@@ -13,17 +13,17 @@ Implementar protocolos prioritarios con una interfaz común.
 ## Entregables
 
 - Modbus TCP y OPC UA.
-- lecturas agrupadas.
-- tipos de datos.
-- escalado.
-- reconexión.
-- matriz de compatibilidad..
+- Lecturas agrupadas.
+- Tipos de datos.
+- Escalado.
+- Reconexión.
+- Matriz de compatibilidad.
 
 ## Criterios de aceptación
 
 - Pruebas con simuladores pasan.
-- un fallo de dispositivo queda aislado.
-- no se consulta la base por cada lectura..
+- Un fallo de dispositivo queda aislado.
+- No se consulta la base por cada lectura.
 
 ## Calidad obligatoria
 

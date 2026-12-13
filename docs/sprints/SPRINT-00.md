@@ -13,17 +13,17 @@ Aprobar la identidad del producto, las reglas de trabajo y el entorno reproducib
 ## Entregables
 
 - Arquitectura validada.
-- identidad visual v1.
-- repositorio y CI.
-- entornos de desarrollo.
-- definición de terminado..
+- Identidad visual v1.
+- Repositorio y CI.
+- Entornos de desarrollo.
+- Definición de terminado.
 
 ## Criterios de aceptación
 
 - La solución inicia localmente.
-- frontend y APIs responden.
-- decisiones quedan registradas.
-- no existen secretos en Git..
+- Frontend y APIs responden.
+- Decisiones quedan registradas.
+- No existen secretos en Git.
 
 ## Calidad obligatoria
 
@@ -63,4 +63,9 @@ Aprobar la identidad del producto, las reglas de trabajo y el entorno reproducib
 
 - 2026-12-12: nombre provisional confirmado como `InduGestor MES`.
 - 2026-12-12: seleccionada la propuesta 3, monograma geométrico `IG`, como dirección oficial del logo.
-
+- 2026-12-13: logo reconstruido en vector (v2) con variantes, favicon e iconos de aplicación; aprobado.
+- 2026-12-13: interfaz con tema claro, oscuro y automático; formularios responsive como norma.
+- 2026-12-13: indicador «Batches del turno»; «batch habilitado» significa batch en ejecución.
+- 2026-12-13: la administración de Django usa Jazzmin.
+- 2026-12-13: repositorio en GitHub con CI (lint, pruebas y build).
+- 2026-12-13: se adelanta el inicio de sesión del Sprint 02 (ver [ADR-0003](../ADR/0003-autenticacion-sesion-csrf.md)).

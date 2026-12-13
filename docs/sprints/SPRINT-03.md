@@ -12,14 +12,14 @@ Construir los maestros reutilizables por producción, calidad e inventario.
 
 ## Entregables
 
-- Materiales, productos, categorías, unidades, conversiones, estados, importación y exportación controladas..
+- Materiales, productos, categorías, unidades, conversiones, estados, importación y exportación controladas.
 
 ## Criterios de aceptación
 
 - Códigos son únicos por empresa.
-- conversiones se validan.
-- bajas son lógicas.
-- importaciones informan errores por fila..
+- Conversiones se validan.
+- Bajas son lógicas.
+- Importaciones informan errores por fila.
 
 ## Calidad obligatoria
 

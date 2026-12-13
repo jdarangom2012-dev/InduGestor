@@ -12,14 +12,14 @@ Enviar comandos autorizados y garantizar entrega de eventos sin duplicados.
 
 ## Entregables
 
-- Lista blanca, confirmación, rangos, auditoría, cola local, reintentos, idempotencia y resolución de conflictos..
+- Lista blanca, confirmación, rangos, auditoría, cola local, reintentos, idempotencia y resolución de conflictos.
 
 ## Criterios de aceptación
 
 - Toda escritura indica actor y resultado.
-- el PLC valida interlocks.
-- una reconexión no duplica eventos.
-- datos pendientes son visibles..
+- El PLC valida interlocks.
+- Una reconexión no duplica eventos.
+- Datos pendientes son visibles.
 
 ## Calidad obligatoria
 

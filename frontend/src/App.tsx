@@ -1,39 +1,87 @@
 import { useCallback, useState } from "react";
+import { Loader2, RefreshCw, WifiOff } from "lucide-react";
+import { useAuth } from "./auth/AuthProvider";
 import { Header } from "./components/Header";
 import { Sidebar } from "./components/Sidebar";
+import { ChangePassword } from "./pages/ChangePassword";
 import { Dashboard } from "./pages/Dashboard";
+import { ForgotPassword } from "./pages/ForgotPassword";
+import { Login } from "./pages/Login";
 import { NewOrder } from "./pages/NewOrder";
 import { Placeholder } from "./pages/Placeholder";
+import { ResetPassword } from "./pages/ResetPassword";
 import { Settings } from "./pages/Settings";
 import { useRoute, type Route } from "./router";
 
 const titles: Record<Route, string> = {
   "/": "Resumen", "/produccion": "Producción", "/ordenes": "Órdenes", "/ordenes/nueva": "Nueva orden",
   "/materiales": "Materiales", "/calidad": "Calidad", "/personal": "Personal", "/configuracion": "Configuración",
+  "/cambiar-clave": "Cambiar contraseña", "/login": "Iniciar sesión", "/recuperar": "Recuperar contraseña",
+  "/restablecer": "Crear contraseña nueva",
 };
 
 function Page({ route }: { route: Route }) {
   if (route === "/") return <Dashboard />;
   if (route === "/ordenes/nueva") return <NewOrder />;
   if (route === "/configuracion") return <Settings />;
+  if (route === "/cambiar-clave") return <ChangePassword />;
   return <Placeholder title={titles[route]} />;
 }
 
+function Splash() {
+  return (
+    <div className="grid min-h-screen place-items-center bg-canvas" role="status">
+      <div className="flex flex-col items-center gap-4 text-muted">
+        <img src="/brand/indugestor-mark.svg" alt="" className="h-14 w-14 dark:hidden" />
+        <img src="/brand/indugestor-mark-inverse.svg" alt="" className="hidden h-14 w-14 dark:block" />
+        <Loader2 className="animate-spin" aria-hidden="true" />
+        <span className="sr-only">Cargando InduGestor</span>
+      </div>
+    </div>
+  );
+}
+
+function Offline({ retry }: { retry: () => void }) {
+  return (
+    <div className="grid min-h-screen place-items-center bg-canvas px-6 text-center" role="alert">
+      <div className="max-w-sm">
+        <WifiOff size={36} className="mx-auto text-warning" aria-hidden="true" />
+        <h1 className="mt-4 text-xl font-bold text-heading">Sin conexión con el servidor</h1>
+        <p className="mt-2 text-sm text-muted">No pudimos comunicarnos con InduGestor. Revisa la red o que el servidor esté en marcha.</p>
+        <button onClick={retry} className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-hover"><RefreshCw size={17} aria-hidden="true" />Reintentar</button>
+      </div>
+    </div>
+  );
+}
+
 export function App() {
-  const route = useRoute();
+  const { route, params } = useRoute();
+  const { status, user, refresh } = useAuth();
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   document.title = `${titles[route]} · InduGestor MES`;
 
+  if (status === "loading") return <Splash />;
+  if (status === "offline") return <Offline retry={() => void refresh()} />;
+
+  if (status === "anonymous") {
+    if (route === "/recuperar") return <ForgotPassword />;
+    if (route === "/restablecer") return <ResetPassword params={params} />;
+    return <Login />;
+  }
+
+  // Autenticado: las pantallas de acceso llevan al inicio; si debe cambiar la contraseña, solo ve esa pantalla.
+  const current: Route = user?.must_change_password ? "/cambiar-clave" : route === "/login" || route === "/recuperar" || route === "/restablecer" ? "/" : route;
+
   return (
     <div className="min-h-screen bg-canvas">
       <a href="#main" className="sr-only z-50 rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Saltar al contenido</a>
-      <Sidebar open={open} close={close} route={route} />
+      <Sidebar open={open} close={close} route={current} />
       <div className="lg:pl-72">
         <Header menuOpen={open} openMenu={() => setOpen(true)} />
         <main id="main" tabIndex={-1} className="px-4 py-5 focus:outline-none sm:p-8">
           <div className="mx-auto max-w-[120rem]">
-            <Page route={route} />
+            <Page route={current} />
           </div>
         </main>
       </div>

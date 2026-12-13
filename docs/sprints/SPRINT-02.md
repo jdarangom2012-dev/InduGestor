@@ -13,17 +13,17 @@ Proteger el sistema y registrar las acciones relevantes.
 ## Entregables
 
 - Inicio de sesión.
-- recuperación.
-- roles y permisos por alcance.
-- sesiones.
-- auditoría inmutable.
-- política de contraseñas..
+- Recuperación.
+- Roles y permisos por alcance.
+- Sesiones.
+- Auditoría inmutable.
+- Política de contraseñas.
 
 ## Criterios de aceptación
 
 - Un usuario solo accede a plantas autorizadas.
-- cambios sensibles quedan auditados.
-- pruebas de autorización cubren casos negativos..
+- Cambios sensibles quedan auditados.
+- Pruebas de autorización cubren casos negativos.
 
 ## Calidad obligatoria
 
@@ -59,3 +59,15 @@ Proteger el sistema y registrar las acciones relevantes.
 - Capturas o demostración del flujo.
 - Riesgos pendientes y decisión del orquestador.
 
+## Avance adelantado (13 de diciembre de 2026)
+
+Entregado antes del sprint, con pruebas automatizadas:
+
+- Inicio y cierre de sesión con usuario o correo.
+- Recuperación de contraseña por correo y cambio de contraseña.
+- Política de contraseñas, bloqueo por intentos fallidos y cambio obligatorio de clave temporal.
+- Sesiones con vencimiento y protección CSRF.
+- Auditoría inmutable de eventos de acceso.
+- Roles base como grupos de Django.
+
+Pendiente para el sprint: permisos por alcance (empresa, planta, línea), que dependen del modelo organizacional del Sprint 01, y auditoría de cambios de datos sensibles.

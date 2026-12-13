@@ -10,7 +10,10 @@ export default defineConfig({
     port: 5173,
     // En desarrollo, /api se reenvía a Django para evitar problemas de CORS y cookies.
     proxy: {
-      "/api": { target: "http://localhost:8000", changeOrigin: true },
+      "/api": { target: "http://localhost:8000" },
+      // Administración de Django (Jazzmin) y sus archivos estáticos.
+      "/admin": { target: "http://localhost:8000" },
+      "/static": { target: "http://localhost:8000" },
     },
   },
 });

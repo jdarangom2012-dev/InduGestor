@@ -12,14 +12,14 @@ Validar seguridad, recuperación, rendimiento y uso real antes del lanzamiento.
 
 ## Entregables
 
-- Pruebas E2E, carga, seguridad, backups, restauración, instaladores, monitoreo, manuales, capacitación y piloto..
+- Pruebas E2E, carga, seguridad, backups, restauración, instaladores, monitoreo, manuales, capacitación y piloto.
 
 ## Criterios de aceptación
 
 - Restauración demostrada.
-- vulnerabilidades críticas en cero.
-- piloto acepta flujos prioritarios.
-- existe plan de reversión y soporte..
+- Vulnerabilidades críticas en cero.
+- Piloto acepta flujos prioritarios.
+- Existe plan de reversión y soporte.
 
 ## Calidad obligatoria
 

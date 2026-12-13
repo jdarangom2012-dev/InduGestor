@@ -12,13 +12,13 @@ Modelar los activos donde ocurre el proceso y preparar la integración de datos.
 
 ## Entregables
 
-- Equipos, capacidades, estados, jerarquías, dispositivos edge y asociación lógica con tags..
+- Equipos, capacidades, estados, jerarquías, dispositivos edge y asociación lógica con tags.
 
 ## Criterios de aceptación
 
 - Cada equipo pertenece a una ubicación.
-- configuración se versiona.
-- credenciales industriales no aparecen en respuestas ni logs..
+- Configuración se versiona.
+- Credenciales industriales no aparecen en respuestas ni logs.
 
 ## Calidad obligatoria
 

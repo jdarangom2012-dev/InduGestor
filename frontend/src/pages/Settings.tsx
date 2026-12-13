@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { CheckCircle2, Monitor, Moon, Sun } from "lucide-react";
-import { Button, Field, FormActions, FormSection, Select, Switch, TextInput } from "../components/form/Form";
+import { CheckCircle2, ExternalLink, KeyRound, Monitor, Moon, Sun } from "lucide-react";
+import { useAuth } from "../auth/AuthProvider";
+import { href } from "../router";
+import { Button, Field, FormActions, FormSection, Select, Switch } from "../components/form/Form";
 import { useTheme } from "../theme/ThemeProvider";
 import type { ThemePreference } from "../theme/theme";
 
@@ -12,8 +14,7 @@ const themeCards: { value: ThemePreference; label: string; description: string; 
 
 export function Settings() {
   const { preference, resolved, setPreference } = useTheme();
-  const [name, setName] = useState("Juan Administrador");
-  const [email, setEmail] = useState("");
+  const { user } = useAuth();
   const [density, setDensity] = useState("comoda");
   const [alerts, setAlerts] = useState(true);
   const [sound, setSound] = useState(false);
@@ -54,13 +55,26 @@ export function Settings() {
           </Field>
         </FormSection>
 
-        <FormSection title="Perfil" description="Datos visibles para tu equipo.">
-          <Field label="Nombre completo" span={3} required>
-            {({ id }) => <TextInput id={id} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />}
-          </Field>
-          <Field label="Correo" span={3} hint="Para alertas y recuperación de acceso.">
-            {({ id, describedBy }) => <TextInput id={id} type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} aria-describedby={describedBy} placeholder="nombre@empresa.com" />}
-          </Field>
+        <FormSection title="Cuenta" description="Tus datos los administra el responsable de usuarios de la planta.">
+          <dl className="col-span-1 grid gap-4 text-sm sm:col-span-6 sm:grid-cols-2">
+            {[
+              ["Nombre", user?.display_name],
+              ["Usuario", user?.username],
+              ["Correo", user?.email],
+              ["Roles", user?.roles.join(", ") || "Sin rol asignado"],
+            ].map(([label, value]) => (
+              <div key={label} className="min-w-0 rounded-xl border border-line px-4 py-3">
+                <dt className="text-xs font-medium text-muted">{label}</dt>
+                <dd className="mt-0.5 truncate font-medium text-fg">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="col-span-1 flex flex-col gap-3 sm:col-span-6 sm:flex-row">
+            <a href={href("/cambiar-clave")} className="ig-touch inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line-strong px-4 text-sm font-semibold text-fg hover:bg-subtle"><KeyRound size={17} aria-hidden="true" />Cambiar contraseña</a>
+            {user?.is_staff && (
+              <a href="/admin/" className="ig-touch inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line-strong px-4 text-sm font-semibold text-fg hover:bg-subtle"><ExternalLink size={17} aria-hidden="true" />Administración (usuarios y roles)</a>
+            )}
+          </div>
         </FormSection>
 
         <FormSection title="Notificaciones" description="Cómo te avisamos de eventos de planta.">
