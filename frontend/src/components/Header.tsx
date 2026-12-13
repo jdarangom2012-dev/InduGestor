@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Bell, Menu, Search } from "lucide-react";
+import { ConnectionStatus } from "./ConnectionStatus";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 
 const TIME_ZONE = "America/Bogota";
@@ -42,6 +43,7 @@ export function Header({ menuOpen, openMenu }: { menuOpen: boolean; openMenu: ()
             <time dateTime={now.toISOString()}>{formatter.format(now)}</time> · Bogotá (UTC−5)
           </small>
         </div>
+        <ConnectionStatus />
         <ThemeSwitcher compact />
         <button className="ig-touch relative grid h-11 w-11 place-items-center rounded-xl border border-line text-fg hover:bg-subtle" aria-label="Notificaciones: 3 sin leer">
           <Bell size={20} aria-hidden="true" />

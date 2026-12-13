@@ -12,6 +12,10 @@ Autenticación por **sesión de Django** (cookie `sessionid`, HttpOnly) y **toke
 | POST | `password/reset/` | No | `{email}`. Siempre 202, exista o no el correo. Envía un enlace que vence en 2 horas. |
 | POST | `password/reset/confirm/` | No | `{uid, token, new_password}`. El enlace solo sirve una vez. 400 `invalid_token`. |
 
+## Errores
+
+Los errores generados por DRF (validación, sesión ausente, permisos, límite de intentos, método no permitido) usan el formato común de la API v1: `{code, message, fields, correlation_id}` (ver `docs/openapi/openapi-v1.yaml`). Las respuestas propias de `login/` (`invalid_credentials`, `locked`) y `password/reset/confirm/` (`invalid_token`) conservan por ahora `{detail, code}`; su unificación está pendiente de revisión de arquitectura. El cliente del frontend acepta ambos formatos.
+
 ## Usuario (`me/`, `login/`)
 
 ```json

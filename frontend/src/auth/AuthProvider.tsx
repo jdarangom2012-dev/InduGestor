@@ -40,7 +40,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(await api<User>("/auth/me/"));
     } catch (error) {
       setUserState(null);
-      setStatus(error instanceof ApiError && error.status === 0 ? "offline" : "anonymous");
+      // Sin respuesta o error del servidor (5xx): no se sabe si hay sesión; se ofrece reintentar.
+      setStatus(error instanceof ApiError && (error.status === 0 || error.status >= 500) ? "offline" : "anonymous");
     }
   }, [setUser]);
 

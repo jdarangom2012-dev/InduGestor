@@ -24,12 +24,17 @@ Base arquitectónica, identidad visual v2, interfaz base (tema claro/oscuro, for
 
 ## Desarrollo local
 
+Procedimiento completo, variables y verificaciones: [docs/INSTALL.md](docs/INSTALL.md).
+
 ```bash
-cp .env.example .env                     # completa POSTGRES_PASSWORD y DJANGO_SECRET_KEY
-docker compose --env-file .env -f infra/compose.yaml up -d   # PostgreSQL y Redis en 127.0.0.1
-cd backend && python manage.py migrate && python manage.py createsuperuser && python manage.py runserver
-cd frontend && npm install && npm run dev  # /api se reenvía a Django en :8000
+cp .env.example .env    # completa DJANGO_SECRET_KEY y POSTGRES_PASSWORD
+# Todo en contenedores (PostgreSQL, Redis, Django y React):
+docker compose --env-file .env -f infra/compose.yaml --profile app up -d --build --wait
+docker compose --env-file .env -f infra/compose.yaml --profile app exec backend python manage.py create_demo_user
+# Frontend en http://localhost:5173 · API en http://localhost:8000/api/v1/health/
 ```
+
+Endpoints técnicos: `/api/v1/health/`, `/api/v1/ready/` y `/api/v1/meta/` ([OpenAPI](docs/openapi/openapi-v1.yaml)).
 
 ## Plan 2027
 
@@ -38,5 +43,6 @@ cd frontend && npm install && npm run dev  # /api se reenvía a Django en :8000
 - [Sistema visual](docs/DESIGN-SYSTEM.md)
 - [Arquitectura](docs/ARCHITECTURE.md) y [API de acceso](docs/API-AUTH.md)
 - [Sprints](docs/sprints/)
+- [Guía de ejecución para Claude](docs/CLAUDE-EXECUTION-GUIDE.md)
 
 El calendario contempla trabajo los martes, jueves y sábados desde el 5 de enero hasta el 11 de septiembre de 2027. No excluye festivos; cualquier cambio se registra en el cronograma y en el sprint afectado.

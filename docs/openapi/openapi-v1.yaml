@@ -1,0 +1,135 @@
+openapi: 3.1.0
+info:
+  title: InduGestor MES API
+  version: 0.1.0
+  description: |
+    API v1 del servidor central Django. Toda API funcional vive bajo `/api/v1/`.
+
+    - Formato JSON. Fechas ISO 8601; se almacenan en UTC.
+    - Cada respuesta incluye la cabecera `X-Request-ID` (correlation_id). Si el cliente o el
+      proxy envía un `X-Request-ID` válido (8 a 64 caracteres `A-Z a-z 0-9 . _ -`), se reutiliza.
+    - Los errores usan el esquema `Error`; nunca incluyen trazas ni datos internos.
+
+    Este documento cubre los endpoints técnicos del Sprint 00. Los de acceso
+    (`/api/v1/auth/`) están descritos en `docs/API-AUTH.md`.
+servers:
+  - url: /api/v1
+paths:
+  /health/:
+    get:
+      operationId: health
+      summary: El proceso Django está vivo
+      description: Público. No consulta PostgreSQL ni otras dependencias. No usa sesión ni CSRF.
+      security: []
+      responses:
+        "200":
+          description: El proceso responde.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+              example: { service: indugestor-mes, status: ok }
+  /ready/:
+    get:
+      operationId: ready
+      summary: El servicio puede atender (PostgreSQL disponible)
+      description: |
+        Ejecuta `SELECT 1` en PostgreSQL. Fuera de producción es abierto; con `APP_ENV=production`
+        solo responde a direcciones de `INTERNAL_NETWORKS`. Respuesta con `Cache-Control: no-store`.
+      security: []
+      responses:
+        "200":
+          description: PostgreSQL acepta consultas.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Readiness" }
+              example: { service: indugestor-mes, status: ready, checks: { database: ok } }
+        "503":
+          description: PostgreSQL no está disponible. No se exponen detalles del error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Readiness" }
+              example: { service: indugestor-mes, status: unavailable, checks: { database: error } }
+        "403": { $ref: "#/components/responses/InternalOnly" }
+  /meta/:
+    get:
+      operationId: meta
+      summary: Versión, entorno, zona horaria y compilación
+      description: Nunca devuelve secretos. Mismo control de acceso que `/ready/`.
+      security: []
+      responses:
+        "200":
+          description: Metadatos del despliegue.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Meta" }
+              example:
+                service: indugestor-mes
+                version: 0.1.0
+                api_version: v1
+                environment: development
+                time_zone: America/Bogota
+                build: dev
+        "403": { $ref: "#/components/responses/InternalOnly" }
+components:
+  headers:
+    XRequestId:
+      description: Identificador de correlación de la solicitud.
+      schema: { type: string }
+  responses:
+    InternalOnly:
+      description: En producción, solo disponible desde la red interna.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: permission_denied
+            message: Este recurso solo está disponible desde la red interna.
+            fields: {}
+            correlation_id: 5d9cb93f940b48ed841a2ce27d66d830
+  schemas:
+    Health:
+      type: object
+      required: [service, status]
+      properties:
+        service: { type: string, const: indugestor-mes }
+        status: { type: string, const: ok }
+    Readiness:
+      type: object
+      required: [service, status, checks]
+      properties:
+        service: { type: string }
+        status: { type: string, enum: [ready, unavailable] }
+        checks:
+          type: object
+          required: [database]
+          properties:
+            database: { type: string, enum: [ok, error] }
+    Meta:
+      type: object
+      required: [service, version, api_version, environment, time_zone, build]
+      properties:
+        service: { type: string }
+        version: { type: string, description: Versión de pyproject.toml }
+        api_version: { type: string, const: v1 }
+        environment: { type: string, enum: [development, test, staging, production] }
+        time_zone: { type: string, description: Zona horaria de presentación (IANA) }
+        build: { type: string, description: Hash del commit compilado (APP_BUILD_SHA) }
+    Error:
+      type: object
+      required: [code, message, fields, correlation_id]
+      properties:
+        code:
+          type: string
+          description: |
+            Código estable, p. ej. `validation_error`, `not_authenticated`, `permission_denied`,
+            `not_found`, `method_not_allowed`, `throttled`, `server_error`.
+        message: { type: string, description: Mensaje en español apto para mostrar. }
+        fields:
+          type: object
+          description: Errores por campo (solo en `validation_error`).
+          additionalProperties:
+            type: array
+            items: { type: string }
+        correlation_id: { type: string }
