@@ -27,8 +27,10 @@ export type ErrorBody = {
 };
 
 const fallbackMessage = (status: number) =>
-  status === 403
-    ? "Tu sesión no es válida. Vuelve a iniciar sesión."
+  status === 401
+    ? "Tu sesión terminó. Vuelve a iniciar sesión."
+    : status === 403
+    ? "No tienes permiso para realizar esta acción."
     : status >= 500
       ? "El servidor tuvo un problema. Inténtalo más tarde."
       : "Revisa los datos e inténtalo de nuevo.";
@@ -88,7 +90,9 @@ export async function api<T>(
   }
   if (response.status === 204) return undefined as T;
   const data: unknown = await response.json().catch(() => ({}));
-  if (response.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  // Las rutas de acceso (/auth/) responden 401 sin sesión por diseño: no se avisa, o la verificación
+  // de la sesión (GET /auth/me/) se volvería a pedir en bucle.
+  if (response.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
   if (!response.ok) throw toApiError(response.status, data, response.headers.get("X-Request-ID"));
   return data as T;
 }

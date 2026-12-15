@@ -157,4 +157,5 @@ El encabezado muestra el estado del servidor (verificando, conectado, sin conexi
 
 - Las imágenes Docker son **solo de desarrollo** (etapa `development`: `runserver` y Vite); no se reutilizan en pilotos ni producción. El servidor de producción (WSGI/ASGI) y el producto de proxy inverso son decisiones pendientes.
 - Las imágenes base están fijadas a versión de parche (`python:3.14.11-slim-trixie`, `node:24.24.0-bookworm-slim`, `postgres:18.7-trixie`, `redis:8.10.2-alpine`); para entregas se fijarán por digest SHA-256.
-- `REDIS_URL` no se usa todavía: el paquete Python `redis` no es dependencia del backend. Con un solo proceso basta la caché en memoria.
+- Redis (Sprint 02): con `REDIS_URL` el backend usa Redis como caché compartida (bloqueo por intentos y límites de solicitudes). Es opcional en desarrollo y pruebas (un proceso, caché en memoria) y **obligatorio en producción con varios procesos**; `python manage.py check --deploy` lo advierte (`security.W001`).
+- Datos de demostración (Sprint 02): `DEMO_USER_PASSWORD=... python manage.py seed_organization_demo` crea dos empresas y los usuarios `corporativo.a`, `planta.a`, `consulta` y `corporativo.b` con asignaciones de rol. Nunca en producción.

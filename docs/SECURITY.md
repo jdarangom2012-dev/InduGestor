@@ -1,0 +1,58 @@
+# Seguridad de InduGestor MES
+
+Modelo de amenaza y controles de identidad, autorización, sesiones y auditoría (Sprint 02).
+Complementa [ADR-0003](ADR/0003-autenticacion-sesion-csrf.md) y [API-AUTH.md](API-AUTH.md).
+
+## Activos
+
+- Cuentas y credenciales de usuarios (contraseñas, enlaces de recuperación e invitación).
+- Sesiones activas (cookie `sessionid`).
+- Asignaciones de rol: definen qué puede hacer cada usuario y dónde (empresa o planta).
+- Datos operativos de cada empresa (aislados entre empresas).
+- Registro de auditoría (evidencia de quién hizo qué).
+
+## Actores
+
+| Actor | Confianza | Ejemplos |
+| --- | --- | --- |
+| Anónimo | Ninguna | Cualquiera con acceso a la URL |
+| Usuario sin privilegios | Baja | Operario, supervisor, calidad |
+| Administrador de planta | Media, limitada a su planta | Gestiona usuarios de su planta |
+| Administrador corporativo | Alta, limitada a su empresa | Gestiona usuarios, roles y auditoría |
+| Auditor | Lectura de auditoría | Consulta y exporta eventos |
+| Superusuario | Total | Crea empresas; único que cambia permisos de roles del sistema |
+
+## Amenazas y mitigaciones
+
+| # | Amenaza | Mitigación | Prueba |
+| --- | --- | --- | --- |
+| T1 | Robo de sesión por XSS | Cookie `sessionid` HttpOnly; sin tokens en React ni en `localStorage`. | ADR-0003 |
+| T2 | CSRF | `csrftoken` + cabecera `X-CSRFToken` en toda escritura; `csrf_protect` también en rutas anónimas. | `test_auth` |
+| T3 | Fijación de sesión | Django rota la clave al iniciar sesión; `POST /auth/refresh/` rota con `cycle_key()`. | `test_sessions` |
+| T4 | Sesión robada que sigue viva | Revocación por el propio usuario o por un administrador con motivo; el middleware la rechaza en la siguiente solicitud. Bloquear a un usuario revoca todas sus sesiones en la misma transacción. Cambiar o restablecer la contraseña revoca las demás. | `test_sessions` |
+| T5 | Fuga de claves de sesión desde la base | Solo se guarda el HMAC-SHA256 de la clave (`salted_hmac`), nunca la clave. | `test_sessions` |
+| T6 | Fuerza bruta de contraseña | Bloqueo temporal tras 5 fallos (15 min) y límite por IP; mensaje neutral. Con varios procesos requiere Redis (`security.W001`). | `test_auth` |
+| T7 | Enumeración de usuarios | Mensajes neutrales en login, recuperación (siempre 202) y enlaces inválidos (`invalid_token`). | `test_password_reset_v2` |
+| T8 | Reutilización de enlaces | Recuperación: token de Django de un solo uso, 2 h. Invitación: firma con huella de estado y contraseña, 72 h, un solo uso. | `test_password_reset_v2`, `test_identity` |
+| T9 | Escalamiento de privilegios | Un único servicio de autorización (`apps.security.authz`): nadie se asigna roles; el alcance asignado debe estar en el del administrador; los permisos del rol deben estar contenidos en los suyos en ese alcance; los permisos corporativos exigen alcance de empresa; solo el superusuario crea empresas y cambia permisos de roles del sistema. Todo en transacción con bloqueo de fila. | `test_authz`, `test_security_api` |
+| T10 | Permisos fuera de alcance | Los permisos salen solo de asignaciones vigentes; grupos directos y permisos individuales no otorgan nada. Vencidas, futuras, retiradas, de rol inactivo o de usuario no activo no otorgan nada. | `test_authz` |
+| T11 | Acceso entre empresas | Toda consulta se filtra por alcance; fuera de alcance responde 404 sin revelar existencia. | `test_security_api`, `test_org_permissions` |
+| T12 | Exposición de identificadores secuenciales | La API usa `public_id` (UUID) para usuarios, roles, asignaciones, sesiones y eventos; el PK entero no sale. | `test_identity` |
+| T13 | Duplicados por mayúsculas | Unicidad de usuario y correo sin distinguir mayúsculas, garantizada por índices de PostgreSQL sobre `Lower()`. | `test_identity` |
+| T14 | Datos sensibles en la auditoría | Redacción central recursiva de claves sensibles (contraseñas, tokens, cookies, `Authorization`, claves de sesión, CSRF) y de valores con forma de credencial. | `test_audit_api` |
+| T15 | Alteración de la auditoría | Modelo de solo inserción; la API no tiene rutas de escritura (405) y la administración es de solo lectura. | `test_audit_api` |
+| T16 | Inyección de fórmulas en CSV | Las celdas que empiezan por `=`, `+`, `-`, `@`, tabulador o retorno se prefijan con `'`; todas las celdas van entre comillas. | `test_audit_api` |
+| T17 | Exfiltración masiva por exportación | Exige `export_audit` con alcance de empresa, rango obligatorio de 31 días como máximo, tope de 10.000 filas (error, no corte silencioso), límite de 10 por minuto y registro de cada exportación. | `test_audit_api` |
+| T18 | Acciones sin rastro | Éxito y rechazo auditados para acceso, contraseña, invitación, perfil, usuarios, bloqueos, roles, permisos, asignaciones, sesiones y consultas o exportaciones de auditoría, con `correlation_id`, IP y navegador. | `test_security_api`, `test_audit_api` |
+| T19 | Confiar en el cliente | Los botones se ocultan según `capabilities`, pero Django valida cada acción. | E2E `security.spec.ts` |
+
+## Reglas operativas
+
+- Producción con varios procesos: `REDIS_URL` obligatorio; `manage.py check --deploy` avisa si falta.
+- Secretos (`DJANGO_SECRET_KEY`, contraseñas, credenciales de correo) solo en variables de entorno, nunca en Git.
+- El primer usuario es un superusuario creado con `createsuperuser`; los demás se invitan desde Seguridad › Usuarios.
+- `DEMO_USER_PASSWORD` y el seed de demostración nunca se usan en producción (el comando se niega).
+
+## Riesgos aceptados
+
+Ver la sección 9 de [SPRINT-02-ENTREGA.md](claude/SPRINT-02-ENTREGA.md).

@@ -111,3 +111,11 @@ def test_superusuario_tiene_todo() -> None:
     auth = authz(root)
     assert auth.has_perm("security.manage_roles")
     assert auth.covers("security.manage_users", [])
+
+
+@pytest.mark.django_db
+def test_superuser_context_lists_all_organization_permissions() -> None:
+    """El superusuario recibe todos los permisos en /me/context/ (botones de crear empresa)."""
+    client = client_for(make_user("raiz.ctx", superuser=True))
+    perms = client.get("/api/v1/me/context/").json()["permissions"]
+    assert "organization.add_company" in perms and "organization.manage_plant" in perms
