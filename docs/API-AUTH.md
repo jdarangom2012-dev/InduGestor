@@ -61,7 +61,7 @@ Todos los errores usan el formato común de la API v1 (ver `docs/openapi/openapi
 ## Reglas de seguridad
 
 - Mensaje único «Usuario o contraseña incorrectos»: no revela si el usuario existe.
-- Bloqueo temporal tras `AUTH_LOCKOUT_ATTEMPTS` (5) fallos por usuario durante `AUTH_LOCKOUT_MINUTES` (15). Restablecer la contraseña lo levanta.
+- Bloqueo temporal tras `AUTH_LOCKOUT_ATTEMPTS` (5) fallos durante `AUTH_LOCKOUT_MINUTES` (15), con un contador por cuenta: usuario y correo, con cualquier combinación de mayúsculas, comparten el mismo bloqueo. Si el identificador no existe, cuenta por identificador normalizado con la misma respuesta. Las claves de caché son HMAC. El login correcto y restablecer la contraseña lo limpian.
 - Límite adicional por IP: 20 intentos de login y 5 solicitudes de recuperación por minuto.
 - Política de contraseña: mínimo 12 caracteres, no solo números, no común, no parecida a los datos del usuario.
 - `must_change_password`: el frontend obliga a cambiarla antes de usar la aplicación (útil para claves temporales).

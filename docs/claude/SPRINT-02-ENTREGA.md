@@ -19,7 +19,7 @@ Detallado en [docs/SECURITY.md](../SECURITY.md) (T1–T19). Resumen:
 | Amenaza | Mitigación principal |
 | --- | --- |
 | Robo o fijación de sesión | Cookie HttpOnly, CSRF, rotación en login y `refresh`, revocación inmediata, solo HMAC en base. |
-| Fuerza bruta y enumeración | Bloqueo temporal (Redis en producción multiproceso), límites por IP, mensajes neutrales. |
+| Fuerza bruta y enumeración | Bloqueo temporal con contador canónico por cuenta (usuario y correo comparten bloqueo), claves HMAC en caché, Redis en producción multiproceso, límites por IP, mensajes y trabajo de hash neutrales. |
 | Enlaces reutilizados | Recuperación de un solo uso (2 h); invitación firmada de un solo uso (72 h). |
 | Escalamiento de privilegios | Sin autoasignación; alcance y permisos del rol contenidos en los del administrador; permisos corporativos solo con alcance de empresa; transacción con bloqueo. |
 | Fuga entre empresas | Filtro por alcance en cada consulta; 404 fuera de alcance. |
@@ -81,7 +81,7 @@ Pantallas: `#/seguridad/usuarios`, `/roles` (listado y matriz), `/asignaciones`,
 
 | Suite | Resultado |
 | --- | --- |
-| Backend (pytest + PostgreSQL) | 280 pruebas, todas en verde (más de 100 nuevas en este sprint). |
+| Backend (pytest + PostgreSQL) | 290 pruebas, todas en verde (más de 100 nuevas en este sprint). |
 | Frontend (Vitest) | 55 pruebas en verde; `typecheck` y `build` limpios. |
 | E2E (Playwright, Chrome, sin reintentos) | 4 en verde: flujo de maestros del Sprint 01 y seguridad con los 3 perfiles. 0 conexiones de PostgreSQL abiertas al terminar. |
 | Calidad | `ruff check`, `ruff format --check`, `manage.py check`, `makemigrations --check` limpios. |
@@ -127,6 +127,19 @@ Reglas ambiguas publicadas el 2026-12-13 y **aprobadas por Juan como arquitecto 
 9. Invitación de 72 h con token propio; idioma `es` o `en`, pero la interfaz sigue en español.
 10. En Mi perfil el usuario cambia nombre, idioma y zona horaria; el correo solo lo cambia un administrador.
 11. Los nombres de usuario existentes pasan a minúsculas; si dos colisionan, la migración se detiene con un mensaje claro.
+
+### Corrección de revisión: bloqueo por cuenta (2026-12-15)
+
+Antes, el contador de intentos era por texto escrito: alternar entre usuario y correo (o cambiar mayúsculas del correo) permitía el doble de intentos. Ahora (`apps/accounts/lockout.py`):
+
+1. Si el identificador corresponde a una cuenta (misma regla del backend: con `@` por correo, sin él por usuario, sin distinguir mayúsculas), todos sus intentos van a un contador canónico ligado a su `public_id`.
+2. Usuario, correo y sus variantes de mayúsculas comparten ese bloqueo.
+3. Si no existe, el contador es por identificador normalizado (`strip().lower()`), y la respuesta es idéntica: mismo código, mensaje y bloqueo.
+4. Las claves en caché son `auth:fails:acct:<hmac>` o `auth:fails:id:<hmac>`, con HMAC-SHA256 estable (`salted_hmac` con `SECRET_KEY`): no contienen usuarios, correos ni `public_id`. Rotar `SECRET_KEY` reinicia los contadores (efecto aceptable: duran 15 min).
+5. El login correcto y el restablecimiento de contraseña limpian el contador de la cuenta.
+6. Mensajes y tiempos neutrales: antes del límite, cuenta real e inexistente hacen el mismo trabajo de hash; bloqueadas, ninguna lo hace.
+
+Pruebas en `test_lockout.py` (10): fallos alternados entre usuario y correo alcanzan juntos el límite; tras el límite por usuario el correo sigue bloqueado y viceversa; las mayúsculas no crean contadores; dos usuarios no comparten contador; identificador inexistente con respuesta neutral; claves sin identificadores en claro; login correcto y restablecimiento limpian el bloqueo; mismo número de hashes exista o no la cuenta.
 
 ### Decisión: autoridad para asignar y vigencia (2026-12-15)
 

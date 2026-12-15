@@ -97,8 +97,11 @@ class LoginView(APIView):
         username = data.validated_data["username"]
         password = data.validated_data["password"]
         minutes = settings.AUTH_LOCKOUT_MINUTES
+        # Contador canónico: por cuenta (usuario y correo comparten bloqueo) o, si no existe,
+        # por identificador normalizado. La respuesta es la misma en ambos casos.
+        lock_key = lockout.key_for(username)
 
-        if lockout.is_locked(username):
+        if lockout.is_locked(lock_key):
             record(request._request, AuditEvent.Action.LOGIN_LOCKED, username=username)
             return error_response(
                 request, status.HTTP_429_TOO_MANY_REQUESTS, "locked", LOCKED.format(minutes=minutes)
@@ -106,7 +109,7 @@ class LoginView(APIView):
 
         user = authenticate(request._request, username=username, password=password)
         if user is None:
-            attempts = lockout.register_failure(username)
+            attempts = lockout.register_failure(lock_key)
             record(
                 request._request,
                 AuditEvent.Action.LOGIN_FAILED,
@@ -124,7 +127,7 @@ class LoginView(APIView):
                 request, status.HTTP_400_BAD_REQUEST, "invalid_credentials", INVALID_CREDENTIALS
             )
 
-        lockout.reset(username)
+        lockout.reset_account(user)
         login(request._request, user)  # Rota la clave de sesión y registra la sesión (HMAC).
         record(request._request, AuditEvent.Action.LOGIN_SUCCESS, actor=user)
         return Response(UserSerializer(user).data)
@@ -286,8 +289,7 @@ class PasswordResetConfirmView(APIView):
         user.set_password(data.validated_data["new_password"])
         user.must_change_password = False
         user.save(update_fields=["password", "must_change_password"])
-        lockout.reset(user.username)
-        lockout.reset(user.email)
+        lockout.reset_account(user)
         revoked = sessions.revoke(
             UserSession.objects.filter(user=user),
             actor=user,
