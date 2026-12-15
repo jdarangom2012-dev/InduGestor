@@ -38,7 +38,7 @@ def test_crear_empresa_normaliza_y_audita(admin_client: APIClient) -> None:
     assert event.entity_type == "company"
     assert str(event.company_id) == body["id"]
     assert event.details["values"]["code"] == "NUEVA"
-    assert event.details["correlation_id"] == response["X-Request-ID"]
+    assert event.correlation_id == response["X-Request-ID"]
 
 
 @pytest.mark.parametrize(
@@ -72,7 +72,7 @@ def test_editar_empresa_registra_cambios(admin_client: APIClient, org: dict[str,
     assert response.status_code == 200
     assert response.json()["updated_by"] == "raiz"
     event = AuditEvent.objects.get(action=AuditEvent.Action.ORG_UPDATED, entity_id=str(company.id))
-    assert event.details["changes"] == {"trade_name": ["Empresa A", "Empresa A Renombrada"]}
+    assert event.changes == {"trade_name": ["Empresa A", "Empresa A Renombrada"]}
 
 
 # --- Unicidad por ámbito -----------------------------------------------------------------------

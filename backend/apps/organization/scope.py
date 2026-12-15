@@ -1,10 +1,11 @@
 """Alcance organizacional del usuario: qué puede ver y qué puede modificar.
 
-- Visibilidad: ``OrganizationAccess``. Acceso a empresa = toda la empresa y sus descendientes.
-  Acceso a planta = esa planta y sus descendientes, más su sede y su empresa en solo lectura.
-  El superusuario ve todo.
-- Acciones: permisos de Django (``organization.manage_company``, ``manage_plant``,
-  ``deactivate_structure`` y ``add_company``) siempre dentro del alcance visible.
+- Visibilidad: asignaciones de rol efectivas (``apps.security``). Asignación corporativa = toda
+  la empresa y sus descendientes. Asignación de planta = esa planta y sus descendientes, más su
+  sede y su empresa en solo lectura. El superusuario ve todo.
+- Acciones: permisos del rol **en el alcance del objeto** (``organization.manage_company``,
+  ``manage_plant``, ``deactivate_structure``), resueltos por ``apps.security.authz``. Crear
+  empresas (``add_company``) queda reservado al superusuario.
 
 Un objeto fuera del alcance visible se trata como inexistente (404) para no revelar datos de
 otras empresas. Un objeto visible sin permiso de modificación responde 403.
@@ -17,17 +18,18 @@ from uuid import UUID
 from django.db.models import Model, Q, QuerySet
 from rest_framework.request import Request
 
+from apps.security.authz import Authorization
+
 from .models import (
     Area,
     Company,
-    OrganizationAccess,
     Plant,
     ProductionLine,
     Shift,
     Site,
 )
 
-PERM_ADD_COMPANY = "organization.add_company"
+PERM_ADD_COMPANY = "organization.add_company"  # Solo superusuario (ver security.authz).
 PERM_MANAGE_COMPANY = "organization.manage_company"
 PERM_MANAGE_PLANT = "organization.manage_plant"
 PERM_DEACTIVATE = "organization.deactivate_structure"
@@ -42,6 +44,7 @@ class Scope:
     # Ancestros visibles en solo lectura por un acceso a planta.
     plant_site_ids: frozenset[UUID] = field(default_factory=frozenset)
     plant_company_ids: frozenset[UUID] = field(default_factory=frozenset)
+    authz: Authorization | None = None
 
     @classmethod
     def for_user(cls, user: Any) -> Scope:
@@ -49,27 +52,24 @@ class Scope:
             return cls(user=user, is_global=False)
         if user.is_superuser:
             return cls(user=user, is_global=True)
-        company_ids: set[UUID] = set()
-        plant_ids: set[UUID] = set()
+        authz = Authorization.for_user(user)
+        company_ids = {g.company_id for g in authz.grants if g.plant_id is None}
+        plant_ids = {g.plant_id for g in authz.grants if g.plant_id is not None}
         plant_site_ids: set[UUID] = set()
         plant_company_ids: set[UUID] = set()
-        rows = OrganizationAccess.objects.filter(user=user).values_list(
-            "company_id", "plant_id", "plant__site_id"
-        )
-        for company_id, plant_id, site_id in rows:
-            if plant_id is None:
-                company_ids.add(company_id)
-            else:
-                plant_ids.add(plant_id)
-                plant_site_ids.add(site_id)
-                plant_company_ids.add(company_id)
+        for site_id, company_id in Plant.objects.filter(id__in=plant_ids).values_list(
+            "site_id", "company_id"
+        ):
+            plant_site_ids.add(site_id)
+            plant_company_ids.add(company_id)
         return cls(
             user=user,
             is_global=False,
             company_ids=frozenset(company_ids),
-            plant_ids=frozenset(plant_ids),
+            plant_ids=frozenset(plant_ids),  # type: ignore[arg-type]
             plant_site_ids=frozenset(plant_site_ids),
             plant_company_ids=frozenset(plant_company_ids),
+            authz=authz,
         )
 
     # --- Visibilidad -------------------------------------------------------------------------
@@ -110,18 +110,39 @@ class Scope:
             or plant.site.company_id in self.company_ids
         )
 
+    def has_perm_in_company(self, perm: str, company_id: UUID) -> bool:
+        if self.is_global:
+            return True
+        return self.authz is not None and self.authz.has_perm(perm, company_id=company_id)
+
+    def has_perm_in_plant(self, perm: str, plant: Plant) -> bool:
+        if self.is_global:
+            return True
+        return self.authz is not None and self.authz.has_perm(perm, plant=plant)
+
     def can_create_company(self) -> bool:
-        return self.has_perm(PERM_ADD_COMPANY)
+        return self.is_global
 
     def can_manage_company(self, company_id: UUID) -> bool:
-        """Empresa, sedes y plantas (creación y edición): administrador corporativo."""
-        return self.has_perm(PERM_MANAGE_COMPANY) and self.has_company_access(company_id)
+        """Empresa, sedes y plantas (creación y edición): permiso con alcance corporativo."""
+        return self.has_perm_in_company(PERM_MANAGE_COMPANY, company_id)
 
     def can_manage_plant(self, plant: Plant) -> bool:
-        """La planta y sus descendientes: administrador corporativo o de planta."""
-        if self.can_manage_company(plant.site.company_id):
+        """La planta y sus descendientes: administrador corporativo o de esa planta."""
+        if self.can_manage_company(plant.company_id):
             return True
-        return self.has_perm(PERM_MANAGE_PLANT) and self.has_plant_access(plant)
+        return self.has_perm_in_plant(PERM_MANAGE_PLANT, plant)
+
+    def _has_status_perm(self, obj: Model) -> bool:
+        if isinstance(obj, Company):
+            return self.has_perm_in_company(PERM_DEACTIVATE, obj.id)
+        if isinstance(obj, Site):
+            return self.has_perm_in_company(PERM_DEACTIVATE, obj.company_id)
+        if isinstance(obj, Plant):
+            return self.has_perm_in_plant(PERM_DEACTIVATE, obj)
+        if isinstance(obj, Area | ProductionLine | Shift):
+            return self.has_perm_in_plant(PERM_DEACTIVATE, obj.plant)
+        return False
 
     def can_manage(self, obj: Model) -> bool:
         """¿Puede modificar este maestro existente?"""
@@ -137,11 +158,11 @@ class Scope:
 
     def can_change_status(self, obj: Model) -> bool:
         """Activar, desactivar o eliminar exige además ``deactivate_structure``."""
-        return self.can_manage(obj) and self.has_perm(PERM_DEACTIVATE)
+        return self.can_manage(obj) and self._has_status_perm(obj)
 
     def capabilities(self, obj: Model) -> dict[str, bool]:
         manage = self.can_manage(obj)
-        status = manage and self.has_perm(PERM_DEACTIVATE)
+        status = manage and self._has_status_perm(obj)
         return {"change": manage, "change_status": status, "delete": status}
 
 

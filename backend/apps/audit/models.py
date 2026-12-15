@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.db import models
 
@@ -30,8 +32,42 @@ class AuditEvent(models.Model):
         CONTEXT_CHANGED = "organization.context_changed", "Cambio de contexto organizacional"
         ACCESS_GRANTED = "organization.access_granted", "Acceso organizacional otorgado"
         ACCESS_REVOKED = "organization.access_revoked", "Acceso organizacional retirado"
+        # Sprint 02: identidad, roles, sesiones y auditoría.
+        LOGOUT_FAILED = "auth.logout_failed", "Cierre de sesión rechazado"
+        SESSION_REFRESHED = "auth.session_refreshed", "Sesión renovada"
+        PASSWORD_CHANGE_FAILED = "auth.password_change_failed", "Cambio de contraseña rechazado"
+        PASSWORD_RESET_FAILED = "auth.password_reset_failed", "Restablecimiento rechazado"
+        INVITATION_ACCEPTED = "auth.invitation_accepted", "Invitación aceptada"
+        INVITATION_FAILED = "auth.invitation_failed", "Activación de invitación rechazada"
+        PROFILE_UPDATED = "auth.profile_updated", "Perfil propio modificado"
+        SESSION_REVOKED = "security.session_revoked", "Sesión revocada"
+        USER_INVITED = "security.user_invited", "Usuario invitado"
+        USER_UPDATED = "security.user_updated", "Usuario modificado"
+        USER_BLOCKED = "security.user_blocked", "Usuario bloqueado"
+        USER_UNBLOCKED = "security.user_unblocked", "Usuario desbloqueado"
+        ROLE_CREATED = "security.role_created", "Rol creado"
+        ROLE_UPDATED = "security.role_updated", "Rol modificado"
+        ROLE_DELETED = "security.role_deleted", "Rol eliminado"
+        ROLE_PERMISSIONS_CHANGED = "security.role_permissions_changed", "Permisos de rol cambiados"
+        ASSIGNMENT_CREATED = "security.assignment_created", "Rol asignado"
+        ASSIGNMENT_UPDATED = "security.assignment_updated", "Asignación de rol modificada"
+        ASSIGNMENT_REVOKED = "security.assignment_revoked", "Asignación de rol retirada"
+        AUDIT_VIEWED = "audit.viewed", "Consulta de auditoría"
+        AUDIT_EXPORTED = "audit.exported", "Exportación de auditoría"
 
+    class Outcome(models.TextChoices):
+        SUCCESS = "success", "Éxito"
+        DENIED = "denied", "Rechazado"
+        FAILURE = "failure", "Fallido"
+
+    public_id = models.UUIDField(
+        "identificador público", default=uuid.uuid4, unique=True, editable=False
+    )
     created_at = models.DateTimeField("fecha", auto_now_add=True, db_index=True)
+    outcome = models.CharField(
+        "resultado", max_length=10, choices=Outcome.choices, default=Outcome.SUCCESS
+    )
+    correlation_id = models.CharField("id de correlación", max_length=64, blank=True)
     action = models.CharField("acción", max_length=64, choices=Action.choices, db_index=True)
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -46,6 +82,8 @@ class AuditEvent(models.Model):
     ip_address = models.GenericIPAddressField("IP", null=True, blank=True)
     user_agent = models.CharField("navegador", max_length=300, blank=True)
     details = models.JSONField("detalles", default=dict, blank=True)
+    # Cambios redactados: {"campo": {"before": ..., "after": ...}}.
+    changes = models.JSONField("cambios", default=dict, blank=True)
     # Entidad y organización responsables (sin FK: el evento sobrevive a cualquier cambio).
     entity_type = models.CharField("tipo de entidad", max_length=40, blank=True)
     entity_id = models.CharField("id de entidad", max_length=64, blank=True)
@@ -62,6 +100,15 @@ class AuditEvent(models.Model):
             models.Index(fields=["entity_type", "entity_id"], name="audit_entity_idx"),
             models.Index(fields=["company_id", "created_at"], name="audit_company_idx"),
             models.Index(fields=["plant_id", "created_at"], name="audit_plant_idx"),
+            models.Index(fields=["correlation_id"], name="audit_correlation_idx"),
+            models.Index(fields=["action", "created_at"], name="audit_action_idx"),
+            models.Index(fields=["actor", "created_at"], name="audit_actor_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(outcome__in=["success", "denied", "failure"]),
+                name="audit_outcome_valid",
+            ),
         ]
 
     def __str__(self) -> str:

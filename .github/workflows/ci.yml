@@ -120,6 +120,8 @@ jobs:
       E2E_USERNAME: e2e
       # Clave efímera de este job (base de datos desechable); no es un secreto.
       E2E_PASSWORD: ci-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+      # Perfiles del Sprint 02 (corporativo.a, planta.a, consulta) del seed de demostración.
+      E2E_DEMO_PASSWORD: ci-demo-${{ github.run_id }}-${{ github.run_attempt }}
     services:
       postgres:
         image: postgres:18.7-trixie
@@ -146,11 +148,12 @@ jobs:
           uv pip install -r requirements.lock
           python manage.py migrate --noinput
           DJANGO_SUPERUSER_PASSWORD="$E2E_PASSWORD" python manage.py createsuperuser --noinput --username "$E2E_USERNAME" --email e2e@example.invalid
+          DEMO_USER_PASSWORD="$E2E_DEMO_PASSWORD" python manage.py seed_organization_demo
       - working-directory: frontend
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      # Playwright arranca Django (:8000) y Vite (:5173) y recorre Empresa → Sede → Planta → Área → Línea → Turno.
+      # Playwright arranca Django (:8000) y Vite (:5173): flujo de maestros (Sprint 01) y seguridad con 3 perfiles (Sprint 02).
       # Sin reintentos; falla si el flujo deja conexiones de PostgreSQL abiertas o repite consultas.
       - working-directory: frontend
         run: npm run e2e -- --trace off

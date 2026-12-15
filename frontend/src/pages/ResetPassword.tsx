@@ -24,7 +24,7 @@ export function ResetPassword({ params }: { params: URLSearchParams }) {
     setError(null);
     setFieldErrors([]);
     try {
-      await api("/auth/password/reset/confirm/", { method: "POST", body: { uid, token, new_password: password } });
+      await api("/auth/password-reset/confirm/", { method: "POST", body: { uid, token, new_password: password } });
       setDone(true);
     } catch (err) {
       if (err instanceof ApiError) {

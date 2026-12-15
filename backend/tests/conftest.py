@@ -46,10 +46,16 @@ def login(client: APIClient, username: str, password: str = PASSWORD):  # type: 
 
 
 def make_user(username: str, *groups: str, access: tuple = (), superuser: bool = False) -> User:  # type: ignore[type-arg]
-    """Usuario con grupos y accesos ``[(empresa, planta|None), ...]``."""
-    from django.contrib.auth.models import Group
+    """Usuario con roles (nombres de grupo) asignados en cada alcance ``[(empresa, planta|None)]``.
 
-    from apps.organization.models import OrganizationAccess
+    Crea una asignación vigente por cada rol y cada alcance (como la conversión de los accesos
+    del Sprint 01 en ``security.0002``).
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.security.models import Role, RoleAssignment
 
     user = User.objects.create_user(
         username=username,
@@ -58,11 +64,57 @@ def make_user(username: str, *groups: str, access: tuple = (), superuser: bool =
         is_superuser=superuser,
         is_staff=superuser,
     )
+    start = timezone.now() - timedelta(days=1)
     for name in groups:
-        user.groups.add(Group.objects.get(name=name))
-    for company, plant in access:
-        OrganizationAccess.objects.create(user=user, company=company, plant=plant)
+        role = Role.objects.get(group__name=name)
+        for company, plant in access:
+            RoleAssignment.objects.create(
+                user=user,
+                role=role,
+                scope_type="plant" if plant else "company",
+                company=company,
+                plant=plant,
+                valid_from=start,
+            )
     return user
+
+
+def make_role(code: str, *perms: str, name: str | None = None) -> object:
+    """Rol propio (grupo + Role) con permisos ``app.codename``."""
+    from django.contrib.auth.models import Group, Permission
+
+    from apps.security.models import Role
+
+    group = Group.objects.create(name=name or code)
+    for label in perms:
+        app_label, codename = label.split(".")
+        group.permissions.add(
+            Permission.objects.get(content_type__app_label=app_label, codename=codename)
+        )
+    return Role.objects.create(group=group, code=code)
+
+
+def assign(
+    user: User, role_name: str, company: object, plant: object = None, **extra: object
+) -> object:
+    """Asigna un rol (por nombre de grupo) con vigencia desde ayer, salvo que se indique otra."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.security.authz import Authorization
+    from apps.security.models import Role, RoleAssignment
+
+    Authorization.forget(user)
+    return RoleAssignment.objects.create(
+        user=user,
+        role=Role.objects.get(group__name=role_name),
+        scope_type="plant" if plant else "company",
+        company=company,
+        plant=plant,
+        valid_from=extra.pop("valid_from", timezone.now() - timedelta(days=1)),
+        **extra,
+    )
 
 
 def client_for(user: User) -> APIClient:

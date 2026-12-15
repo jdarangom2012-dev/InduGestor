@@ -6,11 +6,15 @@ Autenticación por **sesión de Django** (cookie `sessionid`, HttpOnly) y **toke
 | --- | --- | --- | --- |
 | GET | `csrf/` | No | Entrega la cookie `csrftoken`. Responde 204. |
 | POST | `login/` | No | `{username, password}`. `username` acepta usuario o correo. 200 con el usuario; 400 `invalid_credentials`; 429 `locked`. |
-| POST | `logout/` | Sí | Cierra la sesión. 204. |
-| GET | `me/` | Sí | Usuario actual. 403 si no hay sesión. |
-| POST | `password/change/` | Sí | `{current_password, new_password}`. Mantiene la sesión actual y cierra las demás. |
-| POST | `password/reset/` | No | `{email}`. Siempre 202, exista o no el correo. Envía un enlace que vence en 2 horas. |
-| POST | `password/reset/confirm/` | No | `{uid, token, new_password}`. El enlace solo sirve una vez. 400 `invalid_token`. |
+| POST | `logout/` | Sí | Cierra y revoca la sesión. 204; 401 sin sesión (auditado). |
+| POST | `refresh/` | Sí | Rota la clave de la sesión (`cycle_key`) sin cerrarla. 200 con el usuario. Sin tokens. |
+| GET | `me/` | Sí | Usuario actual (igual que `/api/v1/me/`). 401 si no hay sesión. |
+| POST | `password/change/` | Sí | `{current_password, new_password}`. Mantiene la sesión actual (con clave nueva) y revoca las demás. |
+| POST | `password-reset/` | No | `{email}`. Siempre 202, exista o no el correo. Envía un enlace que vence en 2 horas. Ruta anterior `password/reset/` vigente. |
+| POST | `password-reset/confirm/` | No | `{uid, token, new_password}`. Un solo uso; revoca todas las sesiones. 400 `invalid_token`. Ruta anterior `password/reset/confirm/` vigente. |
+| POST | `invitation/accept/` | No | `{token, new_password}`. Activa una cuenta invitada (enlace de 72 h, un solo uso). |
+
+Desde el Sprint 02 también existen `/api/v1/me/` (perfil y sesiones propias), `/api/v1/security/` (usuarios, roles, asignaciones y sesiones) y `/api/v1/audit/` (consulta y exportación). Están en `docs/openapi/openapi-v1.yaml`; el modelo de amenaza está en `docs/SECURITY.md`.
 
 ## Errores
 
@@ -27,20 +31,28 @@ Todos los errores usan el formato común de la API v1 (ver `docs/openapi/openapi
 | `locked` | 429 | Bloqueo temporal por intentos fallidos. |
 | `throttled` | 429 | Límite de solicitudes por IP. |
 | `invalid_token` | 400 | Enlace de recuperación inválido, vencido o ya usado. |
-| `not_authenticated` / `permission_denied` | 403 | Sin sesión o sin permiso (endpoints de `auth/`). |
+| `not_authenticated` | 401 | Sin sesión (toda la API desde el Sprint 02), con `WWW-Authenticate: Session`. |
+| `permission_denied` | 403 | Con sesión pero sin permiso en ese alcance. |
 | `csrf_failed` | 403 | Falta el token CSRF o no es válido. |
 
 ## Usuario (`me/`, `login/`)
 
 ```json
 {
-  "id": 1,
+  "id": "6f1c2a8e-3b0d-4c8e-9a51-2f7b9e1d4c30",
   "username": "operario1",
   "email": "operario1@empresa.com",
+  "first_name": "Ana",
+  "last_name": "Pérez",
   "display_name": "Ana Pérez",
   "initials": "AP",
   "roles": ["Operario"],
+  "preferred_language": "es",
+  "timezone": "America/Bogota",
+  "status": "active",
   "is_staff": false,
+  "is_superuser": false,
+  "capabilities": {"manage_users": false, "manage_roles": false, "view_audit": false, "export_audit": false, "revoke_sessions": false, "view_organization": true},
   "must_change_password": false,
   "last_login": "2027-01-05T07:02:11-05:00"
 }
@@ -49,23 +61,29 @@ Todos los errores usan el formato común de la API v1 (ver `docs/openapi/openapi
 ## Reglas de seguridad
 
 - Mensaje único «Usuario o contraseña incorrectos»: no revela si el usuario existe.
-- Bloqueo temporal tras `AUTH_LOCKOUT_ATTEMPTS` (5) fallos por usuario durante `AUTH_LOCKOUT_MINUTES` (15). Restablecer la contraseña lo levanta.
+- Bloqueo temporal tras `AUTH_LOCKOUT_ATTEMPTS` (5) fallos durante `AUTH_LOCKOUT_MINUTES` (15), con un contador por cuenta: usuario y correo, con cualquier combinación de mayúsculas, comparten el mismo bloqueo. Si el identificador no existe, cuenta por identificador normalizado con la misma respuesta. Las claves de caché son HMAC. El login correcto y restablecer la contraseña lo limpian.
 - Límite adicional por IP: 20 intentos de login y 5 solicitudes de recuperación por minuto.
 - Política de contraseña: mínimo 12 caracteres, no solo números, no común, no parecida a los datos del usuario.
 - `must_change_password`: el frontend obliga a cambiarla antes de usar la aplicación (útil para claves temporales).
 - La sesión dura 10 horas y se renueva con la actividad (`SESSION_COOKIE_AGE`).
-- Auditoría inmutable (`apps.audit.AuditEvent`) de: inicio de sesión, fallos, bloqueos, cierre, cambio y recuperación de contraseña. Se consulta en la administración y no se puede editar ni borrar.
+- `id` es el `public_id` (UUID); el PK entero nunca se expone. `capabilities` solo sirve para mostrar u ocultar menús: cada endpoint vuelve a validar.
+- Estado del usuario: `invited`, `active` o `blocked` (bloqueo administrativo con motivo, fecha y actor; revoca sus sesiones). Es distinto del bloqueo temporal por intentos.
+- Cada sesión se registra por el HMAC de su clave (nunca la clave), con IP y navegador. Una sesión revocada se rechaza en la siguiente solicitud.
+- Auditoría inmutable (`apps.audit.AuditEvent`) con resultado (`success`, `denied`, `failure`), correlación y redacción de datos sensibles. Se consulta en Seguridad › Auditoría.
 
-## Roles base
+## Roles base (Sprint 00 y 01)
 
-Se crean con la migración `accounts.0002_roles` como grupos de Django: **Administrador**, **Supervisor**, **Operario** y **Calidad**. Se asignan en la administración (`/admin/`). Desde el Sprint 01 existen además **Administrador corporativo** y **Administrador de planta** (migración `organization.0003_roles`); los grupos anteriores reciben permiso de consulta de la estructura.
+Se crean con la migración `accounts.0002_roles` como grupos de Django: **Administrador**, **Supervisor**, **Operario** y **Calidad**. Desde el Sprint 02 cada grupo tiene un rol (`apps.security.Role`) y solo otorga permisos mediante **asignaciones con alcance** (ver abajo). Desde el Sprint 01 existen además **Administrador corporativo** y **Administrador de planta** (migración `organization.0003_roles`); los grupos anteriores reciben permiso de consulta de la estructura.
 
-## Alcance organizacional (Sprint 01)
+## Alcance organizacional (Sprint 02: asignaciones de rol)
 
-- Lo que un usuario ve lo define `OrganizationAccess` (administración de Django): acceso a una **empresa** (toda su estructura) o a una **planta** (esa planta y, solo para consulta, su sede y empresa). El superusuario ve todo.
-- El grupo da el permiso (`view_*`, `organization.manage_company`, `organization.manage_plant`, `organization.deactivate_structure`, `organization.add_company`); el alcance decide sobre qué registros se aplica.
+- `OrganizationAccess` se reemplazó por `RoleAssignment` (usuario, rol, empresa o planta, vigencia, estado). La migración convierte cada acceso en una asignación por cada rol del usuario (un acceso sin rol se conserva con el rol sin permisos «Acceso sin rol (Sprint 01)») y es reversible.
+- Solo cuentan las asignaciones vigentes (activas, dentro de su vigencia, rol activo y usuario activo). Pertenecer a un grupo o tener un permiso individual no otorga nada.
+- Alcance empresa: los permisos del rol en toda la empresa. Alcance planta: en esa planta (y consulta de su sede y empresa). `manage_company`, `manage_roles` y `export_audit` solo valen con alcance empresa; `add_company` solo el superusuario.
+- Nadie se asigna roles a sí mismo ni asigna un rol cuyos permisos no tiene en ese alcance.
+- La autoridad se valida al crear, modificar o retirar: el administrador debe estar activo y vigente. La vigencia otorgada no se limita a la suya, y una asignación bien autorizada sigue vigente aunque él venza después (`created_by` y la auditoría registran la decisión).
 - Fuera de alcance: **404** (no se revela si existe). Visible pero sin permiso: **403**, y el intento queda auditado como `organization.denied`.
-- Los endpoints de maestros (`companies/`, `sites/`, `plants/`, `areas/`, `lines/`, `shifts/`, `organization/`, `me/context/`) responden **401** `not_authenticated` sin sesión, con `WWW-Authenticate: Session`. Los de `auth/` mantienen su comportamiento del Sprint 00 (403), para no cambiar la autenticación en este sprint.
+- Toda la API (incluido `auth/`) responde **401** `not_authenticated` sin sesión, con `WWW-Authenticate: Session`.
 - La empresa y planta activas (`me/context/`) son una preferencia de interfaz, no un permiso: cada consulta se valida igual contra el alcance.
 
 ## Primer usuario
@@ -76,4 +94,4 @@ python manage.py migrate
 python manage.py createsuperuser   # usuario, correo y contraseña
 ```
 
-Luego, en `/admin/` se crean los demás usuarios y se les asigna rol. Marca «debe cambiar la contraseña» al entregar una clave temporal.
+Luego, en Seguridad › Usuarios se invita a los administradores con su asignación (empresa o planta); cada uno define su contraseña con el enlace del correo. La administración de Django muestra roles, asignaciones y sesiones en solo lectura.

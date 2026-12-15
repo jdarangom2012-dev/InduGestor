@@ -12,21 +12,21 @@ from decimal import Decimal
 from typing import Any
 
 from django.conf import settings
-from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.organization.models import (
     Area,
     Company,
-    OrganizationAccess,
     Plant,
     ProductionLine,
     Shift,
     ShiftBreak,
     Site,
 )
+from apps.security.models import Role, RoleAssignment
 
 USERS = [
     # usuario, nombre, grupo, empresa, planta (None = toda la empresa)
@@ -161,14 +161,22 @@ class Command(BaseCommand):
                 self.stdout.write(f"  usuario: {username}")
                 if not shared:
                     self.stdout.write(f"  contraseña (solo se muestra ahora): {password}")
-            user.groups.add(Group.objects.get(name=group_name))
+            role = Role.objects.get(group__name=group_name)
             company = Company.objects.get(code__iexact=company_code)
             plant = (
                 Plant.objects.get(site__company=company, code__iexact=plant_code)
                 if plant_code
                 else None
             )
-            if not OrganizationAccess.objects.filter(
-                user=user, company=company, plant=plant
+            # Sprint 02: el acceso se otorga con una asignación de rol con alcance (sin grupos directos).
+            if not RoleAssignment.objects.filter(
+                user=user, role=role, company=company, plant=plant, status="active"
             ).exists():
-                OrganizationAccess.objects.create(user=user, company=company, plant=plant)
+                RoleAssignment.objects.create(
+                    user=user,
+                    role=role,
+                    company=company,
+                    plant=plant,
+                    scope_type="plant" if plant else "company",
+                    valid_from=timezone.now(),
+                )

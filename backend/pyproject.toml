@@ -14,6 +14,9 @@ dependencies = [
   "django-cors-headers>=4.7,<5",
   "django-environ>=0.12,<1",
   "django-jazzmin>=4.2,<5",
+  # Caché compartida (bloqueo de intentos, limitación de solicitudes): obligatoria en producción
+  # con varios procesos o instancias. Opcional en desarrollo y pruebas (REDIS_URL vacío).
+  "redis>=5,<8",
   # Base IANA de zonas horarias idéntica en Windows, Linux y contenedores.
   "tzdata>=2025.2",
 ]

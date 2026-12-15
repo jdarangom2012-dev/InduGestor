@@ -1,10 +1,28 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, SESSION_EXPIRED_EVENT, api } from "../api/client";
 
+export type Capabilities = {
+  manage_users: boolean;
+  manage_roles: boolean;
+  view_audit: boolean;
+  export_audit: boolean;
+  revoke_sessions: boolean;
+  view_organization: boolean;
+};
+
+/** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */
 export type User = {
-  id: number;
+  id: string;
   username: string;
   email: string;
+  first_name: string;
+  last_name: string;
+  preferred_language: "es" | "en";
+  timezone: string;
+  status: "invited" | "active" | "blocked";
+  is_superuser: boolean;
+  /** Solo para mostrar u ocultar menús; el servidor valida cada acción. */
+  capabilities: Capabilities;
   display_name: string;
   initials: string;
   roles: string[];
@@ -59,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (username: string, password: string) => {
       setUser(await api<User>("/auth/login/", { method: "POST", body: { username, password } }));
-      if (!window.location.hash || /^#\/(login|recuperar|restablecer)/.test(window.location.hash)) window.location.hash = "#/";
+      if (!window.location.hash || /^#\/(login|recuperar|restablecer|activar)/.test(window.location.hash)) window.location.hash = "#/";
     },
     [setUser],
   );

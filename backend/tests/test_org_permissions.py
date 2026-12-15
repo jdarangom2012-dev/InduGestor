@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 from apps.audit.models import AuditEvent
 from apps.organization.models import Company
 
-from .conftest import client_for, login, make_user
+from .conftest import client_for, login, make_role, make_user
 
 ERROR_KEYS = {"code", "message", "fields", "correlation_id"}
 ENDPOINTS = ["companies", "sites", "plants", "areas", "lines", "shifts"]
@@ -157,10 +157,12 @@ def test_administrador_corporativo_gestiona_su_empresa(corp_a: Any, org: dict[st
     assert response.status_code == 403
 
 
-def test_add_company_otorga_acceso_al_creador(org: dict[str, Any]) -> None:
+def test_crear_empresas_queda_reservado_al_superusuario(org: dict[str, Any]) -> None:
+    """add_company ya no se otorga por permisos individuales ni por roles (Sprint 02)."""
     from django.contrib.auth.models import Permission
 
-    user = make_user("creador", "Administrador corporativo")
+    make_role("creador", "organization.add_company", "organization.view_company")
+    user = make_user("creador", "creador", "Administrador corporativo", access=((org["a"], None),))
     user.user_permissions.add(Permission.objects.get(codename="add_company"))
     client = client_for(user)
     response = client.post(
@@ -175,9 +177,8 @@ def test_add_company_otorga_acceso_al_creador(org: dict[str, Any]) -> None:
         },
         format="json",
     )
-    assert response.status_code == 201
-    assert codes(client.get("/api/v1/companies/")) == {"NUEVA"}
-    assert AuditEvent.objects.filter(action=AuditEvent.Action.ACCESS_GRANTED).count() == 1
+    assert response.status_code == 403
+    assert not Company.objects.filter(code="NUEVA").exists()
 
 
 def test_administrador_de_planta_solo_modifica_su_planta(
@@ -236,12 +237,10 @@ def test_lectura_sin_gestion_no_modifica(viewer: Any, org: dict[str, Any]) -> No
 
 
 def test_cambio_de_estado_requiere_permiso_especifico(org: dict[str, Any]) -> None:
-    from django.contrib.auth.models import Permission
 
-    user = make_user("gestor", access=((org["a"], None),))
-    user.user_permissions.add(
-        *Permission.objects.filter(codename__in=["view_productionline", "manage_plant"])
-    )
+    # Un rol propio con manage_plant pero sin deactivate_structure, en toda la empresa A.
+    make_role("gestor", "organization.view_productionline", "organization.manage_plant")
+    user = make_user("gestor", "gestor", access=((org["a"], None),))
     client = client_for(user)
     url = f"/api/v1/lines/{org['line_a'].id}/"
     assert client.patch(url, {"name": "Editada"}, format="json").status_code == 200

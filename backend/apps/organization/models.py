@@ -170,7 +170,7 @@ class Plant(OrganizationalModel):
         Site, verbose_name="sede", on_delete=models.PROTECT, related_name="plants"
     )
     # Copia de site.company que PostgreSQL verifica con la FK compuesta (site, company) →
-    # sede (id, company). Permite que OrganizationAccess exija en la base de datos que la
+    # sede (id, company). Permite que security.RoleAssignment exija en la base de datos que la
     # planta pertenezca a la empresa del acceso. Se asigna siempre desde la sede.
     company = models.ForeignKey(
         Company,
@@ -190,7 +190,7 @@ class Plant(OrganizationalModel):
         ordering = ["name"]
         constraints = [
             models.UniqueConstraint("site", Lower("code"), name="org_plant_code_ci_uniq"),
-            # Destino de la FK compuesta de OrganizationAccess (plant, company).
+            # Destino de la FK compuesta de security.RoleAssignment (plant, company).
             models.UniqueConstraint(fields=["id", "company"], name="org_plant_id_company_uniq"),
         ]
         indexes = [
@@ -356,67 +356,6 @@ class ShiftBreak(models.Model):
 
     def __str__(self) -> str:
         return f"{self.start_time:%H:%M}-{self.end_time:%H:%M}"
-
-
-class OrganizationAccess(models.Model):
-    """Alcance de un usuario: una empresa completa (plant vacío) o una planta concreta.
-
-    La visibilidad depende de este alcance; las acciones, de los permisos del usuario.
-    """
-
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        verbose_name="usuario",
-        on_delete=models.CASCADE,
-        related_name="organization_access",
-    )
-    company = models.ForeignKey(
-        Company, verbose_name="empresa", on_delete=models.CASCADE, related_name="access"
-    )
-    plant = models.ForeignKey(
-        Plant,
-        verbose_name="planta",
-        null=True,
-        blank=True,
-        on_delete=models.CASCADE,
-        related_name="access",
-        help_text="Vacío: acceso a toda la empresa.",
-    )
-    created_at = models.DateTimeField("otorgado el", auto_now_add=True)
-    granted_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        verbose_name="otorgado por",
-        null=True,
-        blank=True,
-        on_delete=models.PROTECT,
-        related_name="+",
-    )
-
-    class Meta:
-        verbose_name = "acceso organizacional"
-        verbose_name_plural = "accesos organizacionales"
-        constraints = [
-            models.UniqueConstraint(
-                fields=["user", "company"],
-                condition=Q(plant__isnull=True),
-                name="org_access_company_uniq",
-            ),
-            models.UniqueConstraint(
-                fields=["user", "plant"],
-                condition=Q(plant__isnull=False),
-                name="org_access_plant_uniq",
-            ),
-        ]
-
-    def __str__(self) -> str:
-        scope = self.plant.name if self.plant_id else "toda la empresa"  # type: ignore[union-attr]
-        return f"{self.user} → {self.company.trade_name} ({scope})"
-
-    def clean(self) -> None:
-        # Mensaje amable para el formulario; la regla la hace cumplir PostgreSQL con la FK
-        # compuesta org_access_plant_same_company_fk (migración 0004).
-        if self.plant_id and self.plant.company_id != self.company_id:  # type: ignore[union-attr]
-            raise ValidationError({"plant": "La planta no pertenece a la empresa indicada."})
 
 
 class UserContext(models.Model):

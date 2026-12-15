@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api, toApiError } from "./client";
+import { ApiError, SESSION_EXPIRED_EVENT, api, toApiError } from "./client";
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
@@ -24,6 +24,17 @@ describe("toApiError", () => {
 });
 
 describe("api", () => {
+  it("un 401 de la API avisa que la sesión terminó, pero no el de /auth/ (evita el bucle de /auth/me/)", async () => {
+    const listener = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, listener);
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(json(401, { code: "not_authenticated", message: "Sin sesión.", fields: {}, correlation_id: "x" }))));
+    await expect(api("/auth/me/")).rejects.toMatchObject({ status: 401 });
+    expect(listener).not.toHaveBeenCalled();
+    await expect(api("/companies/")).rejects.toMatchObject({ status: 401 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
+  });
+
   it("devuelve el JSON en respuestas correctas", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(200, { ok: true })));
     await expect(api("/x/")).resolves.toEqual({ ok: true });

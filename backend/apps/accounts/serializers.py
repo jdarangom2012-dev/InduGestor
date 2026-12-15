@@ -10,9 +10,13 @@ class LoginSerializer(serializers.Serializer[None]):
 
 
 class UserSerializer(serializers.ModelSerializer[User]):
+    """Usuario de la sesión. ``id`` es el ``public_id`` (UUID); el PK entero no se expone."""
+
+    id = serializers.UUIDField(source="public_id", read_only=True)
     display_name = serializers.CharField(read_only=True)
     initials = serializers.CharField(read_only=True)
     roles = serializers.ListField(child=serializers.CharField(), read_only=True)
+    capabilities = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -20,14 +24,36 @@ class UserSerializer(serializers.ModelSerializer[User]):
             "id",
             "username",
             "email",
+            "first_name",
+            "last_name",
             "display_name",
             "initials",
             "roles",
+            "preferred_language",
+            "timezone",
+            "status",
             "is_staff",
+            "is_superuser",
             "must_change_password",
             "last_login",
+            "capabilities",
         ]
         read_only_fields = fields
+
+    def get_capabilities(self, user: User) -> dict[str, bool]:
+        """Qué pantallas de seguridad mostrar. La autorización real se repite en cada vista."""
+        from apps.security import authz as rules
+
+        authz = rules.Authorization.for_user(user)
+        has = authz.has_perm
+        return {
+            "manage_users": has(rules.PERM_MANAGE_USERS),
+            "manage_roles": has(rules.PERM_MANAGE_ROLES),
+            "view_audit": has(rules.PERM_VIEW_AUDIT),
+            "export_audit": has(rules.PERM_EXPORT_AUDIT),
+            "revoke_sessions": has(rules.PERM_REVOKE_SESSIONS),
+            "view_organization": has("organization.view_company") or has("organization.view_plant"),
+        }
 
 
 class PasswordChangeSerializer(serializers.Serializer[None]):
@@ -49,6 +75,11 @@ class PasswordResetRequestSerializer(serializers.Serializer[None]):
 
 
 class PasswordResetConfirmSerializer(serializers.Serializer[None]):
-    uid = serializers.CharField()
-    token = serializers.CharField()
-    new_password = serializers.CharField(trim_whitespace=False)
+    uid = serializers.CharField(max_length=100)
+    token = serializers.CharField(max_length=200)
+    new_password = serializers.CharField(trim_whitespace=False, max_length=128)
+
+
+class InvitationAcceptSerializer(serializers.Serializer[None]):
+    token = serializers.CharField(max_length=500)
+    new_password = serializers.CharField(trim_whitespace=False, max_length=128)
