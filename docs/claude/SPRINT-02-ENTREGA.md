@@ -81,7 +81,7 @@ Pantallas: `#/seguridad/usuarios`, `/roles` (listado y matriz), `/asignaciones`,
 
 | Suite | Resultado |
 | --- | --- |
-| Backend (pytest + PostgreSQL) | 290 pruebas, todas en verde (más de 100 nuevas en este sprint). |
+| Backend (pytest + PostgreSQL) | 294 pruebas, todas en verde (incluye 4 pruebas de asignaciones desde Jazzmin). |
 | Frontend (Vitest) | 55 pruebas en verde; `typecheck` y `build` limpios. |
 | E2E (Playwright, Chrome, sin reintentos) | 4 en verde: flujo de maestros del Sprint 01 y seguridad con los 3 perfiles. 0 conexiones de PostgreSQL abiertas al terminar. |
 | Calidad | `ruff check`, `ruff format --check`, `manage.py check`, `makemigrations --check` limpios. |
@@ -154,7 +154,8 @@ Una asignación bien autorizada sigue vigente aunque después venza o se retire 
 
 Otros supuestos:
 - El rol «Auditor» se agregó como rol del sistema para cubrir la consulta y exportación de auditoría sin dar administración.
-- La administración de Django muestra roles, asignaciones y sesiones en solo lectura; la gestión real pasa por la API, que valida y audita. Grupos y permisos individuales ya no se editan desde el usuario.
+- Jazzmin permite crear, modificar la vigencia y retirar asignaciones de rol con el mismo servicio transaccional de autorización y auditoría de la API. El superusuario ve todo; los administradores corporativos y de planta solo sus alcances. Roles y sesiones permanecen en solo lectura. Grupos y permisos individuales ya no otorgan acceso.
+- Una cuenta activa entra al dashboard aunque aún no tenga empresa o planta; ve un aviso explícito y no recibe datos organizacionales hasta tener una asignación.
 - Las rutas de recuperación anteriores (`password/reset/…`) siguen vigentes por compatibilidad; los enlaces antiguos con PK entero se aceptan durante la transición.
 
 ## 9. Riesgos y deuda
