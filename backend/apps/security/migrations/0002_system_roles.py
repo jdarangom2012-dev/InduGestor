@@ -7,8 +7,11 @@
    - Administrador de planta: usuarios, auditoría (consulta) y sesiones, dentro de su planta.
    - Auditor: consulta de la estructura y auditoría (consulta y exportación).
 3. Cada ``OrganizationAccess`` se convierte en una asignación por cada rol que tenía el usuario
-   (mismo alcance, vigente desde la fecha del acceso, sin vencimiento). Un acceso sin grupo no
-   otorgaba permisos y no genera asignación (se informa en la salida de la migración).
+   (mismo alcance, vigente desde la fecha del acceso, sin vencimiento, ``created_by`` = quien lo
+   otorgó). Un acceso de un usuario sin grupo no otorgaba permisos, pero se conserva íntegro con
+   el rol del sistema «Acceso sin rol (Sprint 01)», que no tiene permisos.
+4. La reversión reconstruye exactamente un acceso por (usuario, empresa, planta) con su fecha y
+   quién lo otorgó, y elimina los roles, el grupo «Auditor» y el grupo de accesos sin rol.
 """
 
 import uuid
@@ -33,6 +36,8 @@ SYSTEM = {
     "Calidad": ("quality", "Calidad (solo lectura de la estructura)."),
     "Auditor": ("auditor", "Consulta y exporta la auditoría de su empresa."),
 }
+LEGACY_GROUP = "Acceso sin rol (Sprint 01)"
+LEGACY_CODE = "legacy-access"
 VIEW = [
     "organization.view_company",
     "organization.view_site",
@@ -106,12 +111,22 @@ def forward(apps, schema_editor):
     for name, perms in SECURITY_PERMS.items():
         group_model.objects.get(name=name).permissions.add(*[_perm(apps, p) for p in perms])
 
-    skipped = 0
+    legacy = None
     for access in access_model.objects.select_related("user").order_by("pk"):
-        roles = role_model.objects.filter(group__user=access.user)
-        if not roles.exists():
-            skipped += 1
-            continue
+        roles = list(role_model.objects.filter(group__user=access.user))
+        if not roles:
+            if legacy is None:
+                group, _ = group_model.objects.get_or_create(name=LEGACY_GROUP)
+                legacy, _ = role_model.objects.get_or_create(
+                    group=group,
+                    defaults={
+                        "id": uuid.uuid4(),
+                        "code": LEGACY_CODE,
+                        "description": "Conserva accesos del Sprint 01 sin rol. No otorga permisos.",
+                        "system_role": True,
+                    },
+                )
+            roles = [legacy]
         for role in roles:
             assignment_model.objects.get_or_create(
                 user_id=access.user_id,
@@ -126,28 +141,30 @@ def forward(apps, schema_editor):
                     "created_by_id": access.granted_by_id,
                 },
             )
-    if skipped:
-        print(f"\n  security.0002: {skipped} acceso(s) sin rol no generaron asignación.")
 
 
 def backward(apps, schema_editor):
     access_model = apps.get_model("organization", "OrganizationAccess")
     assignment_model = apps.get_model("security", "RoleAssignment")
     seen = set()
-    for row in assignment_model.objects.filter(status="active").order_by("created_at"):
+    for row in assignment_model.objects.filter(status="active").order_by("valid_from", "pk"):
         key = (row.user_id, row.company_id, row.plant_id)
         if key in seen:
             continue
         seen.add(key)
-        access_model.objects.get_or_create(
+        access, created = access_model.objects.get_or_create(
             user_id=row.user_id,
             company_id=row.company_id,
             plant_id=row.plant_id,
             defaults={"granted_by_id": row.created_by_id},
         )
+        if created:
+            # created_at es auto_now_add: se restaura la fecha original del acceso.
+            access_model.objects.filter(pk=access.pk).update(created_at=row.valid_from)
     assignment_model.objects.all().delete()
     apps.get_model("security", "Role").objects.all().delete()
-    apps.get_model("auth", "Group").objects.filter(name="Auditor", user__isnull=True).delete()
+    group_model = apps.get_model("auth", "Group")
+    group_model.objects.filter(name__in=["Auditor", LEGACY_GROUP], user__isnull=True).delete()
 
 
 class Migration(migrations.Migration):

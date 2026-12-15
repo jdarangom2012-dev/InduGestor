@@ -55,11 +55,11 @@ Reglas de alcance:
 | --- | --- |
 | `accounts.0003_user_identity` | `public_id` (nulo → relleno uuid4 → único), estado e identidad, normalización a minúsculas (se detiene si hay colisiones), usuarios inactivos pasan a `blocked` con motivo; índices únicos `Lower(username)` y `Lower(email)`; CHECK de estado, `is_active ⇔ active` y motivo de bloqueo. |
 | `security.0001_initial` | `Role` (OneToOne a `Group`, PROTECT), `RoleAssignment` (alcance coherente, vigencia, estado, única activa por usuario-rol-alcance, FK compuesta planta-empresa), `UserSession` (HMAC único). Permisos `security.*`. |
-| `security.0002_system_roles` | Rol para cada grupo existente, rol «Auditor», permisos de seguridad y conversión de cada `OrganizationAccess` en asignaciones (una por rol del usuario). Reversible. |
+| `security.0002_system_roles` | Rol para cada grupo existente, rol «Auditor», permisos de seguridad y conversión de **cada** `OrganizationAccess` en asignaciones: una por rol del usuario, vigente desde la fecha del acceso, con `created_by` = quien lo otorgó. Un acceso de un usuario sin grupo se conserva con el rol del sistema «Acceso sin rol (Sprint 01)», que no tiene permisos. La reversión reconstruye cada acceso con su usuario, empresa, planta, otorgante y fecha. |
 | `organization.0005_remove_organizationaccess` | Elimina `OrganizationAccess` y su FK compuesta (reversible). |
 | `audit.0003_audit_extension` | `public_id`, `outcome`, `correlation_id` (copiado de `details`), `changes`; índices y CHECK de resultado. |
 
-Probado desde el estado de `main` con usuarios, grupos, accesos y eventos existentes, y sobre base vacía (`test_migrations_sprint02`). En la base local de desarrollo, la migración convirtió los 5 accesos del seed en 5 asignaciones.
+Probado desde el estado de `main` con usuarios, grupos, accesos y eventos existentes, y sobre base vacía (`test_migrations_sprint02`): actualización (todos los accesos convertidos, con fecha y otorgante), reversión (los accesos vuelven idénticos) y nueva actualización sin pérdida. En la base local de desarrollo, la migración convirtió los 5 accesos del seed en 5 asignaciones.
 
 ## 5. Endpoints y pantallas
 
@@ -81,7 +81,7 @@ Pantallas: `#/seguridad/usuarios`, `/roles` (listado y matriz), `/asignaciones`,
 
 | Suite | Resultado |
 | --- | --- |
-| Backend (pytest + PostgreSQL) | 275 pruebas, todas en verde (más de 100 nuevas en este sprint). |
+| Backend (pytest + PostgreSQL) | 280 pruebas, todas en verde (más de 100 nuevas en este sprint). |
 | Frontend (Vitest) | 55 pruebas en verde; `typecheck` y `build` limpios. |
 | E2E (Playwright, Chrome, sin reintentos) | 4 en verde: flujo de maestros del Sprint 01 y seguridad con los 3 perfiles. 0 conexiones de PostgreSQL abiertas al terminar. |
 | Calidad | `ruff check`, `ruff format --check`, `manage.py check`, `makemigrations --check` limpios. |
@@ -114,19 +114,30 @@ Preparación: `DEMO_USER_PASSWORD=<clave> python manage.py seed_organization_dem
 
 ## 8. Decisiones y supuestos
 
-Reglas ambiguas publicadas a Juan el 2026-12-13, aplicadas con la opción por defecto mientras responde (todas reversibles):
+Reglas ambiguas publicadas el 2026-12-13 y **aprobadas por Juan como arquitecto el 2026-12-15**, con la condición de que la migración preserve íntegramente los accesos existentes y tenga pruebas de actualización y reversión (sección 4):
 
 1. La asignación de rol reemplaza a `OrganizationAccess` como única fuente de alcance; la migración convierte cada acceso (una asignación por rol) y elimina la tabla.
 2. Los permisos salen solo de asignaciones vigentes con rol activo; los grupos directos dejan de otorgar permisos. El superusuario conserva todo.
 3. `manage_company`, `manage_roles` y `export_audit` exigen alcance de empresa; crear empresas es solo del superusuario.
 4. Un administrador ve a los usuarios con alguna asignación en su alcance y solo los gestiona si cubre todas sus asignaciones. Toda invitación exige al menos una asignación.
-5. El rol asignado no puede tener permisos que el administrador no tenga en ese alcance. **Pregunta abierta:** ¿la vigencia asignada debe limitarse a la del propio administrador? No se limita.
+5. El rol asignado no puede tener permisos que el administrador no tenga en ese alcance.
 6. Un rol solo se edita si todas sus asignaciones están en el alcance de quien edita; los permisos de roles del sistema, solo el superusuario.
 7. La auditoría se ve por alcance; los eventos sin contexto ni usuario, solo el superusuario.
 8. Exportación: 31 días y 10.000 filas como máximo; si se superan, 400 (no se corta en silencio).
 9. Invitación de 72 h con token propio; idioma `es` o `en`, pero la interfaz sigue en español.
 10. En Mi perfil el usuario cambia nombre, idioma y zona horaria; el correo solo lo cambia un administrador.
 11. Los nombres de usuario existentes pasan a minúsculas; si dos colisionan, la migración se detiene con un mensaje claro.
+
+### Decisión: autoridad para asignar y vigencia (2026-12-15)
+
+La vigencia de una asignación **no** se limita a la del administrador que la crea. El administrador actúa en nombre de la empresa o planta; no delega su asignación personal (un administrador temporal puede crear la asignación permanente de un operario). La autoridad se valida al crear, modificar o retirar la asignación:
+
+- El administrador debe estar activo y tener una asignación vigente.
+- Debe tener `security.manage_users` y cubrir el alcance solicitado.
+- No puede otorgar permisos que él no tenga en ese alcance.
+- No puede administrarse a sí mismo ni modificar superusuarios.
+
+Una asignación bien autorizada sigue vigente aunque después venza o se retire el acceso de quien la creó. Para reconstruir la decisión se conservan `created_by`, `created_at`, el alcance y el evento de auditoría (actor, empresa, planta, correlación). Pruebas en `test_assignment_authority.py`: administrador temporal que crea asignaciones indefinidas o más largas que la suya; administrador vencido que no puede crear, modificar ni retirar; asignación que sobrevive al vencimiento del administrador; escalamiento y alcance superior bloqueados.
 
 Otros supuestos:
 - El rol «Auditor» se agregó como rol del sistema para cubrir la consulta y exportación de auditoría sin dar administración.
@@ -146,7 +157,6 @@ Otros supuestos:
 
 - Autenticación de dos factores, SSO u OAuth (fuera de alcance por decisión: solo sesión de Django).
 - Traducción de la interfaz al inglés (solo se guarda la preferencia).
-- Límite de vigencia de una asignación según la del administrador (pregunta abierta 5).
 - Purga automática de sesiones y retención de auditoría.
 - Asignación masiva o por importación de usuarios.
 - Notificación al usuario cuando se revocan sus sesiones o se bloquea su cuenta.

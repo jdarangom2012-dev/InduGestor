@@ -81,8 +81,8 @@ def seed_main(apps: Any) -> dict[str, Any]:
     plant_user.groups.add(group_model.objects.get(name="Administrador de planta"))
     plant_user.groups.add(group_model.objects.get(name="Supervisor"))
     access_model.objects.create(user=corp, company=company)
-    access_model.objects.create(user=plant_user, company=company, plant=plant)
-    access_model.objects.create(user=no_group, company=company)
+    access_model.objects.create(user=plant_user, company=company, plant=plant, granted_by=corp)
+    access_model.objects.create(user=no_group, company=company, granted_by=corp)
     event_model.objects.create(
         action="organization.updated",
         details={"correlation_id": "corr-main-0001", "result": "success"},
@@ -94,7 +94,18 @@ def seed_main(apps: Any) -> dict[str, Any]:
         "pks": {u.username: u.pk for u in (corp, plant_user, inactive, no_group)},
         "company": company.id,
         "plant": plant.id,
+        "accesses": accesses(apps),
     }
+
+
+def accesses(apps: Any) -> set[tuple[Any, ...]]:
+    """Accesos completos: usuario, empresa, planta, quién lo otorgó y fecha (por PK, que no cambia)."""
+    model = apps.get_model("organization", "OrganizationAccess")
+    return set(
+        model.objects.values_list(
+            "user_id", "company_id", "plant_id", "granted_by_id", "created_at"
+        )
+    )
 
 
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
@@ -116,17 +127,30 @@ def test_migracion_desde_main_con_datos_existentes() -> None:
     # Estados: activo con fecha de activación; inactivo pasa a bloqueado con motivo.
     assert users["corp.mixto"].status == "active" and users["corp.mixto"].activated_at
     assert users["inactivo"].status == "blocked" and users["inactivo"].block_reason
-    # Accesos convertidos en asignaciones (una por rol); sin grupo, sin asignación.
+    # Accesos convertidos en asignaciones (una por rol). Un acceso sin grupo se conserva con el
+    # rol del sistema «Acceso sin rol», que no tiene permisos. Fecha y otorgante se conservan.
     assignment_model = apps.get_model("security", "RoleAssignment")
     rows = {
-        (a.user.username, a.role.code, a.scope_type, a.plant_id)
-        for a in assignment_model.objects.select_related("user", "role")
+        (
+            a.user.username,
+            a.role.code,
+            a.scope_type,
+            a.plant_id,
+            getattr(a.created_by, "username", None),
+        )
+        for a in assignment_model.objects.select_related("user", "role", "created_by")
     }
     assert rows == {
-        ("corp.mixto", "corporate-admin", "company", None),
-        ("planta.mig", "plant-admin", "plant", seeded["plant"]),
-        ("planta.mig", "supervisor", "plant", seeded["plant"]),
+        ("corp.mixto", "corporate-admin", "company", None, None),
+        ("planta.mig", "plant-admin", "plant", seeded["plant"], "corp.mixto"),
+        ("planta.mig", "supervisor", "plant", seeded["plant"], "corp.mixto"),
+        ("sin.grupo", "legacy-access", "company", None, "corp.mixto"),
     }
+    created = {user_id: at for user_id, _, _, _, at in seeded["accesses"]}
+    for row in assignment_model.objects.all():
+        assert row.valid_from == created[row.user_id]
+    legacy = apps.get_model("security", "Role").objects.get(code="legacy-access")
+    assert not legacy.group.permissions.exists() and legacy.system_role
     # Roles del sistema sobre los grupos existentes y el nuevo Auditor.
     role_model = apps.get_model("security", "Role")
     assert set(role_model.objects.values_list("code", flat=True)) >= {
@@ -171,10 +195,15 @@ def test_migracion_reversible_reconstruye_los_accesos() -> None:
     executor = MigrationExecutor(connection)
     final = latest(executor)
     try:
-        seed_main(migrate(MAIN))
+        seeded = seed_main(migrate(MAIN))
         migrate(final)
         apps = migrate(MAIN)
-        access_model = apps.get_model("organization", "OrganizationAccess")
-        assert access_model.objects.count() == 2  # los accesos con rol vuelven
+        # Los tres accesos vuelven idénticos: usuario, empresa, planta, otorgante y fecha.
+        assert accesses(apps) == seeded["accesses"]
+        group_names = set(apps.get_model("auth", "Group").objects.values_list("name", flat=True))
+        assert "Acceso sin rol (Sprint 01)" not in group_names and "Auditor" not in group_names
+        # Y se puede volver a migrar hacia adelante sin pérdida.
+        apps = migrate(final)
+        assert apps.get_model("security", "RoleAssignment").objects.count() == 4
     finally:
         migrate(final)

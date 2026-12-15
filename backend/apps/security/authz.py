@@ -335,7 +335,17 @@ def effective_role_perms(perms: frozenset[str], plant_id: UUID | None) -> frozen
 def check_assignment(
     authz: Authorization, target: Any, role: Any, company_id: UUID, plant_id: UUID | None
 ) -> None:
-    """¿Puede ``authz`` asignar ``role`` a ``target`` en ese alcance? (sin escalamiento)."""
+    """¿Puede ``authz`` asignar ``role`` a ``target`` en ese alcance? (sin escalamiento).
+
+    La autoridad se evalúa **en el momento** de crear, modificar o retirar la asignación, con
+    las asignaciones vigentes del administrador (un administrador vencido no tiene ninguna).
+    La vigencia de la asignación no se limita a la del administrador: actúa en nombre de la
+    empresa o planta, no delega su asignación personal. Lo que ya se autorizó sigue vigente
+    aunque después venza o se retire el acceso de quien lo creó (``created_by`` y la auditoría
+    permiten reconstruir la decisión). Decisión de arquitectura del 2026-12-15.
+    """
+    if not authz.user.is_active:
+        raise Denied("inactive_actor", "Tu usuario no está activo.")
     if target.pk == authz.user.pk:
         raise Denied("self", "No puedes asignarte roles a ti mismo.")
     if not role.is_active:
