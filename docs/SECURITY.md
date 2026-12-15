@@ -44,6 +44,15 @@ Complementa [ADR-0003](ADR/0003-autenticacion-sesion-csrf.md) y [API-AUTH.md](AP
 | T16 | Inyección de fórmulas en CSV | Las celdas que empiezan por `=`, `+`, `-`, `@`, tabulador o retorno se prefijan con `'`; todas las celdas van entre comillas. | `test_audit_api` |
 | T17 | Exfiltración masiva por exportación | Exige `export_audit` con alcance de empresa, rango obligatorio de 31 días como máximo, tope de 10.000 filas (error, no corte silencioso), límite de 10 por minuto y registro de cada exportación. | `test_audit_api` |
 | T18 | Acciones sin rastro | Éxito y rechazo auditados para acceso, contraseña, invitación, perfil, usuarios, bloqueos, roles, permisos, asignaciones, sesiones y consultas o exportaciones de auditoría, con `correlation_id`, IP y navegador. | `test_security_api`, `test_audit_api` |
+
+### Administración desde Jazzmin
+
+`RoleAssignment` se crea, ajusta o retira desde Jazzmin usando exactamente los servicios de
+autorización y auditoría de la API. El superusuario puede operar cualquier alcance; el
+administrador corporativo solo sus empresas y el administrador de planta solo sus plantas.
+Jazzmin filtra empresas, plantas y usuarios disponibles, pero el backend vuelve a comprobar el
+alcance, los permisos del rol, la prohibición de autoasignación y el escalamiento. Las
+asignaciones no se borran: se retiran con motivo y se conservan como historial.
 | T19 | Confiar en el cliente | Los botones se ocultan según `capabilities`, pero Django valida cada acción. | E2E `security.spec.ts` |
 
 ## Reglas operativas

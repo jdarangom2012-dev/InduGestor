@@ -49,7 +49,7 @@ export function PlantContextCard({ now = new Date() }: { now?: Date }) {
   if (!plant || !company)
     return (
       <section className="mt-6 rounded-2xl border border-dashed border-line-strong bg-card p-5 text-sm text-muted">
-        Sin planta activa. Elige una en el selector de contexto o solicita acceso a un administrador.
+        Tu cuenta ingresó correctamente, pero todavía no tiene una empresa o planta asignada. Solicita al administrador una asignación de rol.
       </section>
     );
 
