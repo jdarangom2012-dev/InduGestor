@@ -10,21 +10,23 @@ type Props = {
   confirmLabel: string;
   /** Exige un motivo (desactivación). */
   requireReason?: boolean;
+  /** Longitud mínima del motivo obligatorio (5 por defecto; el catálogo exige 10). */
+  minReason?: number;
   destructive?: boolean;
   onConfirm: (reason: string) => Promise<void>;
   onClose: () => void;
 };
 
 /** Confirmación de acciones sensibles (activar, desactivar, eliminar) con motivo opcional u obligatorio. */
-export function ConfirmDialog({ title, message, confirmLabel, requireReason, destructive, onConfirm, onClose }: Props) {
+export function ConfirmDialog({ title, message, confirmLabel, requireReason, minReason = 5, destructive, onConfirm, onClose }: Props) {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (requireReason && reason.trim().length < 5) {
-      setError("Indica el motivo (mínimo 5 caracteres).");
+    if (requireReason && reason.trim().length < minReason) {
+      setError(`Indica el motivo (mínimo ${minReason} caracteres).`);
       document.getElementById("confirm-reason")?.focus();
       return;
     }

@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.organization",
     "apps.security",
+    "apps.catalog",
 ]
 
 MIDDLEWARE = [
@@ -280,3 +281,6 @@ JAZZMIN_UI_TWEAKS = {
         "success": "btn-success",
     },
 }
+
+# Catálogo (Sprint 03): una validación de importación vence a las N horas sin ejecutarse.
+CATALOG_IMPORT_TTL_HOURS = env.int("CATALOG_IMPORT_TTL_HOURS", default=24)
