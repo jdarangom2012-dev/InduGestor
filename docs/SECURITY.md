@@ -53,6 +53,9 @@ administrador corporativo solo sus empresas y el administrador de planta solo su
 Jazzmin filtra empresas, plantas y usuarios disponibles, pero el backend vuelve a comprobar el
 alcance, los permisos del rol, la prohibición de autoasignación y el escalamiento. Las
 asignaciones no se borran: se retiran con motivo y se conservan como historial.
+| T20 | Catálogo de otra empresa | Toda consulta del catálogo se filtra por `CatalogAccess` (asignaciones vigentes del Sprint 02); fuera de alcance responde 404; las llaves foráneas compuestas (empresa, id) impiden en PostgreSQL mezclar categorías, padres o códigos alternos de otra empresa. | `test_catalog_api`, `test_catalog_data` |
+| T21 | Archivo de importación malicioso | Solo CSV UTF-8 (BOM opcional), máximo 5 MiB, 10.000 filas y líneas de 32 KiB; se rechazan binarios por firma, bytes nulos, caracteres de control y codificaciones distintas (413/415). El contenido se valida sin escribir en los maestros; la ejecución es atómica, idempotente, verifica el hash del archivo y rechaza si los datos cambiaron desde la validación. El archivo de errores y las exportaciones neutralizan fórmulas como T16. | `test_catalog_import` |
+| T22 | Exfiltración del catálogo | La exportación exige `export_catalog` con alcance de empresa, tope de 10.000 filas (error, no corte), 10 por minuto y registro `catalog.exported`; los rechazos quedan como `catalog.denied`. | `test_catalog_api` |
 | T19 | Confiar en el cliente | Los botones se ocultan según `capabilities`, pero Django valida cada acción. | E2E `security.spec.ts` |
 
 ## Reglas operativas
@@ -61,6 +64,7 @@ asignaciones no se borran: se retiran con motivo y se conservan como historial.
 - Secretos (`DJANGO_SECRET_KEY`, contraseñas, credenciales de correo) solo en variables de entorno, nunca en Git.
 - El primer usuario es un superusuario creado con `createsuperuser`; los demás se invitan desde Seguridad › Usuarios.
 - `DEMO_USER_PASSWORD` y el seed de demostración nunca se usan en producción (el comando se niega).
+- Los permisos de catálogo se otorgan con `seed_catalog_roles` (explícito e idempotente); ninguna migración modifica roles. `seed_catalog_demo` también se niega en producción.
 
 ## Riesgos aceptados
 

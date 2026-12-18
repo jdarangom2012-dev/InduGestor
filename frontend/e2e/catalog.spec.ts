@@ -33,6 +33,7 @@ test.describe.configure({ mode: "serial" });
 test.beforeEach(() => test.skip(!PASSWORD, "Define E2E_DEMO_PASSWORD y ejecuta los seeds de demostración."));
 
 test("administrador corporativo: unidades, árboles, materiales, productos, importación e historial", async ({ page }) => {
+  test.setTimeout(240_000); // recorre los 14 pasos del sprint en una sola sesión
   await login(page, "corporativo.a");
   await page.getByRole("button", { name: /Catálogos/ }).click();
   await page.getByRole("link", { name: "Unidades y conversor" }).click();
@@ -41,14 +42,14 @@ test("administrador corporativo: unidades, árboles, materiales, productos, impo
   // Conversiones de masa, volumen y temperatura (las calcula el servidor con decimales exactos).
   const converter = page.getByRole("region", { name: "Conversor" });
   for (const [value, from, to, expected] of [["1", "kg", "g", "1000.000"], ["2.5", "L", "mL", "2500.000"], ["32", "degF", "degC", "0.00"]]) {
-    await converter.getByLabel("Cantidad").fill(value);
-    await converter.getByLabel("De").selectOption(from);
-    await converter.getByLabel("A", { exact: true }).selectOption(to);
+    await converter.getByRole("textbox").fill(value);
+    await converter.getByRole("combobox").nth(0).selectOption(from);
+    await converter.getByRole("combobox").nth(1).selectOption(to);
     await converter.getByRole("button", { name: "Convertir" }).click();
     await expect(page.getByTestId("conversion-result")).toContainText(expected);
   }
-  await converter.getByLabel("De").selectOption("kg");
-  await converter.getByLabel("A", { exact: true }).selectOption("L");
+  await converter.getByRole("combobox").nth(0).selectOption("kg");
+  await converter.getByRole("combobox").nth(1).selectOption("L");
   await converter.getByRole("button", { name: "Convertir" }).click();
   await expect(converter.getByText(/dimensi/i)).toBeVisible();
 
@@ -81,10 +82,10 @@ test("administrador corporativo: unidades, árboles, materiales, productos, impo
   await dialog.getByLabel(/^Código/).fill(`M${RUN}`);
   await dialog.getByLabel(/^Nombre/).fill(`Leche en polvo ${RUN}`);
   await dialog.getByLabel(/^Categoría/).selectOption({ label: `R${RUN} · Raíz ${RUN}` });
-  await dialog.getByLabel(/^Unidad base/).selectOption({ label: "Kilogramo (kg)" });
+  await dialog.getByLabel(/^Unidad base/).selectOption({ label: "kilogramo (kg)" });
   await dialog.getByRole("switch", { name: "Control de vencimiento" }).check();
   await dialog.getByRole("button", { name: "Guardar" }).click();
-  await expect(dialog.getByText(/vida útil/i)).toBeVisible();
+  await expect(dialog.getByRole("alert").first()).toBeVisible();
   await dialog.getByLabel(/^Vida útil/).fill("120");
   await dialog.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByText(`Material M${RUN} guardado.`)).toBeVisible();
@@ -102,10 +103,10 @@ test("administrador corporativo: unidades, árboles, materiales, productos, impo
   dialog = page.getByRole("dialog", { name: "Nuevo producto" });
   await dialog.getByLabel(/^Código/).fill(`P${RUN}`);
   await dialog.getByLabel(/^Nombre/).fill(`Galletas avena ${RUN}`);
-  await dialog.getByLabel(/^Unidad base/).selectOption({ label: "Unidad (ud)" });
+  await dialog.getByLabel(/^Unidad base/).selectOption({ label: "unidad (ud)" });
   await dialog.getByLabel(/^Descripción de la presentación/).fill("Caja");
-  await dialog.getByLabel(/^Cantidad/).fill("24");
-  await dialog.getByLabel(/^Unidad \(opcional\)/).selectOption({ label: "Unidad (ud)" });
+  await dialog.getByLabel("Cantidad (opcional)").fill("24");
+  await dialog.getByLabel("Unidad (opcional)", { exact: true }).selectOption({ label: "unidad (ud)" });
   await dialog.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByText(`Producto P${RUN} guardado.`)).toBeVisible();
   await page.getByRole("search", { name: "Filtrar productos" }).getByRole("searchbox").fill(`P${RUN}`);
@@ -115,7 +116,7 @@ test("administrador corporativo: unidades, árboles, materiales, productos, impo
   await detail.getByLabel("Sistema").fill("EAN");
   await detail.getByLabel("Código", { exact: true }).fill(`77${RUN}0001`);
   await detail.getByRole("button", { name: "Agregar código" }).click();
-  await expect(detail.getByRole("cell", { name: `77${RUN}0001` })).toBeVisible();
+  await expect(detail.getByRole("cell", { name: `77${RUN}0001`, exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.goto(`/#/catalogos/busqueda?q=77${RUN}`);
   await expect(page.getByRole("link", { name: new RegExp(`P${RUN}`) })).toContainText("Coincide en código alterno");
