@@ -389,3 +389,126 @@ def test_export_limit(corp, org, settings) -> None:  # type: ignore[no-untyped-d
     response = corp.get(f"{BASE}/materials/export/", {"company": str(org["a"].pk)})
     assert response.status_code == 400
     assert AuditEvent.objects.get(action="catalog.exported").outcome == "failure"
+
+
+# --- Unidad base y dependencias protegidas (dependencies.py) -----------------------------------
+
+
+@pytest.fixture
+def blocking_dependency():  # type: ignore[no-untyped-def]
+    """Simula un módulo futuro (p. ej. lotes) que usa los elementos con código ``LOCK-*``."""
+    from apps.catalog.dependencies import (
+        register_base_uom_dependency,
+        unregister_base_uom_dependency,
+    )
+
+    register_base_uom_dependency("simulated_lots", lambda item: int(item.code.startswith("LOCK-")))
+    yield
+    unregister_base_uom_dependency("simulated_lots")
+
+
+def test_dependency_registry_reports_only_items_with_records(org, blocking_dependency) -> None:  # type: ignore[no-untyped-def]
+    from apps.catalog.dependencies import can_change_base_uom, protected_dependencies
+
+    free, locked = material(org["a"], "FREE-1"), material(org["a"], "LOCK-1")
+    assert protected_dependencies(free) == {} and can_change_base_uom(free)
+    assert protected_dependencies(locked) == {"simulated_lots": 1}
+    assert not can_change_base_uom(locked)
+
+
+def test_base_uom_changes_without_dependencies(corp, org) -> None:  # type: ignore[no-untyped-def]
+    item = material(org["a"], "FREE-2")
+    response = corp.patch(
+        f"{BASE}/materials/{item.pk}/", {"base_uom": str(unit("g").pk)}, format="json"
+    )
+    assert response.status_code == 200
+    item.refresh_from_db()
+    assert item.base_uom.code == "g"
+    event = AuditEvent.objects.get(action="catalog.material_updated", entity_id=str(item.pk))
+    assert "base_uom" in event.changes
+
+
+def test_base_uom_locked_by_registered_dependency(corp, org, blocking_dependency) -> None:  # type: ignore[no-untyped-def]
+    item = material(org["a"], "LOCK-2")
+    response = corp.patch(
+        f"{BASE}/materials/{item.pk}/", {"base_uom": str(unit("g").pk)}, format="json"
+    )
+    assert response.status_code == 409
+    assert response.json()["code"] == "base_uom_locked"
+    item.refresh_from_db()
+    assert item.base_uom.code == "kg"
+    # Otros campos siguen editables y repetir la misma unidad no bloquea.
+    response = corp.patch(
+        f"{BASE}/materials/{item.pk}/",
+        {"name": "Nuevo nombre", "base_uom": str(unit("kg").pk)},
+        format="json",
+    )
+    assert response.status_code == 200
+
+
+def test_base_uom_locked_during_import(corp, org, blocking_dependency) -> None:  # type: ignore[no-untyped-def]
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    a = org["a"]
+    material(a, "LOCK-3")
+    free = material(a, "FREE-3")
+    content = (
+        b"code,name,base_uom,material_type,lot_control,expiry_control\n"
+        b"LOCK-3,Bloqueado,g,raw_material,false,false\n"
+        b"FREE-3,Libre,g,raw_material,false,false\n"
+    )
+    response = corp.post(
+        f"{BASE}/imports/validate/",
+        {
+            "company": str(a.pk),
+            "catalog_type": "materials",
+            "file": SimpleUploadedFile("m.csv", content, content_type="text/csv"),
+        },
+        format="multipart",
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert (body["valid_rows"], body["invalid_rows"]) == (1, 1)
+    rows = corp.get(f"{BASE}/imports/{body['id']}/rows/", {"status": "invalid"}).json()["results"]
+    assert rows[0]["identifier"] == "LOCK-3"
+    assert {"field": "base_uom", "code": "base_uom_locked"}.items() <= rows[0]["errors"][0].items()
+    free.refresh_from_db()
+    assert free.base_uom.code == "kg"  # validar no escribe
+
+
+def test_alternate_code_validity_edit(corp, org) -> None:  # type: ignore[no-untyped-def]
+    a = org["a"]
+    first, second = product(a, "VIG-1"), product(a, "VIG-2")
+    url = f"{BASE}/products/{first.pk}/alternate-codes/"
+    old = corp.post(
+        url,
+        {
+            "system": "EAN",
+            "code": "7701",
+            "valid_from": "2027-01-01T00:00:00Z",
+            "valid_until": "2027-06-30T00:00:00Z",
+        },
+        format="json",
+    ).json()
+    new = corp.post(
+        f"{BASE}/products/{second.pk}/alternate-codes/",
+        {"system": "EAN", "code": "7701", "valid_from": "2027-07-01T00:00:00Z"},
+        format="json",
+    )
+    assert new.status_code == 201  # periodos contiguos del mismo código: permitido
+    detail = f"{BASE}/alternate-codes/{old['id']}/"
+    # Fin antes del inicio.
+    response = corp.patch(detail, {"valid_until": "2026-12-01T00:00:00Z"}, format="json")
+    assert response.status_code == 400
+    # Extender la vigencia hasta solaparse con el otro producto.
+    response = corp.patch(detail, {"valid_until": "2027-08-01T00:00:00Z"}, format="json")
+    assert response.status_code == 409
+    assert response.json()["code"] == "alternate_code_overlap"
+    # Acortarla sí se permite y queda auditada con antes y después.
+    response = corp.patch(
+        detail, {"valid_until": "2027-03-31T00:00:00Z", "system": "GTIN"}, format="json"
+    )
+    assert response.status_code == 200
+    assert response.json()["system"] == "GTIN"
+    event = AuditEvent.objects.get(action="catalog.alternate_code_updated")
+    assert {"valid_until", "system"} <= set(event.changes)

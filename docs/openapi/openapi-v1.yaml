@@ -4385,7 +4385,7 @@ paths:
       operationId: validate_catalog_import
       tags: [Importaciones]
       summary: Cargar y validar CSV
-      description: "Requiere `catalog.import_catalog` y el permiso de gestión del tipo (`manage_materials` o `manage_products`) con alcance corporativo. CSV UTF-8 (con o sin BOM), coma, encabezado con columnas exactas; máximo 5 MiB, 10.000 filas y 32 KiB por línea. La validación no escribe datos maestros. Archivos binarios, comprimidos o mal codificados: 415; demasiado grandes: 413; encabezado inválido o vacío: 400. Requiere la cabecera `X-CSRFToken`."
+      description: "Requiere `catalog.import_catalog` y el permiso de gestión del tipo (`manage_materials` o `manage_products`) con alcance corporativo. CSV UTF-8 (con o sin BOM), coma, encabezado con columnas exactas; máximo 5 MiB, 10.000 filas y 32 KiB por línea. La validación no escribe datos maestros. Archivos binarios, comprimidos o mal codificados: 415; demasiado grandes: 413; encabezado inválido o vacío: 400. Empresa fuera del alcance o inexistente: 404 (no se revela si existe); visible sin permiso: 403. Requiere la cabecera `X-CSRFToken`."
       requestBody:
         required: true
         content:
@@ -4408,6 +4408,7 @@ paths:
         "400": { "$ref": "#/components/responses/ValidationError" }
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
         "413": { "$ref": "#/components/responses/PayloadTooLarge" }
         "415": { "$ref": "#/components/responses/UnsupportedMediaType" }
   /catalog/imports/{id}/:

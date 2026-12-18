@@ -21,7 +21,7 @@ Catálogos de materiales, productos y unidades. Rama `claude/sprint-03-catalogos
   - códigos únicos por empresa sin distinguir mayúsculas.
 - **Materiales y productos.**
   - Pertenecen a una empresa.
-  - Unidad base bloqueada una vez creados.
+  - La unidad base se puede cambiar mientras ningún módulo registrado en `dependencies.py` tenga registros que usen el elemento; si alguno los tiene, la API y la importación responden `base_uom_locked` (409 en la API, error de fila en la importación). En este sprint no hay módulos dependientes registrados, así que hoy siempre puede cambiar; las cantidades históricas nunca se convierten en silencio.
   - Políticas de lote y de vencimiento, con vida útil obligatoria si hay vencimiento.
   - Los productos tienen presentación (descripción, cantidad y unidad van juntas).
   - Estados con motivo e historial.
@@ -50,14 +50,28 @@ Catálogos de materiales, productos y unidades. Rama `claude/sprint-03-catalogos
 | Códigos alternos con llaves foráneas reales, vigencia y sin solapes | `test_catalog_data.py` (restricción de exclusión, SQL crudo no la evita), `test_catalog_api.py` |
 | Restricciones en PostgreSQL y no solo en la API | `test_catalog_data.py` inserta con `bulk_create` y SQL directo |
 | Validación previa sin escrituras; ejecución atómica e idempotente | `test_catalog_import.py` (5 errores y 0 escrituras, ejecución concurrente en 3 hilos, conflicto por datos cambiados, hash) y E2E (100 filas) |
-| Aislamiento multiempresa | `test_catalog_api.py` e `test_catalog_import.py` (404 en lista, detalle, historial, búsqueda, importación, filas, errores y exportación) y E2E (búsqueda `SECRETO-B` sin resultados) |
+| Aislamiento multiempresa | API: 404 en detalle, edición, historial, búsqueda con `company` ajena, exportación con `company` ajena, validación de importación con `company` ajena o inexistente, y detalle, ejecución y errores de una importación ajena (`test_catalog_api.py`, `test_catalog_import.py`). La lista sin filtro no incluye registros ajenos (0 resultados). Crear un registro con `company` ajena en el cuerpo JSON responde 400 con el mensaje neutral «No existe o no tienes acceso», igual que los maestros del Sprint 01. E2E: búsqueda `SECRETO-B` sin resultados |
+| Unidad base protegida por dependencias | `test_catalog_api.py`: registro de dependencias, cambio permitido sin dependencias (auditado), 409 `base_uom_locked` con una dependencia simulada y error de fila `base_uom_locked` en la importación |
+| Juego de caracteres de los códigos en PostgreSQL | `test_catalog_data.py`: el CHECK rechaza símbolos (`$`, espacio, coma, `=`, `²`, etc.) por `bulk_create` y por SQL directo en unidades, categorías, materiales y productos, y acepta letras Unicode (`AZÚCAR-1`, `ÑAME_2`); la API rechaza exactamente lo mismo |
 | Administración corporativa y consulta desde planta | `test_catalog_api.py` (403 auditado) y E2E de `planta.a` |
 | Auditoría con actor, empresa, cambios, motivo y correlación | `test_catalog_api.py` (`correlation_id` `req-mat-1`), `test_catalog_import.py` (`req-import-01`) y E2E (Seguridad › Auditoría) |
 | React con filtros en la URL, paginación del servidor y estados | `catalog.test.tsx` y E2E |
 | OpenAPI sincronizado | `test_openapi.py` (todas las rutas y métodos documentados) |
+| Edición de códigos alternos y vigencias | API: fin antes del inicio 400, solape 409 `alternate_code_overlap`, periodos contiguos permitidos, cambio auditado (`test_catalog_api.py`). React: «Editar» en la ficha envía `PATCH` y muestra el rechazo por solape (`catalog.test.tsx`) |
 | Volumen sin N+1 | `test_catalog_volume.py` (sección 12) |
 
 ## 3. Decisiones y desviaciones
+
+### Correcciones de la primera revisión (2026-12-18)
+
+1. Validar una importación con una empresa fuera del alcance (o inexistente) responde **404**, no 400. Prueba y OpenAPI actualizados.
+2. El E2E crea por la interfaz la raíz y la hija del árbol de **productos**, comprueba que la hija queda anidada y la asigna al producto nuevo.
+3. El informe describía mal la unidad base (no queda bloqueada al crear). Se agregaron pruebas del registro de dependencias, del cambio sin dependencias y del rechazo `base_uom_locked` con una dependencia simulada, en la API y en la importación.
+4. El CHECK de códigos en PostgreSQL ahora solo admite letras Unicode, dígitos decimales, punto, guion, guion bajo y barra (`^[[:alnum:]_./-]{1,N}$`, migración `catalog.0004_code_charset`), en unidades, categorías, materiales y productos. La API usa exactamente el mismo juego (letras y dígitos decimales Unicode), para que nunca acepte algo que la base rechaza. `[[:alnum:]]` sigue el `LC_CTYPE` de la base (`en_US.utf8` en Compose y CI).
+5. Menor: la ficha de React permite editar códigos alternos (sistema, código y vigencia) con `PATCH`.
+
+### Reglas aplicadas
+
 
 Se preguntó una sola cosa, que Juan ya respondió. Las demás reglas se publicaron en el hilo antes de implementar:
 
@@ -83,7 +97,7 @@ No hay otras desviaciones del documento.
   - Importación: `imports/parser.py`, `imports/validator.py`, `imports/service.py`.
   - Administración: `admin.py` (Jazzmin de solo lectura).
   - Comandos: `management/commands/seed_catalog_roles.py` y `seed_catalog_demo.py`.
-  - Migraciones: `0001_initial`, `0002_integrity`, `0003_initial_units`.
+  - Migraciones: `0001_initial`, `0002_integrity`, `0003_initial_units`, `0004_code_charset`.
 - **Backend modificado:**
   - `config/settings.py`: aplicación, `CATALOG_IMPORT_TTL_HOURS`, `CATALOG_EXPORT_MAX_ROWS`, límite `catalog_export`.
   - `config/urls.py`.
@@ -118,8 +132,9 @@ No hay otras desviaciones del documento.
   - índices por empresa con estado, categoría, unidad y tipo, y por nombre.
 - **Códigos alternos.** `AlternateCode` tiene dos llaves foráneas reales y un CHECK de exactamente un dueño coherente con `catalog_type`, más llaves compuestas de empresa. Una restricción de exclusión `gist` impide que se solapen las vigencias de un mismo sistema y código en la empresa.
 - **Importación.** `CatalogImport` guarda el hash SHA-256, el estado, los conteos y el vencimiento. `CatalogImportRow` guarda el resultado de cada fila.
+- **Juego de caracteres de los códigos.** CHECK `cat_*_code_valid` con `^[[:alnum:]_./-]{1,N}$` en unidades (20), categorías y materiales o productos (50).
 - **Migraciones.**
-  - `catalog.0001` a `0003` y `audit.0004`.
+  - `catalog.0001` a `0004` y `audit.0004`.
   - Verificadas en una base vacía (la suite usa `--create-db`) y en la actualización desde el Sprint 02 (`test_migrations_sprint03.py`), que conserva datos y roles, agrega las 15 unidades y `btree_gist`.
   - Son reversibles: la reversión se detiene si hay datos y, una vez eliminados, revierte y vuelve a aplicar.
 
@@ -207,14 +222,14 @@ Cada evento guarda el actor, la empresa, la entidad, los cambios (antes y despu�
 
 | Verificación | Comando | Resultado |
 | --- | --- | --- |
-| Backend completo | `python -m pytest -q --create-db tests/` | **356 passed, 2 skipped** (las 2 omitidas son las de volumen, que requieren `CATALOG_VOLUME=1`) |
-| Catálogo | `test_catalog_api` 16, `test_catalog_data` 25, `test_catalog_import` 16, `test_catalog_seed` 3, `test_migrations_sprint03` 2 | 62 en verde |
+| Backend completo | `python -m pytest -q --create-db tests/` | **375 passed, 2 skipped** (las 2 omitidas son las de volumen, que requieren `CATALOG_VOLUME=1`) |
+| Catálogo | `test_catalog_api` 21, `test_catalog_data` 39, `test_catalog_import` 16, `test_catalog_seed` 3, `test_migrations_sprint03` 2 | 81 en verde |
 | Volumen | `CATALOG_VOLUME=1 python -m pytest -q -s tests/test_catalog_volume.py` | 2 passed |
-| Ruff | `ruff check apps tests config`; `ruff format --check` | Sin hallazgos; 146 archivos con formato |
+| Ruff | `ruff check apps tests config`; `ruff format --check` | Sin hallazgos; 147 archivos con formato |
 | Migraciones pendientes | `manage.py makemigrations --check --dry-run` | No changes detected |
-| Frontend | `npm run typecheck`; `npx vitest run`; `npm run build` | Sin errores; **61 passed** (8 archivos, 6 del catálogo); compilación correcta |
+| Frontend | `npm run typecheck`; `npx vitest run`; `npm run build` | Sin errores; **62 passed** (8 archivos, 7 del catálogo); compilación correcta |
 | E2E completo, sin reintentos | `npx playwright test --retries=0` | **6 passed** (2 del catálogo, 1 de organización y 3 de seguridad) |
-| Secretos | `python scripts/check_secrets.py` | Sin secretos (326 archivos) |
+| Secretos | `python scripts/check_secrets.py` | Sin secretos (328 archivos) |
 | Compose | `docker compose --profile app config` y `build` | Configuración válida; imágenes backend y frontend construidas |
 
 El proyecto no tiene ESLint; el lint del frontend es `tsc`, igual que en los sprints anteriores.
@@ -254,24 +269,24 @@ python manage.py seed_catalog_demo --csv-dir ./tmp  # opcional: escribe los CSV 
 
 ## 14. Resultado de los 14 pasos
 
-El guion se automatizó en `e2e/catalog.spec.ts` (Chrome) sobre `seed_organization_demo` y `seed_catalog_demo`. Se ejecutó en verde dentro del E2E completo sin reintentos.
+El guion se automatizó en `e2e/catalog.spec.ts` (Chrome) sobre `seed_organization_demo` y `seed_catalog_demo`. Se ejecutó en verde dentro del E2E completo sin reintentos. La tabla separa lo que recorre el E2E por la interfaz, lo que verifican las pruebas de la API y lo que solo aporta el seed.
 
-| # | Paso | Cómo se demuestra | Resultado |
-| --- | --- | --- | --- |
-| 1 | Entrar como administrador corporativo | Login de `corporativo.a` | ✓ |
-| 2 | La planta consulta pero no modifica | `planta.a` ve HAR-001, sin Nuevo, Editar, Exportar ni Importaciones; la ruta de importaciones dice «Sin permiso». La API responde 403 auditado en `test_catalog_api` | ✓ |
-| 3 | Conversiones de masa, volumen y temperatura | 1 kg = 1000.000 g; 2.5 L = 2500.000 mL; 32 °F = 0.00 °C; kg→L se rechaza por dimensión | ✓ |
-| 4 | Crear ambos árboles | El E2E crea raíz e hija en materiales. El árbol de productos `GAL › GAL-DUL` lo crea el seed y la API lo prueba (`test_catalog_api`) | ✓ |
-| 5 | Intentar un ciclo y ver el rechazo | Mover la raíz bajo su hija muestra el error «propia rama» (409 `category_cycle`) | ✓ |
-| 6 | Material con vencimiento | Sin vida útil se rechaza; con 120 días se guarda y la lista muestra «Vence (120 d)» | ✓ |
-| 7 | Producto con presentación | La ficha muestra «Caja: 24 ud» | ✓ |
-| 8 | Código alterno y búsqueda | Se agrega un EAN; la búsqueda lo encuentra con «Coincide en código alterno» | ✓ |
-| 9 | CSV de 100 materiales con 5 errores y cero escrituras | «Hay 5 filas con errores»; la lista de esos códigos queda vacía | ✓ |
-| 10 | Descargar errores, corregir y revalidar | Se descarga `errores-importacion-*.csv` y el archivo corregido valida sin errores | ✓ |
-| 11 | Ejecutar 100 filas atómicamente | «Ejecutar 100 filas», luego «Importación ejecutada», «Creadas 100» y la lista muestra 100 | ✓ |
-| 12 | Desactivar un producto con motivo y conservar el historial | Un motivo corto se rechaza; luego el historial muestra «Producto desactivado» con el motivo | ✓ |
-| 13 | Intentar acceder a otra empresa | Buscar `SECRETO-B` (de DEMO-B) da «Sin coincidencias»; la API responde 404 en detalle, lista, importación y exportación (`test_catalog_api`, `test_catalog_import`) | ✓ |
-| 14 | Auditoría con actor, cambios, empresa y correlación | Seguridad › Auditoría filtrada por `catalog.product_deactivated` muestra el evento; las pruebas verifican actor, empresa, cambios y `correlation_id` | ✓ |
+| # | Paso | E2E (interfaz real) | API (pytest) | Seed |
+| --- | --- | --- | --- | --- |
+| 1 | Entrar como administrador corporativo | Login de `corporativo.a` | — | Usuario de `seed_organization_demo` |
+| 2 | La planta consulta pero no modifica | `planta.a` ve HAR-001 sin Nuevo, Editar, Exportar ni Importaciones; la ruta de importaciones dice «Sin permiso» | 403 auditado como `catalog.denied` al editar y exportar; 403 al importar | HAR-001 |
+| 3 | Conversiones de masa, volumen y temperatura | 1 kg = 1000.000 g; 2.5 L = 2500.000 mL; 32 °F = 0.00 °C; kg→L se rechaza por dimensión | Conversiones parametrizadas y rechazos (`test_catalog_data`) | Unidades de la migración 0003 |
+| 4 | Crear ambos árboles | Crea raíz e hija de **materiales** y raíz e hija de **productos**, y comprueba que la hija queda anidada | Árbol y ciclo por API (`test_catalog_api`) | Además trae `MP › MP-HAR` y `GAL › GAL-DUL` |
+| 5 | Intentar un ciclo y ver el rechazo | Mover la raíz de materiales bajo su hija muestra el error «propia rama» | 409 `category_cycle`; disparador en SQL, incluso concurrente | — |
+| 6 | Material con vencimiento | Sin vida útil se rechaza; con 120 días se guarda y la lista muestra «Vence (120 d)» | CHECK y validación de vida útil | — |
+| 7 | Producto con presentación | Producto con la subcategoría creada en el paso 4; la ficha muestra «Caja: 24 ud» | Presentación completa (CHECK y API) | — |
+| 8 | Código alterno y búsqueda | Se agrega un EAN; la búsqueda lo encuentra con «Coincide en código alterno» | Solapes 409, vigencias y edición | GAL-500 con EAN |
+| 9 | CSV de 100 materiales con 5 errores y cero escrituras | El E2E genera el CSV: «Hay 5 filas con errores» y la lista de esos códigos queda vacía | 5 errores y 0 escrituras (`test_catalog_import`) | `--csv-dir` escribe un CSV equivalente |
+| 10 | Descargar errores, corregir y revalidar | Descarga `errores-importacion-*.csv`; el archivo corregido valida sin errores | CSV de errores con BOM y fórmulas neutralizadas | CSV corregido |
+| 11 | Ejecutar 100 filas atómicamente | «Ejecutar 100 filas», luego «Importación ejecutada», «Creadas 100» y la lista muestra 100 | Atomicidad, idempotencia y 3 hilos concurrentes | — |
+| 12 | Desactivar un producto con motivo y conservar el historial | Un motivo corto se rechaza; luego el historial de la ficha muestra «Producto desactivado» con el motivo | Motivo obligatorio e historial | — |
+| 13 | Intentar acceder a otra empresa | Buscar `SECRETO-B` (de DEMO-B) da «Sin coincidencias» | 404 en detalle, historial, búsqueda, exportación, validación de importación e importaciones ajenas | `SECRETO-B` en DEMO-B |
+| 14 | Auditoría con actor, cambios, empresa y correlación | Seguridad › Auditoría filtrada por `catalog.product_deactivated` muestra el evento | Actor, empresa, cambios antes y después y `correlation_id` (`req-mat-1`, `req-import-01`) | — |
 
 ## 15. Riesgos, deuda y trabajo no realizado
 
@@ -292,5 +307,5 @@ El guion se automatizó en `e2e/catalog.spec.ts` (Chrome) sobre `seed_organizati
 
 ## 16. Commit final y enlace al PR
 
-- Commits de la rama: `2cb94f1`, `388f3af` y `0ddf37c` (más este enlace).
+- Commits de la rama: `2cb94f1`, `388f3af`, `0ddf37c`, `220cc10` y el de las correcciones de la primera revisión.
 - PR hacia `main`, sin fusionar: https://github.com/jdarangom2012-dev/InduGestor/pull/6

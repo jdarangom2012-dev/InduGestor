@@ -212,13 +212,28 @@ function AlternateCodes({ endpoint, canManage, onChange }: { endpoint: string; c
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const [deactivate, setDeactivate] = useState<AlternateCode | null>(null);
+  const [editing, setEditing] = useState<AlternateCode | null>(null);
+  const empty = { system: "", code: "", valid_from: "", valid_until: "" };
+  const startEdit = (c: AlternateCode) => {
+    setEditing(c);
+    setError(null);
+    setForm({ system: c.system, code: c.code, valid_from: isoToLocal(c.valid_from), valid_until: isoToLocal(c.valid_until) });
+  };
+  const cancelEdit = () => {
+    setEditing(null);
+    setError(null);
+    setForm(empty);
+  };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await api(endpoint, { method: "POST", body: { system: form.system, code: form.code, valid_from: localToIso(form.valid_from), valid_until: localToIso(form.valid_until) } });
-      setForm({ system: "", code: "", valid_from: "", valid_until: "" });
+      const body = { system: form.system, code: form.code, valid_from: localToIso(form.valid_from), valid_until: localToIso(form.valid_until) };
+      if (editing) await api(`/catalog/alternate-codes/${editing.id}/`, { method: "PATCH", body });
+      else await api(endpoint, { method: "POST", body });
+      setEditing(null);
+      setForm(empty);
       setTick((t) => t + 1);
       onChange();
     } catch (reason) {
@@ -242,20 +257,30 @@ function AlternateCodes({ endpoint, canManage, onChange }: { endpoint: string; c
                 <td className="py-2 pr-2">{c.system}</td>
                 <td className="break-all py-2 pr-2 font-technical">{c.code}</td>
                 <td className="py-2 pr-2 text-xs">{c.is_active ? (c.is_current ? "Vigente" : "Programado o vencido") : "Inactivo"}<small className="block text-muted">{formatDateTime(c.valid_from ?? c.created_at)} → {c.valid_until ? formatDateTime(c.valid_until) : "sin fin"}</small></td>
-                <td className="py-2 text-right">{c.capabilities.change_status && <button type="button" className={rowButton} onClick={() => setDeactivate(c)} aria-label={`Desactivar código ${c.system} ${c.code}`}>Desactivar</button>}</td>
+                <td className="py-2 text-right">
+                  <div className="flex justify-end gap-1">
+                    {canManage && c.is_active && c.capabilities.change && <button type="button" className={rowButton} onClick={() => startEdit(c)} aria-label={`Editar código ${c.system} ${c.code}`}><Pencil size={15} aria-hidden="true" />Editar</button>}
+                    {c.capabilities.change_status && <button type="button" className={rowButton} onClick={() => setDeactivate(c)} aria-label={`Desactivar código ${c.system} ${c.code}`}>Desactivar</button>}
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
       {canManage && (
-        <form onSubmit={(event) => void submit(event)} noValidate className="mt-3 grid grid-cols-1 gap-3 rounded-xl border border-line p-3 sm:grid-cols-2">
+        <form onSubmit={(event) => void submit(event)} noValidate aria-label={editing ? `Editar código ${editing.system} ${editing.code}` : "Agregar código alterno"} className="mt-3 grid grid-cols-1 gap-3 rounded-xl border border-line p-3 sm:grid-cols-2">
+          {editing && <p className="text-sm font-medium text-fg sm:col-span-2">Editando {editing.system} {editing.code}. La vigencia no puede solaparse con otro código igual.</p>}
           {error && <div className="sm:col-span-2"><Alert tone="danger">{error.message}</Alert></div>}
           <label className="block text-sm"><span className="mb-1 block font-medium">Sistema</span><TextInput value={form.system} onChange={(e) => setForm((v) => ({ ...v, system: e.target.value }))} maxLength={50} invalid={Boolean(f.system)} placeholder="EAN, ERP, cliente…" /></label>
           <label className="block text-sm"><span className="mb-1 block font-medium">Código</span><TextInput value={form.code} onChange={(e) => setForm((v) => ({ ...v, code: e.target.value }))} maxLength={100} invalid={Boolean(f.code)} /></label>
           <label className="block text-sm"><span className="mb-1 block font-medium">Vigente desde (opcional)</span><TextInput type="datetime-local" value={form.valid_from} onChange={(e) => setForm((v) => ({ ...v, valid_from: e.target.value }))} /></label>
           <label className="block text-sm"><span className="mb-1 block font-medium">Vigente hasta (opcional)</span><TextInput type="datetime-local" value={form.valid_until} onChange={(e) => setForm((v) => ({ ...v, valid_until: e.target.value }))} invalid={Boolean(f.valid_until)} /></label>
-          <div className="sm:col-span-2"><Button type="submit" variant="secondary" disabled={busy || !form.system.trim() || !form.code.trim()}><Plus size={16} aria-hidden="true" />Agregar código</Button></div>
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            {editing
+              ? <><Button type="submit" variant="secondary" disabled={busy || !form.system.trim() || !form.code.trim()}>Guardar cambios</Button><Button type="button" variant="ghost" onClick={cancelEdit}>Cancelar edición</Button></>
+              : <Button type="submit" variant="secondary" disabled={busy || !form.system.trim() || !form.code.trim()}><Plus size={16} aria-hidden="true" />Agregar código</Button>}
+          </div>
         </form>
       )}
       {deactivate && (
@@ -363,4 +388,3 @@ function ItemForm({ kind, company, item, units, categories, onClose, onSaved }: 
   );
 }
 
-export { isoToLocal };

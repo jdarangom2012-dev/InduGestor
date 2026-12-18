@@ -46,10 +46,11 @@ PERMISSIONS = [
 def _code_check(
     name: str, field: str = "code", max_length: int = CODE_MAX
 ) -> models.CheckConstraint:
-    """Código recortado, sin espacios y con longitud válida (el juego de caracteres se valida
-    también en la API)."""
+    """Código con longitud válida y solo letras Unicode, dígitos, punto, guion, guion bajo o
+    barra (igual que ``validators.clean_code``). ``[[:alnum:]]`` sigue la clasificación Unicode
+    del ``LC_CTYPE`` de la base (``en_US.utf8`` en Compose y CI)."""
     return models.CheckConstraint(
-        condition=Q(**{f"{field}__regex": rf"^[^\s]{{1,{max_length}}}$"}),
+        condition=Q(**{f"{field}__regex": rf"^[[:alnum:]_./-]{{1,{max_length}}}$"}),
         name=name,
     )
 

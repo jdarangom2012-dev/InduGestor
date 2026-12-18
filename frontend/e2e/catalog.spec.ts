@@ -75,6 +75,26 @@ test("administrador corporativo: unidades, árboles, materiales, productos, impo
   await expect(dialog.getByRole("alert")).toContainText(/rama|ciclo/i);
   await page.keyboard.press("Escape");
 
+  // Árbol de categorías de productos, creado desde la interfaz: raíz e hija anidada.
+  await page.getByRole("navigation", { name: "Secciones del catálogo" }).getByRole("link", { name: "Categorías de productos" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Categorías de productos" })).toBeVisible();
+  await page.getByRole("button", { name: "Nueva categoría" }).click();
+  dialog = page.getByRole("dialog", { name: "Nueva categoría" });
+  await dialog.getByLabel(/^Código/).fill(`PR${RUN}`);
+  await dialog.getByLabel(/^Nombre/).fill(`Línea ${RUN}`);
+  await dialog.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText(`Categoría PR${RUN} guardada.`)).toBeVisible();
+  await page.getByRole("button", { name: "Subcategoría" }).click();
+  dialog = page.getByRole("dialog", { name: "Nueva categoría" });
+  await expect(dialog.getByLabel(/^Categoría padre/)).toHaveValue(/.+/);
+  await dialog.getByLabel(/^Código/).fill(`PH${RUN}`);
+  await dialog.getByLabel(/^Nombre/).fill(`Sublínea ${RUN}`);
+  await dialog.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText(`Categoría PH${RUN} guardada.`)).toBeVisible();
+  await expect(
+    page.getByRole("treeitem", { name: new RegExp(`PR${RUN}`) }).getByRole("treeitem", { name: new RegExp(`PH${RUN}`) }),
+  ).toBeVisible();
+
   // Material con vencimiento.
   await page.goto("/#/catalogos/materiales");
   await page.getByRole("button", { name: "Nuevo material" }).click();
@@ -103,6 +123,7 @@ test("administrador corporativo: unidades, árboles, materiales, productos, impo
   dialog = page.getByRole("dialog", { name: "Nuevo producto" });
   await dialog.getByLabel(/^Código/).fill(`P${RUN}`);
   await dialog.getByLabel(/^Nombre/).fill(`Galletas avena ${RUN}`);
+  await dialog.getByLabel(/^Categoría/).selectOption({ label: `— PH${RUN} · Sublínea ${RUN}` });
   await dialog.getByLabel(/^Unidad base/).selectOption({ label: "unidad (ud)" });
   await dialog.getByLabel(/^Descripción de la presentación/).fill("Caja");
   await dialog.getByLabel("Cantidad (opcional)").fill("24");

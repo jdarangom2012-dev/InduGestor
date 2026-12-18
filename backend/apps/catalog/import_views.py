@@ -51,7 +51,7 @@ class ImportValidateView(CatalogViewMixin, APIView):
             raise ValidationError({"company": ["Indica la empresa."]})
         company_id = parse_uuid("company", raw_company)
         if not self.access.can_view_company(company_id):
-            raise ValidationError({"company": ["No existe o no tienes acceso."]})
+            raise Http404  # fuera de alcance: no se revela si la empresa existe
         if not can_import(self, company_id, kind):
             raise CatalogDenied("catalog_import", "validate", company_id)
         upload = request.FILES.get("file")

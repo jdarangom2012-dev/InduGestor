@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CatalogItem, Page, Unit } from "../../api/catalog";
+import { ApiError } from "../../api/client";
+import type { AlternateCode, CatalogItem, Page, Unit } from "../../api/catalog";
 import type { Capabilities } from "../../auth/AuthProvider";
 
 const api = vi.hoisted(() => ({ fn: vi.fn() }));
@@ -123,6 +124,40 @@ describe("Catálogos", () => {
     expect((await screen.findByTestId("conversion-result")).textContent).toContain("1000.000");
     const call = api.fn.mock.calls.find(([p]) => p === "/catalog/units/convert/");
     expect(call?.[1]).toMatchObject({ method: "POST" });
+  });
+
+  it("edita la vigencia de un código alterno con PATCH y muestra el solape que rechaza el servidor", async () => {
+    auth.caps = { ...VIEW, manage_materials: true };
+    const code: AlternateCode = {
+      id: "a1", catalog_type: "material", owner: { id: "m-HAR-001", code: "HAR-001", name: "Harina", is_active: true }, system: "ERP", code: "E-1",
+      valid_from: "2027-01-01T05:00:00Z", valid_until: null, is_active: true, is_current: true, created_at: "2027-01-01T05:00:00Z",
+      updated_at: "2027-01-01T05:00:00Z", capabilities: { change: true, change_status: true },
+    };
+    const writes: [string, unknown][] = [];
+    api.fn.mockImplementation((path: string, options?: { method?: string; body?: unknown }) => {
+      if (options?.method === "PATCH") {
+        writes.push([path, options.body]);
+        if (writes.length === 1) return Promise.reject(new ApiError(409, "Ya existe un código igual vigente en ese periodo.", "alternate_code_overlap"));
+        return Promise.resolve({ ...code, valid_until: "2027-06-30T05:00:00Z" });
+      }
+      if (path === "/catalog/materials/m-HAR-001/") return Promise.resolve(material("HAR-001"));
+      if (path.startsWith("/catalog/materials/m-HAR-001/alternate-codes/")) return Promise.resolve(page([code]));
+      if (path.includes("/history/")) return Promise.resolve(page([]));
+      return respond(path);
+    });
+    render(<Items kind="material" params={new URLSearchParams("ver=m-HAR-001")} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar código ERP E-1" }));
+    const form = screen.getByRole("form", { name: "Editar código ERP E-1" });
+    expect((within(form).getByLabelText("Código") as HTMLInputElement).value).toBe("E-1");
+    fireEvent.change(within(form).getByLabelText("Vigente hasta (opcional)"), { target: { value: "2027-06-30T00:00" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar cambios" }));
+    expect(await within(form).findByRole("alert")).toBeTruthy();
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(writes).toHaveLength(2));
+    const [path, body] = writes[1];
+    expect(path).toBe("/catalog/alternate-codes/a1/");
+    expect(body).toMatchObject({ system: "ERP", code: "E-1", valid_until: new Date("2027-06-30T00:00").toISOString() });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Guardar cambios" })).toBeNull());
   });
 
   it("importaciones sin import_catalog muestra Sin permiso", () => {

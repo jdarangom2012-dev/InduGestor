@@ -316,3 +316,78 @@ def test_products_and_materials_are_separate(org) -> None:  # type: ignore[no-un
     material(org["a"], "MISMO")
     product(org["a"], "MISMO")
     assert Product.objects.filter(code="MISMO").exists()
+
+
+# --- Juego de caracteres de los códigos en PostgreSQL (igual que la API) -----------------------
+
+BAD_CODES = ["A$B", "A B", "A,B", "A;B", "=CMD", "A'B", "A\tB", "A²", "A#1", "A+B", "A@B"]
+GOOD_CODES = ["AZÚCAR-1", "ÑAME_2", "MP.01/A", "har-001", "Çé9"]
+
+
+@pytest.mark.parametrize("code", BAD_CODES)
+def test_database_rejects_code_symbols_with_bulk_create(org, code: str) -> None:  # type: ignore[no-untyped-def]
+    from django.core.exceptions import ValidationError
+
+    from apps.catalog.validators import clean_code
+
+    with pytest.raises(ValidationError):
+        clean_code(code)  # la API rechaza lo mismo que la base
+    kg = unit("kg")
+    with violates("cat_mat_code_valid"):
+        Material.objects.bulk_create(
+            [Material(company=org["a"], code=code, name="x", base_uom=kg, material_type="other")]
+        )
+    with violates("cat_prod_code_valid"):
+        Product.objects.bulk_create(
+            [Product(company=org["a"], code=code, name="x", base_uom=unit("ea"))]
+        )
+    with violates("cat_mcat_code_valid"):
+        MaterialCategory.objects.bulk_create(
+            [MaterialCategory(company=org["a"], code=code, name="x")]
+        )
+
+
+@pytest.mark.parametrize(
+    ("table", "constraint"),
+    [
+        ("catalog_materialcategory", "cat_mcat_code_valid"),
+        ("catalog_productcategory", "cat_pcat_code_valid"),
+    ],
+)
+def test_database_rejects_code_symbols_with_raw_sql(org, table: str, constraint: str) -> None:  # type: ignore[no-untyped-def]
+    with violates(constraint), connection.cursor() as cursor:
+        cursor.execute(
+            f"INSERT INTO {table} (id, company_id, code, name, description, sort_order,"
+            " is_active, created_at, updated_at)"
+            " VALUES (gen_random_uuid(), %s, 'MP$1', 'x', '', 0, true, now(), now())",
+            [org["a"].pk],
+        )
+    with violates("cat_mat_code_valid"), connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO catalog_material (id, company_id, code, name, description, base_uom_id,"
+            " lot_control, expiry_control, material_type, is_active, created_at, updated_at)"
+            " VALUES (gen_random_uuid(), %s, 'MAT=1', 'x', '', %s, false, false, 'other', true,"
+            " now(), now())",
+            [org["a"].pk, unit("kg").pk],
+        )
+    with violates("cat_unit_code_valid"), connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO catalog_unitofmeasure (id, code, name, symbol, dimension_id, factor,"
+            ' "offset", display_decimals, is_base, is_active, created_at, updated_at)'
+            " SELECT gen_random_uuid(), 'u%%', 'x', 'x', dimension_id, 2, 0, 0, false, true,"
+            " now(), now() FROM catalog_unitofmeasure WHERE code = 'kg'"
+        )
+
+
+def test_database_accepts_unicode_letters_and_allowed_symbols(org) -> None:  # type: ignore[no-untyped-def]
+    from apps.catalog.validators import clean_code
+
+    kg = unit("kg")
+    Material.objects.bulk_create(
+        [
+            Material(company=org["a"], code=code, name="x", base_uom=kg, material_type="other")
+            for code in GOOD_CODES
+        ]
+    )
+    assert [clean_code(code) for code in GOOD_CODES] == GOOD_CODES
+    assert Material.objects.filter(code__in=GOOD_CODES).count() == len(GOOD_CODES)

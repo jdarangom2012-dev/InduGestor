@@ -1,6 +1,7 @@
 """Importación CSV: validación sin escrituras, ejecución atómica e idempotente, seguridad."""
 
 import threading
+import uuid
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -167,7 +168,12 @@ def test_other_company_import_not_found(corp, org) -> None:  # type: ignore[no-u
     assert corp.get(f"{BASE}/{body['id']}/").status_code == 404
     assert corp.post(f"{BASE}/{body['id']}/execute/").status_code == 404
     assert corp.get(f"{BASE}/{body['id']}/errors.csv").status_code == 404
-    assert upload(corp, org["b"], rows(2)).status_code == 400
+    response = upload(corp, org["b"], rows(2))
+    assert response.status_code == 404
+    assert response.json()["code"] == "not_found"
+    # Una empresa inexistente responde igual que una ajena.
+    assert upload(corp, type("C", (), {"pk": uuid.uuid4()})(), rows(2)).status_code == 404
+    assert CatalogImport.objects.filter(company=org["a"]).count() == 0
 
 
 def test_plant_cannot_import(org) -> None:  # type: ignore[no-untyped-def]
