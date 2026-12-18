@@ -11,6 +11,7 @@ urlpatterns = [
     path("api/v1/me/", include((me_urlpatterns, "me"))),
     path("api/v1/security/", include("apps.security.urls")),
     path("api/v1/audit/", include("apps.audit.urls")),
+    path("api/v1/catalog/", include("apps.catalog.urls")),
 ]
 
 # Errores de /api/ en JSON con code, message, fields y correlation_id.

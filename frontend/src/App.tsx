@@ -10,6 +10,11 @@ import { Dashboard } from "./pages/Dashboard";
 import { ForgotPassword } from "./pages/ForgotPassword";
 import { Login } from "./pages/Login";
 import { NewOrder } from "./pages/NewOrder";
+import { Categories } from "./pages/catalog/Categories";
+import { Imports } from "./pages/catalog/Imports";
+import { Items } from "./pages/catalog/Items";
+import { Search } from "./pages/catalog/Search";
+import { Units } from "./pages/catalog/Units";
 import { MasterList } from "./pages/organization/MasterList";
 import { OrgTree } from "./pages/organization/OrgTree";
 import type { EntityKey } from "./pages/organization/entities";
@@ -38,6 +43,9 @@ const titles: Record<Route, string> = {
   "/maestros/organizacion/turnos": "Turnos",
   "/perfil": "Mi perfil", "/activar": "Activar cuenta", "/seguridad/usuarios": "Usuarios", "/seguridad/roles": "Roles y permisos",
   "/seguridad/asignaciones": "Asignaciones", "/seguridad/sesiones": "Sesiones", "/seguridad/auditoria": "Auditoría",
+  "/catalogos/unidades": "Unidades y conversor", "/catalogos/categorias-materiales": "Categorías de materiales",
+  "/catalogos/categorias-productos": "Categorías de productos", "/catalogos/materiales": "Materiales (catálogo)",
+  "/catalogos/productos": "Productos", "/catalogos/importaciones": "Importaciones", "/catalogos/busqueda": "Búsqueda en catálogos",
 };
 
 const masters: Partial<Record<Route, EntityKey>> = {
@@ -61,6 +69,13 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/seguridad/asignaciones") return <Assignments params={params} />;
   if (route === "/seguridad/sesiones") return <Sessions params={params} />;
   if (route === "/seguridad/auditoria") return <Audit params={params} />;
+  if (route === "/catalogos/unidades") return <Units params={params} />;
+  if (route === "/catalogos/categorias-materiales") return <Categories key="material" kind="material" params={params} />;
+  if (route === "/catalogos/categorias-productos") return <Categories key="product" kind="product" params={params} />;
+  if (route === "/catalogos/materiales") return <Items key="material" kind="material" params={params} />;
+  if (route === "/catalogos/productos") return <Items key="product" kind="product" params={params} />;
+  if (route === "/catalogos/importaciones") return <Imports params={params} />;
+  if (route === "/catalogos/busqueda") return <Search params={params} />;
   return <Placeholder title={titles[route]} />;
 }
 

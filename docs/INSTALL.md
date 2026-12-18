@@ -52,6 +52,8 @@ pip install -r requirements-dev.lock    # versiones exactas probadas
 python manage.py migrate
 python manage.py create_demo_user       # o: python manage.py createsuperuser
 python manage.py seed_organization_demo # opcional: dos empresas de demostración y usuarios con alcances distintos
+python manage.py seed_catalog_roles     # permisos de catálogo para los roles base (explícito e idempotente)
+python manage.py seed_catalog_demo      # opcional, tras el anterior: catálogo de demostración
 python manage.py runserver
 
 # En otra terminal
@@ -100,6 +102,14 @@ Sin `E2E_PASSWORD` la prueba se omite. En CI se ejecuta en el job `E2E (navegado
 
 Las contraseñas se toman de `DEMO_USER_PASSWORD` o se generan y se muestran una sola vez. Son datos ficticios de prueba: no se cargan en los componentes productivos.
 
+## Catálogos (Sprint 03)
+
+- La migración `catalog.0003_initial_units` crea 6 dimensiones y 15 unidades (masa, volumen, longitud, tiempo, temperatura y conteo). No otorga permisos a ningún rol.
+- `python manage.py seed_catalog_roles` agrega, sin quitar nada, los permisos de catálogo a los roles base: el Administrador corporativo recibe los 8; el Administrador de planta y el Auditor, consulta e historial; Administrador, Supervisor, Calidad y Operario, solo consulta. Se ejecuta a mano porque las migraciones no deben tocar roles productivos.
+- `python manage.py seed_catalog_demo` (requiere `seed_organization_demo`; se niega en producción) crea categorías, materiales y un producto con presentación y código alterno en DEMO-A, y un material en DEMO-B para probar el aislamiento. Con `--csv-dir <carpeta>` escribe `materiales-100-con-errores.csv` (exactamente 5 errores) y `materiales-100-corregido.csv` para la demostración de importación.
+- Revertir la migración de unidades se detiene si ya hay materiales o productos: hay que respaldarlos y eliminarlos antes.
+- Pantallas: menú Maestros › Catálogos (`/#/catalogos/...`). API: `/api/v1/catalog/` (ver OpenAPI).
+
 ## Endpoints técnicos
 
 | Ruta | Acceso | Qué confirma |
@@ -130,6 +140,8 @@ Contrato: [`docs/openapi/openapi-v1.yaml`](openapi/openapi-v1.yaml). Todas las r
 | `VITE_API_URL` | `/api/v1` | Base de la API para el frontend |
 | `API_PROXY_TARGET` | `http://localhost:8000` | Destino del proxy de Vite (`http://backend:8000` en Compose) |
 | `BACKEND_PORT` | `8000` | Puerto publicado del backend en Compose |
+| `CATALOG_IMPORT_TTL_HOURS` | `24` | Horas que una importación validada puede ejecutarse; luego vence |
+| `CATALOG_EXPORT_MAX_ROWS` | `10000` | Filas máximas por exportación CSV de materiales o productos |
 
 ## Acceso a `ready` y `meta` detrás de un proxy
 

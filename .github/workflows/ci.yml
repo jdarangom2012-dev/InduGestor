@@ -149,6 +149,7 @@ jobs:
           python manage.py migrate --noinput
           DJANGO_SUPERUSER_PASSWORD="$E2E_PASSWORD" python manage.py createsuperuser --noinput --username "$E2E_USERNAME" --email e2e@example.invalid
           DEMO_USER_PASSWORD="$E2E_DEMO_PASSWORD" python manage.py seed_organization_demo
+          python manage.py seed_catalog_demo
       - working-directory: frontend
         run: |
           npm ci

@@ -54,6 +54,34 @@ class AuditEvent(models.Model):
         ASSIGNMENT_REVOKED = "security.assignment_revoked", "Asignación de rol retirada"
         AUDIT_VIEWED = "audit.viewed", "Consulta de auditoría"
         AUDIT_EXPORTED = "audit.exported", "Exportación de auditoría"
+        # Sprint 03: catálogos.
+        UNIT_CREATED = "catalog.unit_created", "Unidad creada"
+        UNIT_UPDATED = "catalog.unit_updated", "Unidad modificada"
+        UNIT_ACTIVATED = "catalog.unit_activated", "Unidad activada"
+        UNIT_DEACTIVATED = "catalog.unit_deactivated", "Unidad desactivada"
+        CATEGORY_CREATED = "catalog.category_created", "Categoría creada"
+        CATEGORY_UPDATED = "catalog.category_updated", "Categoría modificada"
+        CATEGORY_ACTIVATED = "catalog.category_activated", "Categoría activada"
+        CATEGORY_DEACTIVATED = "catalog.category_deactivated", "Categoría desactivada"
+        MATERIAL_CREATED = "catalog.material_created", "Material creado"
+        MATERIAL_UPDATED = "catalog.material_updated", "Material modificado"
+        MATERIAL_ACTIVATED = "catalog.material_activated", "Material activado"
+        MATERIAL_DEACTIVATED = "catalog.material_deactivated", "Material desactivado"
+        PRODUCT_CREATED = "catalog.product_created", "Producto creado"
+        PRODUCT_UPDATED = "catalog.product_updated", "Producto modificado"
+        PRODUCT_ACTIVATED = "catalog.product_activated", "Producto activado"
+        PRODUCT_DEACTIVATED = "catalog.product_deactivated", "Producto desactivado"
+        ALTERNATE_CODE_CREATED = "catalog.alternate_code_created", "Código alterno creado"
+        ALTERNATE_CODE_UPDATED = "catalog.alternate_code_updated", "Código alterno modificado"
+        ALTERNATE_CODE_DEACTIVATED = (
+            "catalog.alternate_code_deactivated",
+            "Código alterno desactivado",
+        )
+        IMPORT_VALIDATED = "catalog.import_validated", "Importación validada"
+        IMPORT_EXECUTED = "catalog.import_executed", "Importación ejecutada"
+        IMPORT_FAILED = "catalog.import_failed", "Importación fallida"
+        CATALOG_EXPORTED = "catalog.exported", "Exportación de catálogo"
+        CATALOG_DENIED = "catalog.denied", "Operación de catálogo rechazada"
 
     class Outcome(models.TextChoices):
         SUCCESS = "success", "Éxito"

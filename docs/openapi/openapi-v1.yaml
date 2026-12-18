@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: InduGestor MES API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     API v1 del servidor central Django. Toda API funcional vive bajo `/api/v1/`.
 
@@ -14,6 +14,9 @@ info:
     (Empresa, Sede, Planta, Área, Línea de producción, Turno, árbol y contexto del usuario) y,
     desde el Sprint 02, acceso (`/auth/`), perfil (`/me/`), administración de seguridad
     (`/security/`: usuarios, roles, asignaciones y sesiones) y auditoría (`/audit/`).
+    Desde el Sprint 03, catálogos (`/catalog/`): unidades globales y conversor decimal, árboles de
+    categorías, materiales, productos, códigos alternos, búsqueda unificada e importación CSV
+    validada antes de ejecutar. Las cantidades decimales viajan como texto.
 
     Autenticación (Sprint 02): sesión de Django con cookie HttpOnly y CSRF (`X-CSRFToken` en
     escrituras). Sin JWT ni tokens en el cliente. Sin sesión: 401 en toda la API; sin permiso: 403.
@@ -2827,6 +2830,1696 @@ paths:
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
         "404": { "$ref": "#/components/responses/NotFound" }
+  # --- Sprint 03: catálogos de materiales, productos y unidades (generado; ver docs/claude/SPRINT-03-ENTREGA.md) ---
+  /catalog/dimensions/:
+    get:
+      operationId: list_catalog_dimensions
+      tags: [Unidades]
+      summary: Dimensiones
+      description: "Masa, volumen, longitud, tiempo, temperatura y conteo. Requiere `catalog.view_catalog` en algún alcance."
+      responses:
+        "200":
+          description: Dimensiones.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { "$ref": "#/components/schemas/Dimension" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /catalog/units/:
+    get:
+      operationId: list_catalog_units
+      tags: [Unidades]
+      summary: Lista de unidades (globales)
+      description: "Requiere `catalog.view_catalog` en algún alcance. Las inactivas solo se ven con alcance corporativo."
+      parameters:
+        - name: is_active
+          in: query
+          description: "`true` activos, `false` inactivos. Una asignación de planta solo ve activos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial por código o nombre (máximo 100 caracteres)."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - name: dimension
+          in: query
+          description: "Código de dimensión."
+          schema: { type: string }
+        - name: is_base
+          in: query
+          description: Solo unidades base.
+          schema: { type: boolean }
+        - name: ordering
+          in: query
+          description: "`code`, `name`, `dimension`, `is_active`, `created_at`, `updated_at`; `-` descendente."
+          schema: { type: string }
+      responses:
+        "200":
+          description: "Página de unidades."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Unit" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_catalog_unit
+      tags: [Unidades]
+      summary: Crear unidad
+      description: "Superusuario o `catalog.manage_units` con alcance corporativo. Una base por dimensión, con factor 1 y desplazamiento 0. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/UnitWrite" }
+      responses:
+        "201":
+          description: Unidad creada.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Unit" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/units/convert/:
+    post:
+      operationId: convert_catalog_units
+      tags: [Unidades]
+      summary: Convertir cantidades
+      description: "`base = valor × factor + desplazamiento`; `destino = (base − desplazamiento_destino) / factor_destino`. Aritmética decimal, redondeo ROUND_HALF_UP a los decimales de la unidad destino. Rechaza unidades inactivas, dimensiones distintas y temperaturas bajo el cero absoluto (400). `from_uom`/`to_uom` aceptan código o UUID. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                value:
+                  type: [string, integer]
+                  description: "Texto decimal o entero; un número con decimales en JSON se lee como decimal exacto."
+                from_uom: { type: string }
+                to_uom: { type: string }
+              required: [value, from_uom, to_uom]
+      responses:
+        "200":
+          description: Resultado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ConversionResult" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /catalog/units/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: get_catalog_unit
+      tags: [Unidades]
+      summary: Detalle de unidades
+      description: "Alcance: la empresa del registro debe estar en una asignación vigente con `catalog.view_catalog` (una asignación de planta solo ve registros activos). Fuera del alcance: 404; visible sin permiso: 403 (auditado como `catalog.denied`)."
+      responses:
+        "200":
+          description: Registro.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Unit" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_catalog_unit
+      tags: [Unidades]
+      summary: Modificar unidades
+      description: "Requiere `catalog.manage_units`. Una unidad en uso no cambia código, dimensión, factor ni desplazamiento (409 `unit_in_use`); `is_base` no cambia por edición (409 `base_change_not_allowed`). Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/UnitWrite" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Unit" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/units/{id}/activate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: activate_catalog_unit
+      tags: [Unidades]
+      summary: Activar unidades
+      description: "Requiere `catalog.manage_units` y un motivo de 10 a 500 caracteres. Sin borrado físico. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 500 }
+              required: [reason]
+      responses:
+        "200":
+          description: Estado cambiado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Unit" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/units/{id}/deactivate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: deactivate_catalog_unit
+      tags: [Unidades]
+      summary: Desactivar unidades
+      description: "Requiere `catalog.manage_units` y un motivo de 10 a 500 caracteres. Sin borrado físico. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 500 }
+              required: [reason]
+      responses:
+        "200":
+          description: Estado cambiado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Unit" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/units/{id}/history/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: history_catalog_unit
+      tags: [Unidades]
+      summary: Historial de unidades
+      description: "Auditoría inmutable de la unidad. Requiere `catalog.view_history` en algún alcance."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/CatalogHistoryEvent" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /catalog/material-categories/:
+    get:
+      operationId: list_catalog_material_category
+      tags: ["Categorías de materiales"]
+      summary: "Lista de categorías de materiales"
+      description: "Alcance: la empresa del registro debe estar en una asignación vigente con `catalog.view_catalog` (una asignación de planta solo ve registros activos). Fuera del alcance: 404; visible sin permiso: 403 (auditado como `catalog.denied`)."
+      parameters:
+        - name: is_active
+          in: query
+          description: "`true` activos, `false` inactivos. Una asignación de planta solo ve activos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial por código o nombre (máximo 100 caracteres)."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - name: company
+          in: query
+          description: Empresa.
+          schema: { type: string, format: uuid }
+        - name: parent
+          in: query
+          description: "Categoría padre."
+          schema: { type: string, format: uuid }
+        - name: root
+          in: query
+          description: "Solo raíces."
+          schema: { type: boolean }
+        - name: ordering
+          in: query
+          description: "`code`, `name`, `sort_order`, `is_active`, `created_at`, `updated_at`."
+          schema: { type: string }
+      responses:
+        "200":
+          description: "Página."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Category" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_catalog_material_category
+      tags: ["Categorías de materiales"]
+      summary: "Crear categoría"
+      description: "Requiere `catalog.manage_categories` con alcance corporativo. Padre de la misma empresa y activo; sin ciclos; profundidad máxima 10 (garantizado también por PostgreSQL). Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/CategoryWrite" }
+      responses:
+        "201":
+          description: Creada.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Category" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/material-categories/tree/:
+    get:
+      operationId: tree_catalog_material_category
+      tags: ["Categorías de materiales"]
+      summary: "Árbol de categorías"
+      description: "Árbol completo de una empresa visible (404 si no lo es). Por defecto solo activas."
+      parameters:
+        - name: company
+          in: query
+          description: Empresa (obligatoria).
+          schema: { type: string, format: uuid }
+          required: true
+        - name: include_inactive
+          in: query
+          description: Incluir inactivas.
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: "Árbol."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/CategoryTree" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /catalog/material-categories/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: get_catalog_material_category
+      tags: ["Categorías de materiales"]
+      summary: "Detalle de categorías de materiales"
+      description: "Alcance: la empresa del registro debe estar en una asignación vigente con `catalog.view_catalog` (una asignación de planta solo ve registros activos). Fuera del alcance: 404; visible sin permiso: 403 (auditado como `catalog.denied`)."
+      responses:
+        "200":
+          description: Registro.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Category" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_catalog_material_category
+      tags: ["Categorías de materiales"]
+      summary: "Modificar categorías de materiales"
+      description: "Requiere `catalog.manage_categories` con alcance corporativo en la empresa del registro. Empresa y código no cambian. Cada cambio queda auditado con valores anterior y nuevo. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/CategoryWrite" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Category" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/material-categories/{id}/activate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: activate_catalog_material_category
+      tags: ["Categorías de materiales"]
+      summary: "Activar categorías de materiales"
+      description: "Requiere `catalog.manage_categories` y un motivo de 10 a 500 caracteres. Sin borrado físico. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 500 }
+              required: [reason]
+      responses:
+        "200":
+          description: Estado cambiado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Category" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/material-categories/{id}/deactivate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: deactivate_catalog_material_category
+      tags: ["Categorías de materiales"]
+      summary: "Desactivar categorías de materiales"
+      description: "Requiere `catalog.manage_categories` y un motivo de 10 a 500 caracteres. Sin borrado físico. Requiere la cabecera `X-CSRFToken`. 409 `has_active_children` si tiene hijas activas."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 500 }
+              required: [reason]
+      responses:
+        "200":
+          description: Estado cambiado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Category" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/material-categories/{id}/history/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: history_catalog_material_category
+      tags: ["Categorías de materiales"]
+      summary: "Historial de categorías de materiales"
+      description: "Auditoría inmutable del registro, del más reciente al más antiguo. Requiere `catalog.view_history` en la empresa (o planta) del registro."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/CatalogHistoryEvent" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /catalog/product-categories/:
+    get:
+      operationId: list_catalog_product_category
+      tags: ["Categorías de productos"]
+      summary: "Lista de categorías de productos"
+      description: "Alcance: la empresa del registro debe estar en una asignación vigente con `catalog.view_catalog` (una asignación de planta solo ve registros activos). Fuera del alcance: 404; visible sin permiso: 403 (auditado como `catalog.denied`)."
+      parameters:
+        - name: is_active
+          in: query
+          description: "`true` activos, `false` inactivos. Una asignación de planta solo ve activos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial por código o nombre (máximo 100 caracteres)."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - name: company
+          in: query
+          description: Empresa.
+          schema: { type: string, format: uuid }
+        - name: parent
+          in: query
+          description: "Categoría padre."
+          schema: { type: string, format: uuid }
+        - name: root
+          in: query
+          description: "Solo raíces."
+          schema: { type: boolean }
+        - name: ordering
+          in: query
+          description: "`code`, `name`, `sort_order`, `is_active`, `created_at`, `updated_at`."
+          schema: { type: string }
+      responses:
+        "200":
+          description: "Página."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Category" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_catalog_product_category
+      tags: ["Categorías de productos"]
+      summary: "Crear categoría"
+      description: "Requiere `catalog.manage_categories` con alcance corporativo. Padre de la misma empresa y activo; sin ciclos; profundidad máxima 10 (garantizado también por PostgreSQL). Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/CategoryWrite" }
+      responses:
+        "201":
+          description: Creada.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Category" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/product-categories/tree/:
+    get:
+      operationId: tree_catalog_product_category
+      tags: ["Categorías de productos"]
+      summary: "Árbol de categorías"
+      description: "Árbol completo de una empresa visible (404 si no lo es). Por defecto solo activas."
+      parameters:
+        - name: company
+          in: query
+          description: Empresa (obligatoria).
+          schema: { type: string, format: uuid }
+          required: true
+        - name: include_inactive
+          in: query
+          description: Incluir inactivas.
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: "Árbol."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/CategoryTree" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /catalog/product-categories/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: get_catalog_product_category
+      tags: ["Categorías de productos"]
+      summary: "Detalle de categorías de productos"
+      description: "Alcance: la empresa del registro debe estar en una asignación vigente con `catalog.view_catalog` (una asignación de planta solo ve registros activos). Fuera del alcance: 404; visible sin permiso: 403 (auditado como `catalog.denied`)."
+      responses:
+        "200":
+          description: Registro.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Category" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_catalog_product_category
+      tags: ["Categorías de productos"]
+      summary: "Modificar categorías de productos"
+      description: "Requiere `catalog.manage_categories` con alcance corporativo en la empresa del registro. Empresa y código no cambian. Cada cambio queda auditado con valores anterior y nuevo. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/CategoryWrite" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Category" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/product-categories/{id}/activate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: activate_catalog_product_category
+      tags: ["Categorías de productos"]
+      summary: "Activar categorías de productos"
+      description: "Requiere `catalog.manage_categories` y un motivo de 10 a 500 caracteres. Sin borrado físico. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 500 }
+              required: [reason]
+      responses:
+        "200":
+          description: Estado cambiado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Category" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/product-categories/{id}/deactivate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: deactivate_catalog_product_category
+      tags: ["Categorías de productos"]
+      summary: "Desactivar categorías de productos"
+      description: "Requiere `catalog.manage_categories` y un motivo de 10 a 500 caracteres. Sin borrado físico. Requiere la cabecera `X-CSRFToken`. 409 `has_active_children` si tiene hijas activas."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 500 }
+              required: [reason]
+      responses:
+        "200":
+          description: Estado cambiado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Category" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/product-categories/{id}/history/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: history_catalog_product_category
+      tags: ["Categorías de productos"]
+      summary: "Historial de categorías de productos"
+      description: "Auditoría inmutable del registro, del más reciente al más antiguo. Requiere `catalog.view_history` en la empresa (o planta) del registro."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/CatalogHistoryEvent" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /catalog/materials/:
+    get:
+      operationId: list_catalog_materials
+      tags: [Materiales]
+      summary: Lista de materiales
+      description: "Alcance: la empresa del registro debe estar en una asignación vigente con `catalog.view_catalog` (una asignación de planta solo ve registros activos). Fuera del alcance: 404; visible sin permiso: 403 (auditado como `catalog.denied`)."
+      parameters:
+        - name: is_active
+          in: query
+          description: "`true` activos, `false` inactivos. Una asignación de planta solo ve activos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial por código o nombre (máximo 100 caracteres)."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - name: company
+          in: query
+          description: Empresa.
+          schema: { type: string, format: uuid }
+        - name: category
+          in: query
+          description: "Categoría."
+          schema: { type: string, format: uuid }
+        - name: base_uom
+          in: query
+          description: Unidad base.
+          schema: { type: string, format: uuid }
+        - name: lot_control
+          in: query
+          description: Control de lote.
+          schema: { type: boolean }
+        - name: expiry_control
+          in: query
+          description: Control de vencimiento.
+          schema: { type: boolean }
+        - name: material_type
+          in: query
+          description: "raw_material, packaging, consumable, semi_finished u other."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "`code`, `name`, `category`, `material_type`, `is_active`, `created_at`, `updated_at`."
+          schema: { type: string }
+      responses:
+        "200":
+          description: "Página."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Material" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_catalog_material
+      tags: [Materiales]
+      summary: Crear material
+      description: "Requiere `catalog.manage_materials` con alcance corporativo. Unidades y categoría activas y de la empresa. Empresa inactiva: 409 `inactive_company`. Código duplicado: 409. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/MaterialWrite" }
+      responses:
+        "201":
+          description: Creado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Material" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/materials/export/:
+    get:
+      operationId: export_catalog_materials
+      tags: [Materiales]
+      summary: Exportar materiales (CSV)
+      description: "Requiere `catalog.export_catalog` con alcance corporativo en la empresa (obligatoria; fuera del alcance: 404). Acepta los mismos filtros que la lista. Columnas del importador, para editar y volver a importar; incluye el primer código alterno vigente. UTF-8 con BOM; celdas que empiezan con `=`, `+`, `-`, `@`, tabulador o retorno se neutralizan con un apóstrofo. Máximo 10.000 filas (configurable con `CATALOG_EXPORT_MAX_ROWS`): por encima responde 400. Límite de 10 exportaciones por minuto (429). Cada exportación, correcta o fallida, queda en la auditoría como `catalog.exported`; un rechazo por permiso, como `catalog.denied`."
+      parameters:
+        - { name: company, in: query, required: true, description: "Empresa.", schema: { type: string, format: uuid } }
+        - { name: search, in: query, description: "Código o nombre.", schema: { type: string } }
+        - { name: is_active, in: query, description: "Estado.", schema: { type: boolean } }
+        - { name: category, in: query, description: "Categoría.", schema: { type: string, format: uuid } }
+        - { name: base_uom, in: query, description: "Unidad base.", schema: { type: string, format: uuid } }
+        - { name: lot_control, in: query, description: "Control de lote.", schema: { type: boolean } }
+        - { name: expiry_control, in: query, description: "Control de vencimiento.", schema: { type: boolean } }
+        - { name: material_type, in: query, description: "Tipo de material.", schema: { type: string } }
+        - { name: ordering, in: query, description: "Mismo orden que la lista.", schema: { type: string } }
+      responses:
+        "200":
+          description: Archivo CSV.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            text/csv:
+              schema: { type: string }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "429": { "$ref": "#/components/responses/TooManyRequests" }
+  /catalog/materials/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: get_catalog_material
+      tags: [Materiales]
+      summary: Detalle de materiales
+      description: "Alcance: la empresa del registro debe estar en una asignación vigente con `catalog.view_catalog` (una asignación de planta solo ve registros activos). Fuera del alcance: 404; visible sin permiso: 403 (auditado como `catalog.denied`)."
+      responses:
+        "200":
+          description: Registro.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Material" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_catalog_material
+      tags: [Materiales]
+      summary: Modificar materiales
+      description: "Requiere `catalog.manage_materials` con alcance corporativo en la empresa del registro. Empresa y código no cambian. Cada cambio queda auditado con valores anterior y nuevo. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/MaterialWrite" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Material" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/materials/{id}/activate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: activate_catalog_material
+      tags: [Materiales]
+      summary: Activar materiales
+      description: "Requiere `catalog.manage_materials` y un motivo de 10 a 500 caracteres. Sin borrado físico. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 500 }
+              required: [reason]
+      responses:
+        "200":
+          description: Estado cambiado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Material" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/materials/{id}/deactivate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: deactivate_catalog_material
+      tags: [Materiales]
+      summary: Desactivar materiales
+      description: "Requiere `catalog.manage_materials` y un motivo de 10 a 500 caracteres. Sin borrado físico. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 500 }
+              required: [reason]
+      responses:
+        "200":
+          description: Estado cambiado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Material" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/materials/{id}/history/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: history_catalog_material
+      tags: [Materiales]
+      summary: Historial de materiales
+      description: "Auditoría inmutable del registro, del más reciente al más antiguo. Requiere `catalog.view_history` en la empresa (o planta) del registro."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/CatalogHistoryEvent" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /catalog/materials/{id}/alternate-codes/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: list_catalog_material_alternate_codes
+      tags: [Materiales]
+      summary: "Códigos alternos"
+      description: "Alcance: la empresa del registro debe estar en una asignación vigente con `catalog.view_catalog` (una asignación de planta solo ve registros activos). Fuera del alcance: 404; visible sin permiso: 403 (auditado como `catalog.denied`)."
+      parameters:
+        - name: is_active
+          in: query
+          description: Estado.
+          schema: { type: boolean }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/AlternateCode" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    post:
+      operationId: create_catalog_material_alternate_code
+      tags: [Materiales]
+      summary: "Crear código alterno"
+      description: "Requiere `catalog.manage_materials`. Sin vigencias activas superpuestas para el mismo sistema y código (sin distinguir mayúsculas) en la empresa y el tipo: 409 `alternate_code_overlap` (restricción de exclusión en PostgreSQL). Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AlternateCodeWrite" }
+      responses:
+        "201":
+          description: Creado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/AlternateCode" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/products/:
+    get:
+      operationId: list_catalog_products
+      tags: [Productos]
+      summary: Lista de productos
+      description: "Alcance: la empresa del registro debe estar en una asignación vigente con `catalog.view_catalog` (una asignación de planta solo ve registros activos). Fuera del alcance: 404; visible sin permiso: 403 (auditado como `catalog.denied`)."
+      parameters:
+        - name: is_active
+          in: query
+          description: "`true` activos, `false` inactivos. Una asignación de planta solo ve activos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial por código o nombre (máximo 100 caracteres)."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - name: company
+          in: query
+          description: Empresa.
+          schema: { type: string, format: uuid }
+        - name: category
+          in: query
+          description: "Categoría."
+          schema: { type: string, format: uuid }
+        - name: base_uom
+          in: query
+          description: Unidad base.
+          schema: { type: string, format: uuid }
+        - name: lot_control
+          in: query
+          description: Control de lote.
+          schema: { type: boolean }
+        - name: expiry_control
+          in: query
+          description: Control de vencimiento.
+          schema: { type: boolean }
+        - name: ordering
+          in: query
+          description: "`code`, `name`, `category`, `is_active`, `created_at`, `updated_at`."
+          schema: { type: string }
+      responses:
+        "200":
+          description: "Página."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Product" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_catalog_product
+      tags: [Productos]
+      summary: Crear product
+      description: "Requiere `catalog.manage_products` con alcance corporativo. Unidades y categoría activas y de la empresa. Empresa inactiva: 409 `inactive_company`. Código duplicado: 409. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ProductWrite" }
+      responses:
+        "201":
+          description: Creado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Product" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/products/export/:
+    get:
+      operationId: export_catalog_products
+      tags: [Productos]
+      summary: Exportar productos (CSV)
+      description: "Requiere `catalog.export_catalog` con alcance corporativo en la empresa (obligatoria; fuera del alcance: 404). Acepta los mismos filtros que la lista. Columnas del importador, para editar y volver a importar; incluye el primer código alterno vigente. UTF-8 con BOM; celdas que empiezan con `=`, `+`, `-`, `@`, tabulador o retorno se neutralizan con un apóstrofo. Máximo 10.000 filas (configurable con `CATALOG_EXPORT_MAX_ROWS`): por encima responde 400. Límite de 10 exportaciones por minuto (429). Cada exportación, correcta o fallida, queda en la auditoría como `catalog.exported`; un rechazo por permiso, como `catalog.denied`."
+      parameters:
+        - { name: company, in: query, required: true, description: "Empresa.", schema: { type: string, format: uuid } }
+        - { name: search, in: query, description: "Código o nombre.", schema: { type: string } }
+        - { name: is_active, in: query, description: "Estado.", schema: { type: boolean } }
+        - { name: category, in: query, description: "Categoría.", schema: { type: string, format: uuid } }
+        - { name: base_uom, in: query, description: "Unidad base.", schema: { type: string, format: uuid } }
+        - { name: lot_control, in: query, description: "Control de lote.", schema: { type: boolean } }
+        - { name: expiry_control, in: query, description: "Control de vencimiento.", schema: { type: boolean } }
+        - { name: ordering, in: query, description: "Mismo orden que la lista.", schema: { type: string } }
+      responses:
+        "200":
+          description: Archivo CSV.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            text/csv:
+              schema: { type: string }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "429": { "$ref": "#/components/responses/TooManyRequests" }
+  /catalog/products/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: get_catalog_product
+      tags: [Productos]
+      summary: Detalle de productos
+      description: "Alcance: la empresa del registro debe estar en una asignación vigente con `catalog.view_catalog` (una asignación de planta solo ve registros activos). Fuera del alcance: 404; visible sin permiso: 403 (auditado como `catalog.denied`)."
+      responses:
+        "200":
+          description: Registro.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Product" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_catalog_product
+      tags: [Productos]
+      summary: Modificar productos
+      description: "Requiere `catalog.manage_products` con alcance corporativo en la empresa del registro. Empresa y código no cambian. Cada cambio queda auditado con valores anterior y nuevo. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ProductWrite" }
+      responses:
+        "200":
+          description: Registro actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Product" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/products/{id}/activate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: activate_catalog_product
+      tags: [Productos]
+      summary: Activar productos
+      description: "Requiere `catalog.manage_products` y un motivo de 10 a 500 caracteres. Sin borrado físico. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 500 }
+              required: [reason]
+      responses:
+        "200":
+          description: Estado cambiado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Product" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/products/{id}/deactivate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: deactivate_catalog_product
+      tags: [Productos]
+      summary: Desactivar productos
+      description: "Requiere `catalog.manage_products` y un motivo de 10 a 500 caracteres. Sin borrado físico. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 500 }
+              required: [reason]
+      responses:
+        "200":
+          description: Estado cambiado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Product" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/products/{id}/history/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: history_catalog_product
+      tags: [Productos]
+      summary: Historial de productos
+      description: "Auditoría inmutable del registro, del más reciente al más antiguo. Requiere `catalog.view_history` en la empresa (o planta) del registro."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/CatalogHistoryEvent" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /catalog/products/{id}/alternate-codes/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: list_catalog_product_alternate_codes
+      tags: [Productos]
+      summary: "Códigos alternos"
+      description: "Alcance: la empresa del registro debe estar en una asignación vigente con `catalog.view_catalog` (una asignación de planta solo ve registros activos). Fuera del alcance: 404; visible sin permiso: 403 (auditado como `catalog.denied`)."
+      parameters:
+        - name: is_active
+          in: query
+          description: Estado.
+          schema: { type: boolean }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/AlternateCode" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    post:
+      operationId: create_catalog_product_alternate_code
+      tags: [Productos]
+      summary: "Crear código alterno"
+      description: "Requiere `catalog.manage_products`. Sin vigencias activas superpuestas para el mismo sistema y código (sin distinguir mayúsculas) en la empresa y el tipo: 409 `alternate_code_overlap` (restricción de exclusión en PostgreSQL). Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AlternateCodeWrite" }
+      responses:
+        "201":
+          description: Creado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/AlternateCode" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/alternate-codes/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: get_catalog_alternate_code
+      tags: ["Códigos alternos"]
+      summary: "Detalle de código alterno"
+      description: "Alcance: la empresa del registro debe estar en una asignación vigente con `catalog.view_catalog` (una asignación de planta solo ve registros activos). Fuera del alcance: 404; visible sin permiso: 403 (auditado como `catalog.denied`)."
+      responses:
+        "200":
+          description: Registro.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/AlternateCode" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_catalog_alternate_code
+      tags: ["Códigos alternos"]
+      summary: "Modificar código alterno"
+      description: "Requiere el permiso de gestión del dueño. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AlternateCodeWrite" }
+      responses:
+        "200":
+          description: Actualizado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/AlternateCode" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/alternate-codes/{id}/deactivate/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: deactivate_catalog_alternate_code
+      tags: ["Códigos alternos"]
+      summary: "Desactivar código alterno"
+      description: "Motivo de 10 a 500 caracteres. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 500 }
+              required: [reason]
+      responses:
+        "200":
+          description: Desactivado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/AlternateCode" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/alternate-codes/{id}/history/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    get:
+      operationId: history_catalog_alternate_code
+      tags: ["Códigos alternos"]
+      summary: "Historial de código alterno"
+      description: "Requiere `catalog.view_history`."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/CatalogHistoryEvent" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /catalog/search/:
+    get:
+      operationId: search_catalog
+      tags: ["Búsqueda"]
+      summary: "Búsqueda unificada"
+      description: "Por código, nombre o código alterno vigente, en una empresa visible (404 si no lo es). Hasta 50 resultados; `truncated` indica que hay más."
+      parameters:
+        - name: company
+          in: query
+          description: Empresa (obligatoria).
+          schema: { type: string, format: uuid }
+          required: true
+        - name: q
+          in: query
+          description: De 2 a 100 caracteres.
+          schema: { type: string }
+          required: true
+        - name: type
+          in: query
+          description: "`material`, `product` o `all` (por defecto)."
+          schema: { type: string }
+        - name: include_inactive
+          in: query
+          description: Incluir inactivos (solo con alcance corporativo se ven).
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: Resultados.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/SearchResult" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /catalog/imports/validate/:
+    post:
+      operationId: validate_catalog_import
+      tags: [Importaciones]
+      summary: Cargar y validar CSV
+      description: "Requiere `catalog.import_catalog` y el permiso de gestión del tipo (`manage_materials` o `manage_products`) con alcance corporativo. CSV UTF-8 (con o sin BOM), coma, encabezado con columnas exactas; máximo 5 MiB, 10.000 filas y 32 KiB por línea. La validación no escribe datos maestros. Archivos binarios, comprimidos o mal codificados: 415; demasiado grandes: 413; encabezado inválido o vacío: 400. Empresa fuera del alcance o inexistente: 404 (no se revela si existe); visible sin permiso: 403. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+                company: { type: string, format: uuid }
+                catalog_type: { type: string, enum: [materials, products] }
+              required: [file, company, catalog_type]
+      responses:
+        "201":
+          description: "Importación validada (estado `validated` o `invalid`)."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/CatalogImport" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "413": { "$ref": "#/components/responses/PayloadTooLarge" }
+        "415": { "$ref": "#/components/responses/UnsupportedMediaType" }
+  /catalog/imports/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador de la importación."
+    get:
+      operationId: get_catalog_import
+      tags: [Importaciones]
+      summary: "Estado de la importación"
+      description: "Requiere `catalog.import_catalog` y el permiso de gestión del tipo (`manage_materials` o `manage_products`) con alcance corporativo. Otra empresa: 404. Una validación sin ejecutar vence a las 24 h (configurable)."
+      responses:
+        "200":
+          description: "Importación."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/CatalogImport" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /catalog/imports/{id}/rows/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador de la importación."
+    get:
+      operationId: list_catalog_import_rows
+      tags: [Importaciones]
+      summary: Filas validadas
+      description: "Requiere `catalog.import_catalog` y el permiso de gestión del tipo (`manage_materials` o `manage_products`) con alcance corporativo."
+      parameters:
+        - name: status
+          in: query
+          description: "valid, invalid, created, updated o skipped."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/CatalogImportRow" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /catalog/imports/{id}/execute/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador de la importación."
+    post:
+      operationId: execute_catalog_import
+      tags: [Importaciones]
+      summary: "Ejecutar importación validada"
+      description: "Requiere `catalog.import_catalog` y el permiso de gestión del tipo (`manage_materials` o `manage_products`) con alcance corporativo. Todo o nada en una transacción: verifica el SHA-256 del archivo guardado, bloquea los registros afectados y repite la validación; un cambio posterior a la validación responde 409 `stale_validation` sin escribir nada. Con filas inválidas: 409 `import_invalid`; vencida: 409 `import_expired`. Una solicitud repetida de una importación completada responde 200 con `replayed: true` sin duplicar. Requiere la cabecera `X-CSRFToken`."
+      responses:
+        "200":
+          description: "Importación completada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/CatalogImport" }
+                  - type: object
+                    properties:
+                      replayed: { type: boolean }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/imports/{id}/errors.csv:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador de la importación."
+    get:
+      operationId: download_catalog_import_errors
+      tags: [Importaciones]
+      summary: Descargar errores (CSV)
+      description: "Requiere `catalog.import_catalog` y el permiso de gestión del tipo (`manage_materials` o `manage_products`) con alcance corporativo. CSV UTF-8 con BOM: fila, código, campo, código de error y mensaje. Las celdas que empiezan con `=`, `+`, `-`, `@`, tabulador o retorno se neutralizan con un apóstrofo."
+      responses:
+        "200":
+          description: Archivo CSV.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "404": { "$ref": "#/components/responses/NotFound" }
 components:
   headers:
     XRequestId:
@@ -2907,6 +4600,20 @@ components:
             correlation_id: "5d9cb93f940b48ed841a2ce27d66d830"
     TooManyRequests:
       description: "Demasiados intentos o solicitudes (`locked` o `throttled`)."
+      headers:
+        X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { "$ref": "#/components/schemas/Error" }
+    PayloadTooLarge:
+      description: "Archivo, línea o cantidad de filas por encima del límite (`file_too_large`, `line_too_long`, `too_many_rows`)."
+      headers:
+        X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { "$ref": "#/components/schemas/Error" }
+    UnsupportedMediaType:
+      description: "No es un CSV de texto UTF-8 (`unsupported_format`, `invalid_encoding`)."
       headers:
         X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
       content:
@@ -3627,3 +5334,445 @@ components:
           type: object
           description: "Redactado: contraseñas, tokens, cookies, cabeceras de autorización, claves de sesión y CSRF."
         changes: { type: object, description: "{campo: {before, after}}, redactado." }
+    Dimension:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        minimum_base_value:
+          type: [string, "null"]
+          pattern: "^-?\\d{1,12}(\\.\\d{1,12})?$"
+          description: Decimal como texto (hasta 12 enteros y 12 decimales). Nunca se usa coma flotante.
+    Unit:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        symbol: { type: string }
+        dimension: { type: string }
+        dimension_name: { type: string }
+        factor:
+          type: string
+          pattern: "^-?\\d{1,12}(\\.\\d{1,12})?$"
+          description: Decimal como texto (hasta 12 enteros y 12 decimales). Nunca se usa coma flotante.
+        offset:
+          type: string
+          pattern: "^-?\\d{1,12}(\\.\\d{1,12})?$"
+          description: Decimal como texto (hasta 12 enteros y 12 decimales). Nunca se usa coma flotante.
+        display_decimals: { type: integer }
+        is_base: { type: boolean }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        capabilities:
+          type: object
+          properties:
+            change: { type: boolean }
+            change_status: { type: boolean }
+            view_history: { type: boolean }
+    UnitWrite:
+      type: object
+      properties:
+        code: { type: string, maxLength: 20 }
+        name: { type: string, maxLength: 100 }
+        symbol: { type: string, maxLength: 20 }
+        dimension: { type: string }
+        factor:
+          type: string
+          pattern: "^-?\\d{1,12}(\\.\\d{1,12})?$"
+          description: Decimal como texto (hasta 12 enteros y 12 decimales). Nunca se usa coma flotante.
+        offset:
+          type: string
+          pattern: "^-?\\d{1,12}(\\.\\d{1,12})?$"
+          description: Decimal como texto (hasta 12 enteros y 12 decimales). Nunca se usa coma flotante.
+        display_decimals: { type: integer, minimum: 0, maximum: 12 }
+        is_base: { type: boolean }
+      required: [code, name, symbol, dimension, factor, display_decimals]
+    ConversionResult:
+      type: object
+      properties:
+        value:
+          type: string
+          pattern: "^-?\\d{1,12}(\\.\\d{1,12})?$"
+          description: Decimal como texto (hasta 12 enteros y 12 decimales). Nunca se usa coma flotante.
+        input_value:
+          type: string
+          pattern: "^-?\\d{1,12}(\\.\\d{1,12})?$"
+          description: Decimal como texto (hasta 12 enteros y 12 decimales). Nunca se usa coma flotante.
+        from_uom: { type: string }
+        to_uom: { type: string }
+        display_decimals: { type: integer }
+        dimension: { type: string }
+    Category:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        company_detail:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string }
+            name: { type: string }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        parent: { type: [string, "null"], format: uuid }
+        parent_detail:
+          oneOf:
+            - type: object
+              properties:
+                id: { type: string, format: uuid }
+                code: { type: string }
+                name: { type: string }
+                is_active: { type: boolean }
+            - { type: "null" }
+        sort_order: { type: integer }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        capabilities:
+          type: object
+          properties:
+            change: { type: boolean }
+            change_status: { type: boolean }
+            view_history: { type: boolean }
+    CategoryWrite:
+      type: object
+      properties:
+        company: { type: string, format: uuid }
+        code:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: "^[\\w./-]+$"
+          description: "Letras Unicode, números, `.`, `-`, `_` y `/`, sin espacios. Se recorta y conserva las mayúsculas; único sin distinguir mayúsculas."
+        name: { type: string, minLength: 1, maxLength: 150 }
+        description: { type: string, maxLength: 1000 }
+        parent: { type: [string, "null"], format: uuid }
+        sort_order: { type: integer, minimum: 0 }
+      required: [company, code, name]
+    CategoryNode:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        parent_id: { type: [string, "null"], format: uuid }
+        sort_order: { type: integer }
+        is_active: { type: boolean }
+        children:
+          type: array
+          items: { "$ref": "#/components/schemas/CategoryNode" }
+    CategoryTree:
+      type: object
+      properties:
+        company: { type: string, format: uuid }
+        count: { type: integer }
+        results:
+          type: array
+          items: { "$ref": "#/components/schemas/CategoryNode" }
+    Material:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        company_detail:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string }
+            name: { type: string }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        category: { type: [string, "null"], format: uuid }
+        category_detail:
+          oneOf:
+            - type: object
+              properties:
+                id: { type: string, format: uuid }
+                code: { type: string }
+                name: { type: string }
+                is_active: { type: boolean }
+            - { type: "null" }
+        base_uom: { type: string, format: uuid }
+        base_uom_detail:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string }
+            symbol: { type: string }
+            name: { type: string }
+            is_active: { type: boolean }
+        lot_control: { type: boolean }
+        expiry_control: { type: boolean }
+        shelf_life_days: { type: [integer, "null"] }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+        capabilities:
+          type: object
+          properties:
+            change: { type: boolean }
+            change_status: { type: boolean }
+            manage_alternate_codes: { type: boolean }
+            view_history: { type: boolean }
+        material_type: { type: string, enum: [raw_material, packaging, consumable, semi_finished, other] }
+        material_type_label: { type: string }
+    MaterialWrite:
+      type: object
+      properties:
+        company: { type: string, format: uuid, description: Solo al crear. }
+        code:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: "^[\\w./-]+$"
+          description: "Letras Unicode, números, `.`, `-`, `_` y `/`, sin espacios. Se recorta y conserva las mayúsculas; único sin distinguir mayúsculas. Solo al crear."
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+        category: { type: [string, "null"], format: uuid }
+        base_uom: { type: string, format: uuid }
+        lot_control: { type: boolean }
+        expiry_control: { type: boolean }
+        shelf_life_days:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 36500
+          description: "Obligatoria con `expiry_control`; nula sin él."
+        material_type: { type: string, enum: [raw_material, packaging, consumable, semi_finished, other] }
+      required: [company, code, name, base_uom, material_type]
+    Product:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        company_detail:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string }
+            name: { type: string }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        category: { type: [string, "null"], format: uuid }
+        category_detail:
+          oneOf:
+            - type: object
+              properties:
+                id: { type: string, format: uuid }
+                code: { type: string }
+                name: { type: string }
+                is_active: { type: boolean }
+            - { type: "null" }
+        base_uom: { type: string, format: uuid }
+        base_uom_detail:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string }
+            symbol: { type: string }
+            name: { type: string }
+            is_active: { type: boolean }
+        lot_control: { type: boolean }
+        expiry_control: { type: boolean }
+        shelf_life_days: { type: [integer, "null"] }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+        capabilities:
+          type: object
+          properties:
+            change: { type: boolean }
+            change_status: { type: boolean }
+            manage_alternate_codes: { type: boolean }
+            view_history: { type: boolean }
+        presentation_description: { type: string }
+        presentation_quantity:
+          type: [string, "null"]
+          pattern: "^-?\\d{1,12}(\\.\\d{1,12})?$"
+          description: Decimal como texto (hasta 12 enteros y 12 decimales). Nunca se usa coma flotante.
+        presentation_uom: { type: [string, "null"], format: uuid }
+        presentation_uom_detail:
+          oneOf:
+            - type: object
+              properties:
+                id: { type: string, format: uuid }
+                code: { type: string }
+                symbol: { type: string }
+                name: { type: string }
+                is_active: { type: boolean }
+            - { type: "null" }
+    ProductWrite:
+      type: object
+      properties:
+        company: { type: string, format: uuid, description: Solo al crear. }
+        code:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: "^[\\w./-]+$"
+          description: "Letras Unicode, números, `.`, `-`, `_` y `/`, sin espacios. Se recorta y conserva las mayúsculas; único sin distinguir mayúsculas. Solo al crear."
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+        category: { type: [string, "null"], format: uuid }
+        base_uom: { type: string, format: uuid }
+        lot_control: { type: boolean }
+        expiry_control: { type: boolean }
+        shelf_life_days:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 36500
+          description: "Obligatoria con `expiry_control`; nula sin él."
+        presentation_description: { type: string, maxLength: 200 }
+        presentation_quantity:
+          type: [string, "null"]
+          pattern: "^-?\\d{1,12}(\\.\\d{1,12})?$"
+          description: "Mayor que cero; va junto con `presentation_uom`."
+        presentation_uom: { type: [string, "null"], format: uuid }
+      required: [company, code, name, base_uom]
+    AlternateCode:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        catalog_type: { type: string, enum: [material, product] }
+        owner:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string }
+            name: { type: string }
+            is_active: { type: boolean }
+        system: { type: string }
+        code: { type: string }
+        valid_from: { type: [string, "null"], format: date-time }
+        valid_until: { type: [string, "null"], format: date-time }
+        is_active: { type: boolean }
+        is_current: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        capabilities:
+          type: object
+          properties:
+            change: { type: boolean }
+            change_status: { type: boolean }
+    AlternateCodeWrite:
+      type: object
+      properties:
+        system: { type: string, minLength: 1, maxLength: 50 }
+        code: { type: string, minLength: 1, maxLength: 100 }
+        valid_from:
+          type: [string, "null"]
+          format: date-time
+          description: "Sin valor: desde la creación."
+        valid_until:
+          type: [string, "null"]
+          format: date-time
+          description: "Posterior al inicio; sin valor: sin fin."
+      required: [system, code]
+    SearchResult:
+      type: object
+      properties:
+        company: { type: string, format: uuid }
+        q: { type: string }
+        limit: { type: integer }
+        truncated: { type: boolean }
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              type: { type: string, enum: [material, product] }
+              id: { type: string, format: uuid }
+              code: { type: string }
+              name: { type: string }
+              base_uom:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  code: { type: string }
+                  symbol: { type: string }
+                  name: { type: string }
+                  is_active: { type: boolean }
+              is_active: { type: boolean }
+              match:
+                type: object
+                properties:
+                  field: { type: string, enum: [code, name, alternate_code] }
+                  value: { type: string }
+    CatalogImport:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        company_detail:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string }
+            name: { type: string }
+        catalog_type: { type: string, enum: [materials, products] }
+        original_name: { type: string }
+        size: { type: integer }
+        sha256: { type: string }
+        status:
+          type: string
+          enum: [uploaded, validating, invalid, validated, executing, completed, failed, expired]
+        status_label: { type: string }
+        total_rows: { type: integer }
+        valid_rows: { type: integer }
+        invalid_rows: { type: integer }
+        created_rows: { type: integer }
+        updated_rows: { type: integer }
+        planned_creates: { type: integer }
+        planned_updates: { type: integer }
+        validated_at: { type: [string, "null"], format: date-time }
+        executed_at: { type: [string, "null"], format: date-time }
+        expires_at: { type: [string, "null"], format: date-time }
+        created_by: { type: string }
+        executed_by: { type: string }
+        correlation_id: { type: string }
+        failure_code: { type: string }
+        failure_message: { type: string }
+        created_at: { type: string, format: date-time }
+        capabilities:
+          type: object
+          properties:
+            execute: { type: boolean }
+    CatalogImportRow:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        row_number: { type: integer }
+        identifier: { type: string }
+        status: { type: string, enum: [valid, invalid, created, updated, skipped] }
+        operation: { type: string, enum: ["", create, update] }
+        data: { type: object }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              code: { type: string }
+              message: { type: string }
+    CatalogHistoryEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        action: { type: string }
+        action_label: { type: string }
+        outcome: { type: string, enum: [success, denied, failure] }
+        username: { type: string }
+        reason: { type: string }
+        changes: { type: object, description: "{campo: {before, after}}, redactado." }
+        correlation_id: { type: string }
+        company_id: { type: [string, "null"], format: uuid }

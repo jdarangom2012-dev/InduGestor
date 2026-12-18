@@ -8,6 +8,15 @@ export type Capabilities = {
   export_audit: boolean;
   revoke_sessions: boolean;
   view_organization: boolean;
+  // Catálogo (Sprint 03)
+  view_catalog: boolean;
+  manage_units: boolean;
+  manage_categories: boolean;
+  manage_materials: boolean;
+  manage_products: boolean;
+  import_catalog: boolean;
+  export_catalog: boolean;
+  view_catalog_history: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */

@@ -23,6 +23,8 @@ export const SECURITY_NAV: { label: string; route: Route; icon: typeof Users; vi
 
 export const NO_CAPS: Capabilities = {
   manage_users: false, manage_roles: false, view_audit: false, export_audit: false, revoke_sessions: false, view_organization: false,
+  view_catalog: false, manage_units: false, manage_categories: false, manage_materials: false, manage_products: false,
+  import_catalog: false, export_catalog: false, view_catalog_history: false,
 };
 
 export const control =

@@ -40,6 +40,13 @@ COMPANY_LEVEL_PERMS = frozenset(
         "organization.add_company",
         "security.manage_roles",
         "security.export_audit",
+        # Sprint 03: el catálogo pertenece a la empresa; se administra con alcance corporativo.
+        "catalog.manage_materials",
+        "catalog.manage_products",
+        "catalog.manage_categories",
+        "catalog.manage_units",
+        "catalog.import_catalog",
+        "catalog.export_catalog",
     }
 )
 # Crear empresas no tiene alcance previo: reservado al superusuario.
@@ -247,7 +254,7 @@ SECURITY_PERMS = (
     PERM_REVOKE_SESSIONS,
 )
 # Aplicaciones cuyos permisos se pueden incluir en un rol (catálogo de la matriz).
-ASSIGNABLE_APPS = ("organization", "security")
+ASSIGNABLE_APPS = ("organization", "security", "catalog")
 
 
 class Denied(Exception):

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Factory, Lock, LogOut, Network, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
+import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Factory, Library, Lock, LogOut, Network, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { ORG_NAV } from "../org/navigation";
+import { CATALOG_NAV } from "../pages/catalog/common";
 import { NO_CAPS, SECURITY_NAV } from "../pages/security/common";
 import { href, type Route } from "../router";
 import { ContextSelector } from "./ContextSelector";
@@ -27,6 +28,13 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
   }, [inOrganization]);
   // Seguridad: solo las pantallas que las capacidades del usuario permiten (Django valida cada acción).
   const security = SECURITY_NAV.filter((item) => item.visible(user?.capabilities ?? NO_CAPS));
+  // Catálogos: visibles con `view_catalog` (importaciones, con `import_catalog`).
+  const catalog = CATALOG_NAV.filter((item) => item.visible(user?.capabilities ?? NO_CAPS));
+  const inCatalog = route.startsWith("/catalogos");
+  const [catalogOpen, setCatalogOpen] = useState(inCatalog);
+  useEffect(() => {
+    if (inCatalog) setCatalogOpen(true);
+  }, [inCatalog]);
   const inSecurity = route.startsWith("/seguridad");
   const [securityOpen, setSecurityOpen] = useState(inSecurity);
   useEffect(() => {
@@ -105,6 +113,32 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
                   );
                 })}
               </ul>
+            )}
+            {catalog.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setCatalogOpen((value) => !value)}
+                  aria-expanded={catalogOpen}
+                  aria-controls="nav-catalog"
+                  className={`${link(false)} mt-1 w-full justify-between`}
+                >
+                  <span className="flex items-center gap-3"><Library size={19} aria-hidden="true" />Catálogos</span>
+                  <ChevronDown size={16} className={`transition-transform ${catalogOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                </button>
+                {catalogOpen && (
+                  <ul id="nav-catalog" className="mt-1 space-y-1 border-l border-white/10 pl-3 ml-6">
+                    {catalog.map(({ label, route: target }) => {
+                      const active = route === target;
+                      return (
+                        <li key={target}>
+                          <a href={href(target)} onClick={close} aria-current={active ? "page" : undefined} className={`${link(active)} min-h-10 py-2`}>{label}</a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </>
             )}
           </div>
           {security.length > 0 && (

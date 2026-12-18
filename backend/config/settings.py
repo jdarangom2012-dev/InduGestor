@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.organization",
     "apps.security",
+    "apps.catalog",
 ]
 
 MIDDLEWARE = [
@@ -211,6 +212,7 @@ REST_FRAMEWORK = {
         "password_reset": "5/min",
         "invitation": "10/min",
         "audit_export": "10/min",
+        "catalog_export": "10/min",
     },
     "EXCEPTION_HANDLER": "apps.common.errors.api_exception_handler",
 }
@@ -280,3 +282,8 @@ JAZZMIN_UI_TWEAKS = {
         "success": "btn-success",
     },
 }
+
+# Catálogo (Sprint 03): una validación de importación vence a las N horas sin ejecutarse.
+CATALOG_IMPORT_TTL_HOURS = env.int("CATALOG_IMPORT_TTL_HOURS", default=24)
+# Máximo de filas por exportación CSV de materiales o productos (con los filtros de la lista).
+CATALOG_EXPORT_MAX_ROWS = env.int("CATALOG_EXPORT_MAX_ROWS", default=10_000)
