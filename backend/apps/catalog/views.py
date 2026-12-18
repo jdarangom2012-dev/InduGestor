@@ -5,26 +5,33 @@ Las vistas validan el formato y delegan en ``services`` (escrituras) y en ``acce
 ``catalog.denied``. No hay DELETE: el estado se cambia con ``activate``/``deactivate`` y motivo.
 """
 
+import csv
+import io
 import uuid
 from typing import Any, ClassVar
 
+from django.conf import settings
 from django.db.models import Model, Q, QuerySet
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.audit.models import AuditEvent
+from apps.audit.services import record
+from apps.audit.views import safe_cell
 from apps.common.authentication import SessionAuthentication401
 from apps.common.pagination import StandardPagination
 
 from . import services
-from .access import CatalogAccess, get_access
+from .access import EXPORT, CatalogAccess, get_access
 from .audit import audit_denied
 from .conversion import ConversionError, convert, parse_quantity
 from .models import (
@@ -489,6 +496,77 @@ class ItemViewSet(CatalogViewSet):
     def history_types(self) -> tuple[str, ...]:
         return (self.entity_type,)
 
+    # Solo la exportación tiene límite de frecuencia propio (``catalog_export``).
+    throttle_scope = "catalog_export"
+
+    def get_throttles(self) -> list[Any]:
+        if self.action == "export":
+            return [ScopedRateThrottle()]
+        return super().get_throttles()
+
+    @action(detail=False, methods=["get"], url_path="export")
+    def export(self, request: Request) -> HttpResponse:
+        """CSV con las columnas del importador y los filtros de la lista (empresa obligatoria)."""
+        params = request.query_params
+        if not params.get("company"):
+            raise ValidationError({"company": ["Indica la empresa."]})
+        company_id = parse_uuid("company", params["company"])
+        access = self.access
+        if not access.can_view_company(company_id):
+            raise Http404
+        kind = f"{self.entity_type}s"  # materials | products, como en la importación
+        if not access.can(EXPORT, company_id):
+            audit_denied(request._request, self.entity_type, "export", company_id=company_id)
+            raise PermissionDenied()
+        queryset = self.filter_list(self.base_queryset(), params).select_related(
+            *self.export_select
+        )
+        limit = settings.CATALOG_EXPORT_MAX_ROWS
+        items = list(queryset[: limit + 1])
+        used = {k: v for k, v in params.items() if k not in ("page", "page_size")}
+        if len(items) > limit:
+            record(
+                request._request,
+                AuditEvent.Action.CATALOG_EXPORTED,
+                actor=request.user,
+                entity_type=self.entity_type,
+                company_id=company_id,
+                outcome=AuditEvent.Outcome.FAILURE,
+                catalog_type=kind,
+                filters=used,
+                failure_code="export_too_large",
+            )
+            raise ValidationError(
+                {"company": [f"La exportación supera {limit} filas. Acota los filtros."]}
+            )
+        alternates = current_alternates(self.entity_type, items)
+        buffer = io.StringIO()
+        buffer.write("\ufeff")  # BOM: las hojas de cálculo abren el UTF-8 correctamente.
+        writer = csv.writer(buffer, lineterminator="\r\n")
+        columns = EXPORT_COLUMNS[kind]
+        writer.writerow(columns)
+        for item in items:
+            row = export_row(item, alternates.get(item.pk))
+            writer.writerow([safe_cell(row.get(column, "")) for column in columns])
+        record(
+            request._request,
+            AuditEvent.Action.CATALOG_EXPORTED,
+            actor=request.user,
+            entity_type=self.entity_type,
+            company_id=company_id,
+            catalog_type=kind,
+            filters=used,
+            rows=len(items),
+        )
+        stamp = timezone.now().strftime("%Y%m%d-%H%M%S")
+        response = HttpResponse(buffer.getvalue(), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="{kind}-{stamp}.csv"'
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "no-store"
+        return response
+
+    export_select: ClassVar[list[str]] = ["base_uom", "category"]
+
     @action(detail=True, methods=["get", "post"], url_path="alternate-codes")
     def alternate_codes(self, request: Request, pk: str | None = None) -> Response:
         item = self.get_object()
@@ -541,6 +619,85 @@ class ProductViewSet(ItemViewSet):
     entity_type = "product"
     serializer_class = ProductSerializer
     select = [*ItemViewSet.select, "presentation_uom"]
+    export_select = [*ItemViewSet.export_select, "presentation_uom"]
+
+
+# --- Exportación --------------------------------------------------------------------------------
+
+EXPORT_COLUMNS = {
+    "materials": [
+        "code",
+        "name",
+        "base_uom",
+        "material_type",
+        "lot_control",
+        "expiry_control",
+        "description",
+        "category_code",
+        "shelf_life_days",
+        "alternate_system",
+        "alternate_code",
+    ],
+    "products": [
+        "code",
+        "name",
+        "base_uom",
+        "lot_control",
+        "expiry_control",
+        "description",
+        "category_code",
+        "shelf_life_days",
+        "presentation_description",
+        "presentation_quantity",
+        "presentation_uom",
+        "alternate_system",
+        "alternate_code",
+    ],
+}
+
+
+def current_alternates(owner_field: str, items: list[Any]) -> dict[Any, AlternateCode]:
+    """Primer código alterno vigente de cada registro (por sistema y código), en una consulta."""
+    if not items:
+        return {}
+    from .search import current_codes
+
+    result: dict[Any, AlternateCode] = {}
+    codes = AlternateCode.objects.filter(
+        current_codes(timezone.now()), **{f"{owner_field}__in": items}
+    ).order_by("system", "code", "id")
+    for code in codes:
+        result.setdefault(getattr(code, f"{owner_field}_id"), code)
+    return result
+
+
+def _decimal(value: Any) -> str:
+    if value is None:
+        return ""
+    text = format(value, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def export_row(item: Any, alternate: AlternateCode | None) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "code": item.code,
+        "name": item.name,
+        "base_uom": item.base_uom.code,
+        "lot_control": "true" if item.lot_control else "false",
+        "expiry_control": "true" if item.expiry_control else "false",
+        "description": item.description,
+        "category_code": item.category.code if item.category_id else "",
+        "shelf_life_days": item.shelf_life_days or "",
+        "alternate_system": alternate.system if alternate else "",
+        "alternate_code": alternate.code if alternate else "",
+    }
+    if isinstance(item, Material):
+        row["material_type"] = item.material_type
+    else:
+        row["presentation_description"] = item.presentation_description
+        row["presentation_quantity"] = _decimal(item.presentation_quantity)
+        row["presentation_uom"] = item.presentation_uom.code if item.presentation_uom_id else ""
+    return row
 
 
 class AlternateCodeViewSet(CatalogViewSet):

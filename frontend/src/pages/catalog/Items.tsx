@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { Eye, Pencil, Plus, Power } from "lucide-react";
+import { Download, Eye, Pencil, Plus, Power } from "lucide-react";
 import { ApiError, api } from "../../api/client";
 import type { AlternateCode, CatalogItem, CategoryTree, CategoryNode, Page, Unit } from "../../api/catalog";
-import { MATERIAL_TYPES, orNull } from "../../api/catalog";
+import { downloadFile, MATERIAL_TYPES, orNull } from "../../api/catalog";
 import { formatDateTime, isoToLocal, localToIso } from "../../api/security";
 import { Alert } from "../../components/Alert";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -37,6 +37,8 @@ export function Items({ kind, params }: { kind: ItemKind; params: URLSearchParam
   const [editing, setEditing] = useState<CatalogItem | "new" | null>(null);
   const [status, setStatus] = useState<CatalogItem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<ApiError | null>(null);
+  const [exporting, setExporting] = useState(false);
   const filters = {
     company: company.id,
     search: params.get("buscar") ?? "",
@@ -74,15 +76,35 @@ export function Items({ kind, params }: { kind: ItemKind; params: URLSearchParam
     setNotice(message);
     setTick((t) => t + 1);
   };
+  const runExport = async () => {
+    setExporting(true);
+    setExportError(null);
+    setNotice(null);
+    try {
+      const query = buildQuery(`${config.endpoint}export/`, filters, { page: 1, pageSize: 25, ordering: paging.ordering }).replace(/&page=1&page_size=25$/, "");
+      const name = await downloadFile(query, `${kind}s.csv`);
+      setNotice(`Se descargó ${name}. La exportación quedó registrada en la auditoría.`);
+    } catch (reason) {
+      setExportError(reason instanceof ApiError ? reason : new ApiError(0, String(reason)));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <CatalogLayout
       route={config.route}
       title={config.title}
       description={`Maestro de ${config.title.toLowerCase()} de la empresa. Los códigos son únicos sin distinguir mayúsculas. Sin inventarios ni lotes reales: solo las políticas.`}
-      actions={caps[config.manage] && company.id && <Button type="button" onClick={() => setEditing("new")}><Plus size={17} aria-hidden="true" />Nuevo {config.one}</Button>}
+      actions={company.id && (caps[config.manage] || caps.export_catalog) && (
+        <>
+          {caps.export_catalog && <Button type="button" variant="secondary" onClick={() => void runExport()} disabled={exporting}><Download size={17} aria-hidden="true" />{exporting ? "Exportando…" : "Exportar CSV"}</Button>}
+          {caps[config.manage] && <Button type="button" onClick={() => setEditing("new")}><Plus size={17} aria-hidden="true" />Nuevo {config.one}</Button>}
+        </>
+      )}
     >
       {notice && <div className="mb-4"><Alert tone="success">{notice}</Alert></div>}
+      {exportError && <div className="mb-4"><Alert tone="danger">{exportError.message}</Alert></div>}
       <FilterBar label={`Filtrar ${config.title.toLowerCase()}`}>
         <CompanySelect value={company.id} companies={company.companies} />
         <SearchField value={filters.search} placeholder="Código o nombre" />

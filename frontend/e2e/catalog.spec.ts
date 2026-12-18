@@ -91,6 +91,10 @@ test("administrador corporativo: unidades, árboles, materiales, productos, impo
   await page.getByRole("search", { name: "Filtrar materiales" }).getByRole("searchbox").fill(`M${RUN}`);
   await expect(page).toHaveURL(new RegExp(`buscar=M${RUN}`));
   await expect(page.getByRole("row", { name: new RegExp(`M${RUN}`) }).getByText("Vence (120 d)")).toBeVisible();
+  const exported = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exportar CSV" }).click();
+  expect((await exported).suggestedFilename()).toMatch(/^materials-.*\.csv$/);
+  await expect(page.getByText(/La exportación quedó registrada/)).toBeVisible();
 
   // Producto con presentación y código alterno; la búsqueda lo encuentra por el código alterno.
   await page.goto("/#/catalogos/productos");
@@ -165,6 +169,7 @@ test("administrador de planta: consulta el catálogo pero no lo modifica", async
   await expect(page.getByRole("heading", { level: 1, name: "Materiales" })).toBeVisible();
   await expect(page.getByRole("row", { name: /HAR-001/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Nuevo material" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Exportar CSV" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Editar / })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Secciones del catálogo" }).getByRole("link", { name: "Importaciones" })).toHaveCount(0);
   await page.goto("/#/catalogos/importaciones");

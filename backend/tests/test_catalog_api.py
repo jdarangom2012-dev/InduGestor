@@ -5,7 +5,7 @@ import pytest
 from apps.audit.models import AuditEvent
 from apps.catalog.models import AlternateCode, Material, Product
 
-from .catalog_support import REASON, material, pcat, seed_roles, unit
+from .catalog_support import REASON, material, mcat, pcat, product, seed_roles, unit
 from .conftest import client_for, make_user
 
 pytestmark = pytest.mark.django_db
@@ -325,3 +325,67 @@ def test_superuser_creates_unit(admin_client) -> None:  # type: ignore[no-untype
     assert created.status_code == 201, created.json()
     assert created.json()["factor"] == "0.453592370000"
     assert Material.objects.count() == 0 and Product.objects.count() == 0
+
+
+# --- Exportación CSV (confirmada por el orquestador el 2026-12-16) -----------------------------
+
+
+def test_export_uses_importer_columns_filters_and_audit(corp, org) -> None:  # type: ignore[no-untyped-def]
+    a = org["a"]
+    cat = mcat(a, "MP")
+    first = material(a, "EXP-1", category=cat, expiry_control=True, shelf_life_days=30)
+    material(a, "EXP-2", material_type="packaging")
+    material(org["b"], "EXP-B")
+    AlternateCode.objects.create(
+        company=a, catalog_type="material", material=first, system="ERP", code="=CMD"
+    )
+    response = corp.get(
+        f"{BASE}/materials/export/", {"company": str(a.pk), "material_type": "raw_material"}
+    )
+    assert response.status_code == 200
+    assert response["Content-Disposition"].startswith('attachment; filename="materials-')
+    lines = response.content.decode("utf-8-sig").splitlines()
+    assert lines[0] == (
+        "code,name,base_uom,material_type,lot_control,expiry_control,description,"
+        "category_code,shelf_life_days,alternate_system,alternate_code"
+    )
+    assert len(lines) == 2
+    assert lines[1].startswith("EXP-1,Material EXP-1,kg,raw_material,false,true,,MP,30,ERP,")
+    assert lines[1].endswith("'=CMD")  # inyección CSV neutralizada
+    event = AuditEvent.objects.get(action="catalog.exported")
+    assert event.company_id == a.pk and event.details["rows"] == 1
+
+
+def test_export_roundtrips_through_importer(corp, org) -> None:  # type: ignore[no-untyped-def]
+    from apps.catalog.imports.service import build_plans, parse_file
+
+    a = org["a"]
+    product(
+        a,
+        "P-EXP",
+        presentation_description="Caja",
+        presentation_quantity="12.5",
+        presentation_uom=unit("ea"),
+    )
+    content = corp.get(f"{BASE}/products/export/", {"company": str(a.pk)}).content
+    plans, _ = build_plans(a.pk, "products", parse_file("products", content))
+    assert [plan.valid for plan in plans] == [True]
+    assert plans[0].operation == "update"
+    assert plans[0].data["presentation_quantity"] == "12.5"
+
+
+def test_export_permissions_and_isolation(corp, plant, org) -> None:  # type: ignore[no-untyped-def]
+    assert corp.get(f"{BASE}/materials/export/").status_code == 400
+    assert corp.get(f"{BASE}/materials/export/", {"company": str(org["b"].pk)}).status_code == 404
+    denied = plant.get(f"{BASE}/products/export/", {"company": str(org["a"].pk)})
+    assert denied.status_code == 403
+    assert AuditEvent.objects.filter(action="catalog.denied").exists()
+
+
+def test_export_limit(corp, org, settings) -> None:  # type: ignore[no-untyped-def]
+    settings.CATALOG_EXPORT_MAX_ROWS = 1
+    material(org["a"], "L-1")
+    material(org["a"], "L-2")
+    response = corp.get(f"{BASE}/materials/export/", {"company": str(org["a"].pk)})
+    assert response.status_code == 400
+    assert AuditEvent.objects.get(action="catalog.exported").outcome == "failure"

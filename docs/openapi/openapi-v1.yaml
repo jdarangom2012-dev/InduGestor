@@ -3676,6 +3676,35 @@ paths:
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
         "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/materials/export/:
+    get:
+      operationId: export_catalog_materials
+      tags: [Materiales]
+      summary: Exportar materiales (CSV)
+      description: "Requiere `catalog.export_catalog` con alcance corporativo en la empresa (obligatoria; fuera del alcance: 404). Acepta los mismos filtros que la lista. Columnas del importador, para editar y volver a importar; incluye el primer código alterno vigente. UTF-8 con BOM; celdas que empiezan con `=`, `+`, `-`, `@`, tabulador o retorno se neutralizan con un apóstrofo. Máximo 10.000 filas (configurable con `CATALOG_EXPORT_MAX_ROWS`): por encima responde 400. Límite de 10 exportaciones por minuto (429). Cada exportación, correcta o fallida, queda en la auditoría como `catalog.exported`; un rechazo por permiso, como `catalog.denied`."
+      parameters:
+        - { name: company, in: query, required: true, description: "Empresa.", schema: { type: string, format: uuid } }
+        - { name: search, in: query, description: "Código o nombre.", schema: { type: string } }
+        - { name: is_active, in: query, description: "Estado.", schema: { type: boolean } }
+        - { name: category, in: query, description: "Categoría.", schema: { type: string, format: uuid } }
+        - { name: base_uom, in: query, description: "Unidad base.", schema: { type: string, format: uuid } }
+        - { name: lot_control, in: query, description: "Control de lote.", schema: { type: boolean } }
+        - { name: expiry_control, in: query, description: "Control de vencimiento.", schema: { type: boolean } }
+        - { name: material_type, in: query, description: "Tipo de material.", schema: { type: string } }
+        - { name: ordering, in: query, description: "Mismo orden que la lista.", schema: { type: string } }
+      responses:
+        "200":
+          description: Archivo CSV.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            text/csv:
+              schema: { type: string }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "429": { "$ref": "#/components/responses/TooManyRequests" }
   /catalog/materials/{id}/:
     parameters:
       - name: id
@@ -3965,6 +3994,34 @@ paths:
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
         "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/products/export/:
+    get:
+      operationId: export_catalog_products
+      tags: [Productos]
+      summary: Exportar productos (CSV)
+      description: "Requiere `catalog.export_catalog` con alcance corporativo en la empresa (obligatoria; fuera del alcance: 404). Acepta los mismos filtros que la lista. Columnas del importador, para editar y volver a importar; incluye el primer código alterno vigente. UTF-8 con BOM; celdas que empiezan con `=`, `+`, `-`, `@`, tabulador o retorno se neutralizan con un apóstrofo. Máximo 10.000 filas (configurable con `CATALOG_EXPORT_MAX_ROWS`): por encima responde 400. Límite de 10 exportaciones por minuto (429). Cada exportación, correcta o fallida, queda en la auditoría como `catalog.exported`; un rechazo por permiso, como `catalog.denied`."
+      parameters:
+        - { name: company, in: query, required: true, description: "Empresa.", schema: { type: string, format: uuid } }
+        - { name: search, in: query, description: "Código o nombre.", schema: { type: string } }
+        - { name: is_active, in: query, description: "Estado.", schema: { type: boolean } }
+        - { name: category, in: query, description: "Categoría.", schema: { type: string, format: uuid } }
+        - { name: base_uom, in: query, description: "Unidad base.", schema: { type: string, format: uuid } }
+        - { name: lot_control, in: query, description: "Control de lote.", schema: { type: boolean } }
+        - { name: expiry_control, in: query, description: "Control de vencimiento.", schema: { type: boolean } }
+        - { name: ordering, in: query, description: "Mismo orden que la lista.", schema: { type: string } }
+      responses:
+        "200":
+          description: Archivo CSV.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            text/csv:
+              schema: { type: string }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "429": { "$ref": "#/components/responses/TooManyRequests" }
   /catalog/products/{id}/:
     parameters:
       - name: id
