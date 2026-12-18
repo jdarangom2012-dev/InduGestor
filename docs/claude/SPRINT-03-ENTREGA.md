@@ -292,4 +292,5 @@ El guion se automatizó en `e2e/catalog.spec.ts` (Chrome) sobre `seed_organizati
 
 ## 16. Commit final y enlace al PR
 
-Se completa al abrir el PR: ver el último commit de la rama y el PR hacia `main` (sin fusionar).
+- Commits de la rama: `2cb94f1`, `388f3af` y `0ddf37c` (más este enlace).
+- PR hacia `main`, sin fusionar: https://github.com/jdarangom2012-dev/InduGestor/pull/6
