@@ -67,8 +67,9 @@ def test_demo_is_idempotent_valid_and_has_no_secrets(monkeypatch: pytest.MonkeyP
     report = configuration.validate(configuration.load_plant(plant))
     assert report.valid, report.errors
     assert PlantConfiguration.objects.get(plant=plant).dirty
-    # El ingeniero queda sin rol: se asigna con el flujo existente de Seguridad.
-    assert not RoleAssignment.objects.filter(user__username="ingenieria.a").exists()
+    # El rol de ingeniería no se entrega: se asigna con el flujo existente de Seguridad.
+    roles = RoleAssignment.objects.filter(user__username="ingenieria.a")
+    assert [item.role.group.name for item in roles] == ["Operario"]
     assert RoleAssignment.objects.filter(user__username="operario.a", plant=plant).count() == 1
     dump = serializers.serialize(
         "json", [*Equipment.objects.all(), *DeviceDefinition.objects.all()]

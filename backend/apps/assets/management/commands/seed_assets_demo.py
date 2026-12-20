@@ -7,8 +7,9 @@ aislamiento. Es idempotente y no contiene direcciones, credenciales ni contrase�
 
 Crea dos usuarios con contraseña tomada de ``DEMO_USER_PASSWORD`` o generada:
 
-- ``ingenieria.a``: sin rol. El de «Ingeniero de automatización» se asigna desde Seguridad,
-  con el flujo existente (paso 1 de la demostración).
+- ``ingenieria.a``: solo Operario en la Planta Norte, para que el administrador corporativo lo
+  encuentre (un usuario sin roles no es visible para él). El rol «Ingeniero de automatización»
+  se asigna desde Seguridad, con el flujo existente (paso 1 de la demostración).
 - ``operario.a``: rol Operario en la Planta Norte.
 """
 
@@ -92,7 +93,7 @@ EQUIPMENT = [
     ("EM-103", "Empacadora", "EMPACADORA", None, "high", {"CABEZALES": (4, None)}),
 ]
 USERS = [
-    ("ingenieria.a", "Ingeniería de Automatización A", None),
+    ("ingenieria.a", "Ingeniería de Automatización A", "Operario"),
     ("operario.a", "Operación Planta Norte", "Operario"),
 ]
 
@@ -252,8 +253,6 @@ class Command(BaseCommand):
                 self.stdout.write(f"  usuario: {username}")
                 if not shared:
                     self.stdout.write(f"  contraseña (solo se muestra ahora): {password}")
-            if role_name is None:
-                continue
             role = Role.objects.get(group__name=role_name)
             if not RoleAssignment.objects.filter(
                 user=user, role=role, plant=plant, status="active"
