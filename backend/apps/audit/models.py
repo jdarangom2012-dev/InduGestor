@@ -82,6 +82,68 @@ class AuditEvent(models.Model):
         IMPORT_FAILED = "catalog.import_failed", "Importación fallida"
         CATALOG_EXPORTED = "catalog.exported", "Exportación de catálogo"
         CATALOG_DENIED = "catalog.denied", "Operación de catálogo rechazada"
+        # Sprint 04: recursos industriales.
+        EQUIPMENT_TYPE_CREATED = "assets.equipment_type_created", "Tipo de equipo creado"
+        EQUIPMENT_TYPE_UPDATED = "assets.equipment_type_updated", "Tipo de equipo modificado"
+        EQUIPMENT_TYPE_ACTIVATED = "assets.equipment_type_activated", "Tipo de equipo activado"
+        EQUIPMENT_TYPE_DEACTIVATED = (
+            "assets.equipment_type_deactivated",
+            "Tipo de equipo desactivado",
+        )
+        TYPE_CAPABILITY_CREATED = "assets.type_capability_created", "Definición de capacidad creada"
+        TYPE_CAPABILITY_UPDATED = (
+            "assets.type_capability_updated",
+            "Definición de capacidad modificada",
+        )
+        TYPE_CAPABILITY_ACTIVATED = (
+            "assets.type_capability_activated",
+            "Definición de capacidad activada",
+        )
+        TYPE_CAPABILITY_DEACTIVATED = (
+            "assets.type_capability_deactivated",
+            "Definición de capacidad desactivada",
+        )
+        EQUIPMENT_CREATED = "assets.equipment_created", "Equipo creado"
+        EQUIPMENT_UPDATED = "assets.equipment_updated", "Equipo modificado"
+        EQUIPMENT_TRANSITIONED = "assets.equipment_transitioned", "Cambio de estado de equipo"
+        EDGE_NODE_CREATED = "assets.edge_node_created", "Nodo edge creado"
+        EDGE_NODE_UPDATED = "assets.edge_node_updated", "Nodo edge modificado"
+        EDGE_NODE_TRANSITIONED = "assets.edge_node_transitioned", "Cambio de estado de nodo edge"
+        DEVICE_CREATED = "assets.device_created", "Dispositivo lógico creado"
+        DEVICE_UPDATED = "assets.device_updated", "Dispositivo lógico modificado"
+        DEVICE_TRANSITIONED = "assets.device_transitioned", "Cambio de estado de dispositivo lógico"
+        CAPABILITIES_REPLACED = "assets.capabilities_replaced", "Capacidades de equipo reemplazadas"
+        DEVICE_ASSOCIATION_CREATED = (
+            "assets.device_association_created",
+            "Asociación de dispositivo creada",
+        )
+        DEVICE_ASSOCIATION_UPDATED = (
+            "assets.device_association_updated",
+            "Asociación de dispositivo modificada",
+        )
+        DEVICE_ASSOCIATION_DEACTIVATED = (
+            "assets.device_association_deactivated",
+            "Asociación de dispositivo desactivada",
+        )
+        SIGNAL_CREATED = "assets.signal_created", "Señal lógica creada"
+        SIGNAL_UPDATED = "assets.signal_updated", "Señal lógica modificada"
+        SIGNAL_ACTIVATED = "assets.signal_activated", "Señal lógica activada"
+        SIGNAL_DEACTIVATED = "assets.signal_deactivated", "Señal lógica desactivada"
+        STATE_MAPPING_CREATED = "assets.state_mapping_created", "Mapeo de estado creado"
+        STATE_MAPPING_UPDATED = "assets.state_mapping_updated", "Mapeo de estado modificado"
+        STATE_MAPPING_DEACTIVATED = (
+            "assets.state_mapping_deactivated",
+            "Mapeo de estado desactivado",
+        )
+        CONFIGURATION_VALIDATED = (
+            "assets.configuration_validated",
+            "Configuración de planta validada",
+        )
+        CONFIGURATION_PUBLISHED = (
+            "assets.configuration_published",
+            "Configuración de planta publicada",
+        )
+        ASSETS_DENIED = "assets.denied", "Operación de recursos rechazada"
 
     class Outcome(models.TextChoices):
         SUCCESS = "success", "Éxito"

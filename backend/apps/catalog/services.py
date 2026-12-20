@@ -29,7 +29,7 @@ from apps.organization.models import Company
 from . import access as perms
 from .access import CatalogAccess
 from .audit import audit, changes_between, snapshot
-from .dependencies import protected_dependencies
+from .dependencies import external_unit_usage, protected_dependencies
 from .models import (
     AlternateCode,
     CatalogItem,
@@ -169,6 +169,7 @@ def unit_usage(unit: UnitOfMeasure) -> int:
     return (
         Material.objects.filter(base_uom=unit).count()
         + Product.objects.filter(Q(base_uom=unit) | Q(presentation_uom=unit)).count()
+        + external_unit_usage(unit)
     )
 
 

@@ -13,7 +13,7 @@ from django.db.models import Model, ProtectedError, Q, QuerySet
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -99,12 +99,17 @@ def parse_date(name: str, value: str) -> date:
         raise ValidationError({name: ["Fecha no válida. Usa AAAA-MM-DD."]}) from None
 
 
-def integrity_error(error: IntegrityError) -> ValidationError:
+def integrity_error(error: IntegrityError) -> APIException:
     """Convierte la violación de una restricción de PostgreSQL en un error de validación."""
     diag = getattr(getattr(error, "__cause__", None), "diag", None)
     name = getattr(diag, "constraint_name", "") or ""
     if name in UNIQUE_CONSTRAINTS:
         return ValidationError({"code": [UNIQUE_CONSTRAINTS[name]]})
+    if name == "ast_eq_line_area_fk":
+        # Los equipos guardan área y línea: moverla los reubicaría sin aviso (Sprint 04).
+        return Conflict(
+            "La línea tiene equipos registrados y no puede cambiar de área.", code="has_equipment"
+        )
     return ValidationError({"non_field_errors": ["Los datos no cumplen las reglas de integridad."]})
 
 

@@ -42,6 +42,7 @@ class UserSerializer(serializers.ModelSerializer[User]):
 
     def get_capabilities(self, user: User) -> dict[str, bool]:
         """Qué pantallas de seguridad mostrar. La autorización real se repite en cada vista."""
+        from apps.assets.access import AssetsAccess
         from apps.catalog.access import CatalogAccess
         from apps.security import authz as rules
 
@@ -56,6 +57,8 @@ class UserSerializer(serializers.ModelSerializer[User]):
             "view_organization": has("organization.view_company") or has("organization.view_plant"),
             # Catálogo (Sprint 03): qué secciones y acciones mostrar.
             **CatalogAccess.for_user(user).capabilities(),
+            # Recursos industriales (Sprint 04).
+            **AssetsAccess.for_user(user).capabilities(),
         }
 
 

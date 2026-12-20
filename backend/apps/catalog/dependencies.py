@@ -39,5 +39,19 @@ def protected_dependencies(item: Any) -> dict[str, int]:
     return found
 
 
+# --- Uso de unidades por otros módulos ----------------------------------------------------------
+
+_UNIT_USAGE: dict[str, Checker] = {}
+
+
+def register_unit_usage(name: str, counter: Checker) -> None:
+    """Cuenta registros de otro módulo que usan una unidad (bloquean su código y conversión)."""
+    _UNIT_USAGE[name] = counter
+
+
+def external_unit_usage(unit: Any) -> int:
+    return sum(counter(unit) for counter in _UNIT_USAGE.values())
+
+
 def can_change_base_uom(item: Any) -> bool:
     return not protected_dependencies(item)

@@ -267,6 +267,8 @@ class ProductionLine(OrganizationalModel):
         ordering = ["sort_order", "name"]
         constraints = [
             models.UniqueConstraint("plant", Lower("code"), name="org_line_code_ci_uniq"),
+            # Destino de la FK compuesta de assets.Equipment (line, area).
+            models.UniqueConstraint(fields=["id", "area"], name="org_line_id_area_uniq"),
             models.CheckConstraint(
                 condition=Q(nominal_capacity__isnull=True) | Q(nominal_capacity__gt=0),
                 name="org_line_capacity_positive",
