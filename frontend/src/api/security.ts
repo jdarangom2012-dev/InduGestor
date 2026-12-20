@@ -174,6 +174,7 @@ export const AUDIT_ACTIONS: [string, string][] = [
   ["assets.type_capability_updated", "Definición de capacidad modificada"],
   ["assets.type_capability_activated", "Definición de capacidad activada"],
   ["assets.type_capability_deactivated", "Definición de capacidad desactivada"],
+  ["assets.type_capability_deleted", "Definición de capacidad eliminada"],
   ["assets.equipment_created", "Equipo creado"],
   ["assets.equipment_updated", "Equipo modificado"],
   ["assets.equipment_transitioned", "Cambio de estado de equipo"],

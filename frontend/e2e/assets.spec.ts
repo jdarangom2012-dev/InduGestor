@@ -63,6 +63,7 @@ async function activateEquipment(page: Page, code: string) {
 }
 
 async function closeRecord(page: Page) {
+  await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
@@ -461,7 +462,10 @@ test("tipos de equipo: modificar, eliminar sin uso, 409 con referencias y reacti
   await save(dialog);
   await expect(page.getByRole("cell", { name: `Temporal modificado ${RUN}` })).toBeVisible();
 
-  // Nunca se usó: se elimina, y la auditoría lo registra.
+  // Nunca se usó: se elimina con sus capacidades, y la auditoría registra cada registro.
+  const found = (await call(page, "GET", `/assets/equipment-types/?search=${code}`)).body.results[0];
+  const capability = `CAP-${RUN}`;
+  expect((await call(page, "POST", `/assets/equipment-types/${found.id}/capabilities/`, { code: capability, name: "Sin uso", data_type: "decimal" })).status).toBe(201);
   await page.getByRole("button", { name: `Eliminar ${code}` }).click();
   await page.getByRole("dialog", { name: `Eliminar ${code}` }).getByRole("button", { name: "Eliminar", exact: true }).click();
   await expect(page.getByText(`Tipo ${code} eliminado.`)).toBeVisible();
@@ -469,12 +473,15 @@ test("tipos de equipo: modificar, eliminar sin uso, 409 con referencias y reacti
   const events = await call(page, "GET", "/audit/events/?action=assets.equipment_type_deleted");
   expect(events.status).toBe(200);
   expect(JSON.stringify(events.body.results)).toContain(code);
+  const removed = await call(page, "GET", "/audit/events/?action=assets.type_capability_deleted");
+  expect(JSON.stringify(removed.body.results)).toContain(capability);
+  expect((await call(page, "GET", `/assets/equipment-types/${found.id}/`)).status).toBe(404);
 
-  // Con equipos, capacidades y versiones publicadas: 409, y se ofrece desactivar.
+  // Con equipos, valores y versiones publicadas: 409, y se ofrece desactivar.
   await page.getByRole("button", { name: `Eliminar ${MIXER}` }).click();
   await page.getByRole("dialog", { name: `Eliminar ${MIXER}` }).getByRole("button", { name: "Eliminar", exact: true }).click();
   const blocked = page.getByRole("dialog", { name: `${MIXER} no se puede eliminar` });
-  await expect(blocked.getByText(/equipo.*capacidades definidas.*versiones publicadas/)).toBeVisible();
+  await expect(blocked.getByText(/equipo.*valor(es)? de capacidad.*versiones publicadas/)).toBeVisible();
   // El motivo se lee completo: el texto no se sale del diálogo.
   expect(await blocked.evaluate((el) => [...el.querySelectorAll("*")].every((n) => n.scrollWidth <= n.clientWidth + 1 || n.clientWidth === 0))).toBe(true);
   await blocked.getByRole("button", { name: "Desactivar" }).click();

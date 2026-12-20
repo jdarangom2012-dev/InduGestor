@@ -154,7 +154,7 @@ function DeleteAction({ item, onDone }: { item: EquipmentType; onDone: (message:
       {step === "confirm" && (
         <ConfirmDialog
           title={`Eliminar ${item.code}`}
-          message="Se borra de forma definitiva. Solo es posible si el tipo nunca se usó. Queda registrado en la auditoría."
+          message="Se borra de forma definitiva, junto con sus capacidades. Solo es posible si el tipo nunca se usó. Queda registrado en la auditoría."
           confirmLabel="Eliminar"
           destructive
           onClose={close}

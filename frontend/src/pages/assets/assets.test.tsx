@@ -313,6 +313,7 @@ describe("Administración de tipos de equipo", () => {
     await show(equipmentType(true), (_path, method) => (method === "DELETE" ? Promise.resolve(undefined) : undefined));
     click("Eliminar MEZ");
     const dialog = screen.getByRole("dialog", { name: "Eliminar MEZ" });
+    expect(within(dialog).getByText(/junto con sus capacidades/)).toBeTruthy();
     expect(calls("DELETE")).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole("button", { name: "Eliminar" }));
     expect(await screen.findByText("Tipo MEZ eliminado.")).toBeTruthy();
