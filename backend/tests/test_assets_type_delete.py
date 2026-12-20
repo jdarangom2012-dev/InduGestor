@@ -1,12 +1,14 @@
-"""Eliminar un tipo de equipo: solo si nunca se usó, sin cascada y con auditoría."""
+"""Eliminar un tipo de equipo y sus capacidades: solo si nunca se usó, todo o nada y auditado."""
 
 import threading
+from functools import partial
 from typing import Any
 
 import pytest
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
+from apps.assets import services
 from apps.assets.models import (
     Equipment,
     EquipmentCapabilityValue,
@@ -33,6 +35,7 @@ from .conftest import client_for, make_role, make_user
 
 pytestmark = pytest.mark.django_db
 DELETED = "assets.equipment_type_deleted"
+CAPABILITY_DELETED = "assets.type_capability_deleted"
 
 
 def build(org: dict[str, Any]) -> dict[str, Any]:
@@ -122,12 +125,73 @@ def test_type_with_equipment_is_kept(ctx: dict[str, Any]) -> None:
     assert Equipment.objects.filter(pk=eq.pk, equipment_type=ctx["type"]).exists()
 
 
-def test_type_with_definitions_and_values_is_kept(ctx: dict[str, Any]) -> None:
+def test_unused_capabilities_are_deleted_with_the_type(ctx: dict[str, Any]) -> None:
+    item, other = ctx["type"], kind(ctx["a"], "OTRO")
+    kept = capability(other, "VOL", "volume")
+    path = f"equipment-types/{item.pk}/capabilities/"
+    created = [
+        post(ctx["corp"], path, {"code": code, "name": code, "data_type": "decimal"}).json()
+        for code in ("CAP-A", "CAP-B")
+    ]
+    off = post(ctx["corp"], f"type-capabilities/{created[1]['id']}/deactivate/", {"reason": REASON})
+    assert off.status_code == 200
+    response = delete(ctx["corp"], item)
+    assert response.status_code == 204, response.content
+    assert list(EquipmentType.objects.values_list("pk", flat=True)) == [other.pk]
+    assert list(EquipmentTypeCapability.objects.values_list("pk", flat=True)) == [kept.pk]
+    # Un evento por registro, con los datos que tenía y la misma correlación.
+    events = AuditEvent.objects.filter(action=CAPABILITY_DELETED).order_by("pk")
+    assert {event.entity_id for event in events} == {row["id"] for row in created}
+    for event in events:
+        assert (event.username, event.company_id) == ("corp", ctx["a"].pk)
+        assert event.changes["code"]["after"] is None
+        assert event.details["type_code"] == "NUEVO"
+        assert event.correlation_id == response["X-Request-ID"]
+    deleted = AuditEvent.objects.get(action=DELETED)
+    assert deleted.details["deleted_capabilities"] == ["CAP-A", "CAP-B"]
+    assert deleted.correlation_id == response["X-Request-ID"]
+
+
+def test_failure_halfway_reverts_everything(
+    ctx: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Las capacidades ya se borraron cuando falla el tipo: vuelven, y no queda auditoría."""
+    item = ctx["type"]
+    for code in ("CAP-A", "CAP-B"):
+        capability(item, code)
+    remaining: list[int] = []
+
+    def fail(self: EquipmentType, *args: Any, **kwargs: Any) -> None:
+        remaining.append(EquipmentTypeCapability.objects.count())
+        raise IntegrityError("fallo simulado")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(EquipmentType, "delete", fail)
+        assert_kept(delete(ctx["corp"], item), item, "tiene referencias")
+    assert remaining == [0]
+    assert EquipmentTypeCapability.objects.count() == 2
+    assert not AuditEvent.objects.filter(action=CAPABILITY_DELETED).exists()
+    assert delete(ctx["corp"], item).status_code == 204
+
+
+def test_postgres_rejection_reverts_everything(
+    ctx: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Aunque la comprobación de la API fallara, PostgreSQL rechaza y nada cambia."""
+    item = ctx["type"]
+    capability(item, "VOL", "volume")
+    equipment(ctx["area_a"], item)
+    with monkeypatch.context() as patched:
+        patched.setattr(services, "type_references", lambda _kind: [])
+        assert_kept(delete(ctx["corp"], item), item, "tiene referencias")
+    assert EquipmentTypeCapability.objects.count() == Equipment.objects.count() == 1
+    assert not AuditEvent.objects.filter(action=CAPABILITY_DELETED).exists()
+
+
+def test_type_with_capability_values_is_kept(ctx: dict[str, Any]) -> None:
     item = ctx["type"]
     definition = capability(item, "VOL", "volume")
-    EquipmentTypeCapability.objects.filter(pk=definition.pk).update(is_active=False)
-    assert_kept(delete(ctx["corp"], item), item, "1 capacidad definida")
-    EquipmentTypeCapability.objects.filter(pk=definition.pk).update(is_active=True)
+    capability(item, "SIN-VALOR")
     EquipmentCapabilityValue.objects.create(
         equipment=equipment(ctx["area_a"], item),
         definition=definition,
@@ -135,24 +199,26 @@ def test_type_with_definitions_and_values_is_kept(ctx: dict[str, Any]) -> None:
         value_number=1,
         uom=unit("L"),
     )
-    assert_kept(
-        delete(ctx["corp"], item), item, "1 equipo, 1 capacidad definida y 1 valor de capacidad"
-    )
+    assert_kept(delete(ctx["corp"], item), item, "1 equipo y 1 valor de capacidad")
     assert EquipmentCapabilityValue.objects.count() == 1
+    assert EquipmentTypeCapability.objects.count() == 2
 
 
 def test_type_in_a_published_version_is_kept(ctx: dict[str, Any]) -> None:
     item = ctx["type"]
+    capability(item, "VOL", "volume")
     published = version(ctx["plant_a1"], item, ctx["eng_user"])
     before = published.snapshot
     assert_kept(delete(ctx["corp"], item), item, "1 versión publicada")
     published.refresh_from_db()
     assert published.snapshot == before
+    assert EquipmentTypeCapability.objects.count() == 1
 
 
 def test_type_once_used_by_a_draft_is_kept(ctx: dict[str, Any]) -> None:
     """El equipo cambió de tipo: solo queda en la auditoría, y también es una referencia."""
     item, other, unused = ctx["type"], kind(ctx["a"], "OTRO"), kind(ctx["a"], "SIN-USO")
+    capability(item, "VOL", "volume")
     created = post(ctx["eng"], "equipment/", body(ctx, item))
     assert created.status_code == 201, created.content
     path = f"equipment/{created.json()['id']}/"
@@ -195,6 +261,7 @@ def test_postgres_rejects_the_deletion_without_the_api(ctx: dict[str, Any]) -> N
     used, defined, published = ctx["type"], kind(ctx["a"], "DEF"), kind(ctx["a"], "PUB")
     equipment(ctx["area_a"], used)
     capability(defined, "VOL")
+    protected = [capability(used, "VOL"), capability(published, "VOL")]
     version(ctx["plant_a1"], published, ctx["eng_user"])
     for item in (used, defined, published):
         with (
@@ -204,39 +271,84 @@ def test_postgres_rejects_the_deletion_without_the_api(ctx: dict[str, Any]) -> N
         ):
             cursor.execute("DELETE FROM assets_equipmenttype WHERE id = %s", [item.pk])
     assert EquipmentType.objects.count() == 3
-    assert EquipmentTypeCapability.objects.count() == Equipment.objects.count() == 1
+    for definition in protected:
+        with (
+            pytest.raises(IntegrityError, match="referencias"),
+            transaction.atomic(),
+            connection.cursor() as cursor,
+        ):
+            cursor.execute(
+                "DELETE FROM assets_equipmenttypecapability WHERE id = %s", [definition.pk]
+            )
+    assert EquipmentTypeCapability.objects.count() == 3 and Equipment.objects.count() == 1
+
+
+def together(**actions: Any) -> dict[str, int]:
+    """Ejecuta las acciones a la vez, cada una con su conexión, y devuelve sus estados HTTP."""
+    barrier = threading.Barrier(len(actions))
+    statuses: dict[str, int] = {}
+
+    def run(name: str) -> None:
+        try:
+            barrier.wait(timeout=20)
+            statuses[name] = actions[name]().status_code
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=run, args=(name,)) for name in actions]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return statuses
 
 
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_delete_and_assignment_at_the_same_time(org: dict[str, Any]) -> None:
-    """Gana uno de los dos: nunca queda un equipo sin tipo ni un error interno."""
+    """Gana uno de los dos: nunca queda un equipo sin tipo ni un tipo sin sus capacidades."""
     ctx = build(org)
     for index in range(4):
         item = kind(ctx["a"], f"T{index}")
-        barrier = threading.Barrier(2)
-        statuses: dict[str, int] = {}
-
-        def run(
-            name: str,
-            item: EquipmentType = item,
-            barrier: threading.Barrier = barrier,
-            statuses: dict[str, int] = statuses,
-            code: str = f"EQ-{index}",
-        ) -> None:
-            try:
-                client = client_for(ctx[f"{name}_user"])
-                barrier.wait(timeout=20)
-                if name == "corp":
-                    statuses[name] = delete(client, item).status_code
-                else:
-                    statuses[name] = post(client, "equipment/", body(ctx, item, code)).status_code
-            finally:
-                connection.close()
-
-        threads = [threading.Thread(target=run, args=(name,)) for name in ("corp", "eng")]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
+        capability(item, "VOL", "volume")
+        data = body(ctx, item, f"EQ-{index}")
+        statuses = together(
+            delete=partial(delete, client_for(ctx["corp_user"]), item),
+            assign=partial(post, client_for(ctx["eng_user"]), "equipment/", data),
+        )
         exists = EquipmentType.objects.filter(pk=item.pk).exists()
-        assert statuses == ({"corp": 409, "eng": 201} if exists else {"corp": 204, "eng": 400})
+        expected = {"delete": 409, "assign": 201} if exists else {"delete": 204, "assign": 400}
+        assert statuses == expected
+        assert EquipmentTypeCapability.objects.filter(equipment_type=item.pk).exists() is exists
+        assert Equipment.objects.filter(equipment_type=item.pk).exists() is exists
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_delete_and_new_capability_at_the_same_time(org: dict[str, Any]) -> None:
+    """El tipo siempre se borra: con la capacidad nueva, o antes de que llegue (404)."""
+    ctx = build(org)
+    data = {"code": "NUEVA", "name": "Nueva", "data_type": "decimal"}
+    for index in range(4):
+        item = kind(ctx["a"], f"T{index}")
+        capability(item, "VOL", "volume")
+        path = f"equipment-types/{item.pk}/capabilities/"
+        statuses = together(
+            delete=partial(delete, client_for(ctx["corp_user"]), item),
+            define=partial(post, client_for(ctx["corp_user"]), path, data),
+        )
+        assert statuses["delete"] == 204 and statuses["define"] in (201, 404)
+        assert not EquipmentType.objects.filter(pk=item.pk).exists()
+        assert not EquipmentTypeCapability.objects.filter(equipment_type=item.pk).exists()
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_two_deletions_at_the_same_time(org: dict[str, Any]) -> None:
+    ctx = build(org)
+    item = ctx["type"]
+    capability(item, "VOL", "volume")
+    statuses = together(
+        first=partial(delete, client_for(ctx["corp_user"]), item),
+        second=partial(delete, client_for(ctx["corp_user"]), item),
+    )
+    assert sorted(statuses.values()) == [204, 404]
+    assert AuditEvent.objects.filter(action=DELETED).count() == 1
+    assert AuditEvent.objects.filter(action=CAPABILITY_DELETED).count() == 1

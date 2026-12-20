@@ -71,6 +71,10 @@ HAS_MAPPINGS = (
 )
 TYPE_IN_USE = ("type_has_active_equipment", "No se puede desactivar: hay equipos activos del tipo.")
 INACTIVE_TYPE = ("inactive_type", "El tipo de equipo está inactivo y no se asigna a equipos.")
+TYPE_REFERENCED = (
+    "has_dependents",
+    "No se puede eliminar: el tipo tiene referencias. Desactívalo para conservar el histórico.",
+)
 RETIRED = ("retired_is_final", "Un registro retirado no se reactiva ni se modifica.")
 CAPABILITY_IN_USE = (
     "capability_in_use",
@@ -106,10 +110,8 @@ CONSTRAINTS: dict[str, tuple[str, str]] = {
     "ast_eq_max_depth": DEPTH,
     "ast_eq_type_active": INACTIVE_TYPE,
     "ast_type_has_active_equipment": TYPE_IN_USE,
-    "ast_type_has_references": (
-        "has_dependents",
-        "No se puede eliminar: el tipo tiene referencias. Desactívalo para conservar el histórico.",
-    ),
+    "ast_type_has_references": TYPE_REFERENCED,
+    "ast_cap_has_references": TYPE_REFERENCED,
     "ast_retired_is_final": RETIRED,
     "ast_cap_in_use": CAPABILITY_IN_USE,
     "ast_cap_range_in_use": RANGE_IN_USE,
@@ -351,12 +353,13 @@ def _plural(count: int, one: str, many: str) -> str:
 
 
 def type_references(kind: EquipmentType) -> list[str]:
-    """Qué impide eliminar el tipo, en palabras. Vacía solo si nunca se usó."""
+    """Qué impide eliminar el tipo, en palabras. Vacía solo si nunca se usó.
+
+    Definir capacidades no es usarlo: cuentan sus valores, y solo un equipo del tipo los tiene.
+    """
     found = []
     if equipment := kind.equipment.count():
         found.append(_plural(equipment, "equipo", "equipos"))
-    if definitions := kind.capabilities.count():
-        found.append(_plural(definitions, "capacidad definida", "capacidades definidas"))
     if values := EquipmentCapabilityValue.objects.filter(equipment_type=kind).count():
         found.append(_plural(values, "valor de capacidad", "valores de capacidad"))
     published = PlantConfigurationVersion.objects.filter(
@@ -379,7 +382,12 @@ def type_references(kind: EquipmentType) -> list[str]:
 
 
 def delete_type(request: HttpRequest, access: AssetsAccess, kind: EquipmentType) -> None:
-    """Borrado físico, solo de un tipo que nunca se usó. Nunca elimina otros registros."""
+    """Borra un tipo que nunca se usó y sus capacidades: todo o nada, sin cascada.
+
+    El bloqueo del tipo impide que entre un equipo o una capacidad a mitad del borrado. Las
+    capacidades se borran de forma explícita; si PostgreSQL rechaza algo, se revierte todo,
+    también la auditoría.
+    """
     _require_types(access, kind.company_id, "delete", kind)
     with transaction.atomic():
         locked = _locked(kind)
@@ -390,12 +398,29 @@ def delete_type(request: HttpRequest, access: AssetsAccess, kind: EquipmentType)
                 "se conserva en los históricos y no se asigna a equipos nuevos.",
                 code="has_dependents",
             )
-        audit(request, Action.EQUIPMENT_TYPE_DELETED, locked, changes=diff(snapshot(locked), {}))
+        definitions = list(locked.capabilities.select_for_update(of=("self",)).order_by("code"))
+        for item in definitions:
+            audit(
+                request,
+                Action.TYPE_CAPABILITY_DELETED,
+                item,
+                changes=diff(snapshot(item), {}),
+                type_code=locked.code,
+            )
+        audit(
+            request,
+            Action.EQUIPMENT_TYPE_DELETED,
+            locked,
+            changes=diff(snapshot(locked), {}),
+            deleted_capabilities=[item.code for item in definitions],
+        )
         try:
             with transaction.atomic():
+                for item in definitions:
+                    item.delete()
                 locked.delete()
         except ProtectedError, IntegrityError:
-            raise conflict(CONSTRAINTS["ast_type_has_references"]) from None
+            raise conflict(TYPE_REFERENCED) from None
 
 
 def _lock_type(kind: EquipmentType) -> EquipmentType:

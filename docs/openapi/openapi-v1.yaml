@@ -4646,7 +4646,7 @@ paths:
       operationId: delete_assets_equipment_type
       tags: [Tipos de equipo]
       summary: Eliminar un tipo que nunca se usó
-      description: "`assets.manage_equipment_types` con alcance corporativo. Borrado físico, sin cascada. Con equipos, capacidades, valores, historial de equipos o versiones publicadas responde 409 `has_dependents`, y `message` dice qué lo impide: se debe desactivar. Queda auditado. Requiere la cabecera `X-CSRFToken`."
+      description: "`assets.manage_equipment_types` con alcance corporativo. Borrado físico del tipo y de sus capacidades sin uso, en una sola transacción y sin cascada. Con equipos, valores de capacidad, historial de equipos o versiones publicadas responde 409 `has_dependents` sin cambiar nada, y `message` dice qué lo impide: se debe desactivar. Quedan auditados el tipo y cada capacidad. Requiere la cabecera `X-CSRFToken`."
       parameters:
         - name: id
           in: path
