@@ -82,18 +82,17 @@ docker compose --env-file .env -f infra/compose.yaml --profile app config --quie
 
 ### Prueba E2E en navegador (Playwright)
 
-Recorre Empresa → Sede → Planta → Área → Línea → Turno contra Django y PostgreSQL reales. Necesita un superusuario de prueba cuyas credenciales se pasan por variables (nunca en Git):
+Recorre Empresa → Sede → Planta → Área → Línea → Turno contra Django y PostgreSQL reales. Cada ejecución crea la base `indugestor_e2e`, la migra, carga los datos de demostración y la elimina al terminar, aunque una prueba falle. La base de desarrollo no recibe datos de prueba. Las contraseñas se generan en cada ejecución.
 
 ```powershell
 cd frontend
 npx playwright install chromium         # o usa el Chrome instalado con $env:E2E_BROWSER_CHANNEL="chrome"
-$env:E2E_USERNAME="e2e"; $env:E2E_PASSWORD="<clave del superusuario de prueba>"
-npm run e2e                              # arranca Django (:8000) y Vite (:5173)
-# Con los servidores ya en marcha en otros puertos:
-$env:E2E_BASE_URL="http://localhost:5173"; npm run e2e
+$env:E2E_PYTHON="$PWD\..\backend\.venv\Scripts\python.exe"   # intérprete del backend
+npm run e2e:local                        # todas; arranca sus servidores en :8020 y :5180
+npm run e2e:local -- assets              # solo un archivo
 ```
 
-Sin `E2E_PASSWORD` la prueba se omite. En CI se ejecuta en el job `E2E (navegador)` con una base desechable.
+El usuario de PostgreSQL necesita permiso para crear bases, igual que en las pruebas del backend. `npm run e2e` se detiene fuera de CI si la base no termina en `_e2e`. En CI se ejecuta en el job `E2E (navegador)` con una base desechable.
 
 ## Datos de demostración organizacional
 

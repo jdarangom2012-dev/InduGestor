@@ -238,8 +238,10 @@ Base `/api/v1/assets/`, con 45 rutas documentadas en OpenAPI 0.5.0:
 | Tipos del frontend | `npm run typecheck` | Sin errores |
 | Frontend | `npx vitest run` | 81 pasan |
 | Compilación | `npm run build` | Correcta |
-| E2E de recursos | `npx playwright test assets` | 7 pasan sin reintentos |
-| E2E anteriores | `npx playwright test catalog organization security` | 6 pasan sin reintentos |
+| E2E de recursos | `npm run e2e:local -- assets` | 7 pasan sin reintentos |
+| E2E anteriores | `npm run e2e:local -- catalog organization security` | 6 pasan sin reintentos |
+
+**Base de datos de las E2E.** `npm run e2e:local` crea la base `indugestor_e2e`, la llena con los datos de demostración y la elimina al terminar, también si una prueba falla. Fuera de CI, Playwright se detiene si la base no es desechable. Antes, cada ejecución local dejaba plantas, tipos y versiones en la base de desarrollo, y las versiones publicadas no se pueden borrar.
 
 De las pruebas del backend, 85 funciones de prueba son de este sprint, incluida la de volumen. La suite completa se ejecutó en 6 grupos paralelos, cada uno con su base de datos.
 
