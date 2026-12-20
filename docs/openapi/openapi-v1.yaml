@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: InduGestor MES API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     API v1 del servidor central Django. Toda API funcional vive bajo `/api/v1/`.
 
@@ -17,6 +17,10 @@ info:
     Desde el Sprint 03, catálogos (`/catalog/`): unidades globales y conversor decimal, árboles de
     categorías, materiales, productos, códigos alternos, búsqueda unificada e importación CSV
     validada antes de ejecutar. Las cantidades decimales viajan como texto.
+    Desde el Sprint 04, recursos industriales (`/assets/`): tipos, equipos, nodos y dispositivos
+    lógicos, señales lógicas y configuración de planta versionada. Es información estática: no hay
+    conexión con equipos, direcciones, valores actuales ni escrituras, y publicar no sincroniza
+    nada. Los campos no reconocidos del cuerpo y de la consulta responden 400.
 
     Autenticación (Sprint 02): sesión de Django con cookie HttpOnly y CSRF (`X-CSRFToken` en
     escrituras). Sin JWT ni tokens en el cliente. Sin sesión: 401 en toda la API; sin permiso: 403.
@@ -4520,6 +4524,1933 @@ paths:
               schema: { type: string }
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "404": { "$ref": "#/components/responses/NotFound" }
+  /assets/equipment-types/:
+    get:
+      operationId: list_assets_equipment_types
+      tags: [Tipos de equipo]
+      summary: Lista de tipos de equipo
+      description: "Requiere `assets.view_resources`. Con alcance de planta se ven los tipos usados en ella y, si se administran equipos, los activos."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "Solo activos o solo inactivos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial (máximo 100 caracteres)."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos: `code`, `name`, `is_active`, `created_at`, `updated_at`; `-` descendente."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de tipos de equipo."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/EquipmentType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_assets_equipment_type
+      tags: [Tipos de equipo]
+      summary: Crear tipo de equipo
+      description: "`assets.manage_equipment_types` con alcance corporativo. Código único por empresa sin distinguir mayúsculas; inmutable. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/EquipmentTypeWrite" }
+      responses:
+        "201":
+          description: "Registro creado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EquipmentType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/equipment-types/{id}/:
+    get:
+      operationId: get_assets_equipment_type
+      tags: [Tipos de equipo]
+      summary: Detalle de un tipo
+      description: "Requiere `assets.view_resources` en su alcance."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EquipmentType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_assets_equipment_type
+      tags: [Tipos de equipo]
+      summary: Editar un tipo
+      description: "`assets.manage_equipment_types` con alcance corporativo. `code` y `company` son inmutables. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/EquipmentTypeUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EquipmentType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/equipment-types/{id}/activate/:
+    post:
+      operationId: activate_assets_equipment_type
+      tags: [Tipos de equipo]
+      summary: Activar un tipo
+      description: "`assets.manage_equipment_types` con alcance corporativo. Con equipos activos no se desactiva (409 `type_has_active_equipment`). Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AssetReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EquipmentType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/equipment-types/{id}/deactivate/:
+    post:
+      operationId: deactivate_assets_equipment_type
+      tags: [Tipos de equipo]
+      summary: Desactivar un tipo
+      description: "`assets.manage_equipment_types` con alcance corporativo. Con equipos activos no se desactiva (409 `type_has_active_equipment`). Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AssetReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EquipmentType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/equipment-types/{id}/history/:
+    get:
+      operationId: history_assets_equipment_type
+      tags: [Tipos de equipo]
+      summary: Historial de un tipo
+      description: "Eventos de auditoría del registro, del más reciente al más antiguo. Requiere `assets.view_configuration_history`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/AssetHistoryEvent" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /assets/equipment-types/{id}/capabilities/:
+    get:
+      operationId: list_assets_type_capabilities
+      tags: [Tipos de equipo]
+      summary: Capacidades de un tipo
+      description: "Requiere `assets.view_resources`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Tipo de equipo."
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "Solo activos o solo inactivos."
+          schema: { type: boolean }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de definiciones."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/TypeCapability" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    post:
+      operationId: create_assets_type_capability
+      tags: [Tipos de equipo]
+      summary: Crear definición de capacidad
+      description: "`assets.manage_equipment_types` con alcance corporativo. Dimensión y límites solo en `decimal` e `integer`. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Tipo de equipo."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/TypeCapabilityWrite" }
+      responses:
+        "201":
+          description: "Definición creada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/TypeCapability" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/type-capabilities/{id}/:
+    get:
+      operationId: get_assets_type_capability
+      tags: [Tipos de equipo]
+      summary: Detalle de una definición de capacidad
+      description: "Requiere `assets.view_resources` en su alcance."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/TypeCapability" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_assets_type_capability
+      tags: [Tipos de equipo]
+      summary: Editar una definición de capacidad
+      description: "`assets.manage_equipment_types` con alcance corporativo. Con valores registrados no cambian el tipo de dato ni la dimensión, ni los límites pueden dejar valores fuera (409 `capability_in_use`). Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/TypeCapabilityUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/TypeCapability" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/type-capabilities/{id}/activate/:
+    post:
+      operationId: activate_assets_type_capability
+      tags: [Tipos de equipo]
+      summary: Activar una definición
+      description: "`assets.manage_equipment_types` con alcance corporativo. Los valores existentes se conservan. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AssetReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/TypeCapability" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/type-capabilities/{id}/deactivate/:
+    post:
+      operationId: deactivate_assets_type_capability
+      tags: [Tipos de equipo]
+      summary: Desactivar una definición
+      description: "`assets.manage_equipment_types` con alcance corporativo. Los valores existentes se conservan. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AssetReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/TypeCapability" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/equipment/:
+    get:
+      operationId: list_assets_equipment
+      tags: [Equipos]
+      summary: Lista de equipos
+      description: "Requiere `assets.view_resources`. Busca en código, nombre, número de serie y placa."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: plant
+          in: query
+          description: "Planta. Una planta fuera del alcance produce una lista vacía."
+          schema: { type: string, format: uuid }
+        - name: area
+          in: query
+          description: "Área."
+          schema: { type: string, format: uuid }
+        - name: line
+          in: query
+          description: "Línea."
+          schema: { type: string, format: uuid }
+        - name: parent
+          in: query
+          description: "Equipo padre."
+          schema: { type: string, format: uuid }
+        - name: type
+          in: query
+          description: "Tipo de equipo."
+          schema: { type: string, format: uuid }
+        - name: lifecycle_status
+          in: query
+          description: "Estado administrativo."
+          schema: { type: string, enum: [draft, active, out_of_service, retired] }
+        - name: criticality
+          in: query
+          description: "Criticidad."
+          schema: { type: string, enum: [low, medium, high, critical] }
+        - name: search
+          in: query
+          description: "Búsqueda parcial (máximo 100 caracteres)."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos: `code`, `name`, `type`, `lifecycle_status`, `criticality`, `created_at`, `updated_at`; `-` descendente."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de equipos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Equipment" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_assets_equipment
+      tags: [Equipos]
+      summary: Crear equipo
+      description: "`assets.manage_equipment` en la planta. Nace en `draft`. La línea debe pertenecer al área. Conflictos: `duplicate_code`, `duplicate_serial`, `duplicate_asset_tag`, `inactive_location`, `inactive_type`, `retired_parent`, `max_depth`, `inactive_plant`. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/EquipmentWrite" }
+      responses:
+        "201":
+          description: "Registro creado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Equipment" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/equipment/tree/:
+    get:
+      operationId: tree_assets_equipment
+      tags: [Equipos]
+      summary: Árbol de equipos de una planta
+      description: "Requiere `assets.view_resources`. Completo, sin paginar. Máximo 10 niveles."
+      parameters:
+        - name: plant
+          in: query
+          required: true
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: include_inactive
+          in: query
+          description: "Incluye equipos retirados."
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EquipmentTree" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /assets/equipment/{id}/:
+    get:
+      operationId: get_assets_equipment
+      tags: [Equipos]
+      summary: Detalle de un equipo
+      description: "Requiere `assets.view_resources` en su alcance."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Equipment" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_assets_equipment
+      tags: [Equipos]
+      summary: Editar un equipo
+      description: "`assets.manage_equipment` en la planta. `code` y `plant` son inmutables; el tipo solo cambia en `draft` y sin capacidades. Un equipo retirado solo acepta `replaced_by`. Un ciclo responde 409 `equipment_cycle`. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/EquipmentUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Equipment" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/equipment/{id}/transition/:
+    post:
+      operationId: transition_assets_equipment
+      tags: [Equipos]
+      summary: Cambiar el estado administrativo
+      description: "`assets.manage_equipment` en la planta. draft→active; active↔out_of_service; active u out_of_service→retired (definitivo). Activar valida la configuración del equipo (409 `configuration_invalid` con detalle en `fields`). El motivo es opcional solo en draft→active. Otros conflictos: `invalid_transition`, `retired_is_final`, `has_active_children`. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/EquipmentTransition" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Equipment" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/equipment/{id}/history/:
+    get:
+      operationId: history_assets_equipment
+      tags: [Equipos]
+      summary: Historial de un equipo
+      description: "Eventos de auditoría del registro, del más reciente al más antiguo. Requiere `assets.view_configuration_history`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/AssetHistoryEvent" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /assets/equipment/{id}/capabilities/:
+    get:
+      operationId: get_assets_equipment_capabilities
+      tags: [Equipos]
+      summary: Capacidades de un equipo
+      description: "Requiere `assets.view_resources`. Una fila por definición; `value` es null si no se ha registrado."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Equipo."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EquipmentCapabilities" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    put:
+      operationId: replace_assets_equipment_capabilities
+      tags: [Equipos]
+      summary: Reemplazar las capacidades de un equipo
+      description: "`assets.manage_equipment` en la planta. Reemplaza el conjunto en una transacción: un valor inválido revierte todos. Los valores de definiciones inactivas se conservan; una lista vacía quita todos. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Equipo."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/EquipmentCapabilitiesWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EquipmentCapabilities" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/equipment/{id}/devices/:
+    get:
+      operationId: list_assets_equipment_devices
+      tags: [Nodos y dispositivos]
+      summary: Dispositivos asociados a un equipo
+      description: "Requiere `assets.view_resources`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Equipo."
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "Solo activos o solo inactivos."
+          schema: { type: boolean }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/DeviceAssociation" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    post:
+      operationId: create_assets_device_association
+      tags: [Nodos y dispositivos]
+      summary: Asociar un dispositivo a un equipo
+      description: "`assets.manage_devices` en la planta. Misma planta. Un solo `primary` activo por equipo (409 `primary_exists`). Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Equipo."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/DeviceAssociationWrite" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DeviceAssociation" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/equipment/{id}/signals/:
+    get:
+      operationId: list_assets_equipment_signals
+      tags: [Señales lógicas]
+      summary: Señales de un equipo
+      description: "Requiere `assets.view_resources`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Equipo."
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "Solo activos o solo inactivos."
+          schema: { type: boolean }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/LogicalSignal" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /assets/edge-nodes/:
+    get:
+      operationId: list_assets_edge_nodes
+      tags: [Nodos y dispositivos]
+      summary: Lista de nodos edge lógicos
+      description: "Requiere `assets.view_resources`."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: plant
+          in: query
+          description: "Planta. Una planta fuera del alcance produce una lista vacía."
+          schema: { type: string, format: uuid }
+        - name: lifecycle_status
+          in: query
+          description: "Estado administrativo."
+          schema: { type: string, enum: [planned, installed, suspended, retired] }
+        - name: search
+          in: query
+          description: "Búsqueda parcial (máximo 100 caracteres)."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos: `code`, `name`, `lifecycle_status`, `created_at`, `updated_at`; `-` descendente."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de nodos edge lógicos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/EdgeNode" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_assets_edge_node
+      tags: [Nodos y dispositivos]
+      summary: Crear nodo edge lógico
+      description: "`assets.manage_devices` en la planta. No registra ni contacta un nodo real. `installation_key` se genera y no autentica nada. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/EdgeNodeWrite" }
+      responses:
+        "201":
+          description: "Registro creado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EdgeNode" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/edge-nodes/{id}/:
+    get:
+      operationId: get_assets_edge_node
+      tags: [Nodos y dispositivos]
+      summary: Detalle de un nodo
+      description: "Requiere `assets.view_resources` en su alcance."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EdgeNode" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_assets_edge_node
+      tags: [Nodos y dispositivos]
+      summary: Editar un nodo
+      description: "`assets.manage_devices` en la planta. `code`, `plant` e `installation_key` son inmutables. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/EdgeNodeUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EdgeNode" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/edge-nodes/{id}/transition/:
+    post:
+      operationId: transition_assets_edge_node
+      tags: [Nodos y dispositivos]
+      summary: Cambiar el estado de un nodo
+      description: "`assets.manage_devices` en la planta. planned→installed↔suspended; `retired` es definitivo y exige que sus dispositivos estén retirados. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/EdgeNodeTransition" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EdgeNode" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/edge-nodes/{id}/history/:
+    get:
+      operationId: history_assets_edge_node
+      tags: [Nodos y dispositivos]
+      summary: Historial de un nodo
+      description: "Eventos de auditoría del registro, del más reciente al más antiguo. Requiere `assets.view_configuration_history`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/AssetHistoryEvent" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /assets/device-definitions/:
+    get:
+      operationId: list_assets_devices
+      tags: [Nodos y dispositivos]
+      summary: Lista de dispositivos lógicos
+      description: "Requiere `assets.view_resources`."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: plant
+          in: query
+          description: "Planta. Una planta fuera del alcance produce una lista vacía."
+          schema: { type: string, format: uuid }
+        - name: edge_node
+          in: query
+          description: "Nodo edge."
+          schema: { type: string, format: uuid }
+        - name: equipment
+          in: query
+          description: "Equipo con asociación activa."
+          schema: { type: string, format: uuid }
+        - name: lifecycle_status
+          in: query
+          description: "Estado administrativo."
+          schema: { type: string, enum: [draft, active, suspended, retired] }
+        - name: planned_driver
+          in: query
+          description: "Driver previsto."
+          schema: { type: string, enum: [unassigned, simulator, modbus_tcp, opcua] }
+        - name: search
+          in: query
+          description: "Búsqueda parcial (máximo 100 caracteres)."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos: `code`, `name`, `planned_driver`, `lifecycle_status`, `created_at`, `updated_at`; `-` descendente."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de dispositivos lógicos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/DeviceDefinition" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_assets_device
+      tags: [Nodos y dispositivos]
+      summary: Crear dispositivo lógico
+      description: "`assets.manage_devices` en la planta. `planned_driver` es una intención: no instala, conecta ni prueba nada. No se aceptan host, IP, puerto ni credenciales. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/DeviceDefinitionWrite" }
+      responses:
+        "201":
+          description: "Registro creado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DeviceDefinition" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/device-definitions/{id}/:
+    get:
+      operationId: get_assets_device
+      tags: [Nodos y dispositivos]
+      summary: Detalle de un dispositivo
+      description: "Requiere `assets.view_resources` en su alcance."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DeviceDefinition" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_assets_device
+      tags: [Nodos y dispositivos]
+      summary: Editar un dispositivo
+      description: "`assets.manage_devices` en la planta. `connection_profile_ref` es solo de escritura; la lectura muestra `connection_profile` redactado. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/DeviceDefinitionUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DeviceDefinition" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/device-definitions/{id}/transition/:
+    post:
+      operationId: transition_assets_device
+      tags: [Nodos y dispositivos]
+      summary: Cambiar el estado de un dispositivo
+      description: "`assets.manage_devices` en la planta. draft→active↔suspended; `retired` es definitivo y exige no tener asociaciones activas. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/DeviceTransition" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DeviceDefinition" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/device-definitions/{id}/validate-config/:
+    post:
+      operationId: validate_assets_device
+      tags: [Nodos y dispositivos]
+      summary: Validar la definición de un dispositivo
+      description: "`assets.validate_configuration`. Revisa forma y referencias. Nunca abre una conexión ni llama a HMI Lite: `connection_tested` es siempre false. Cuerpo vacío. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AssetEmpty" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DeviceValidation" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/device-definitions/{id}/history/:
+    get:
+      operationId: history_assets_device
+      tags: [Nodos y dispositivos]
+      summary: Historial de un dispositivo
+      description: "Eventos de auditoría del registro, del más reciente al más antiguo. Requiere `assets.view_configuration_history`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/AssetHistoryEvent" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /assets/equipment-device-associations/:
+    get:
+      operationId: list_assets_device_associations
+      tags: [Nodos y dispositivos]
+      summary: Lista de asociaciones equipo-dispositivo
+      description: "Requiere `assets.view_resources`."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta. Una planta fuera del alcance produce una lista vacía."
+          schema: { type: string, format: uuid }
+        - name: equipment
+          in: query
+          description: "Equipo."
+          schema: { type: string, format: uuid }
+        - name: device
+          in: query
+          description: "Dispositivo."
+          schema: { type: string, format: uuid }
+        - name: role
+          in: query
+          description: "Rol."
+          schema: { type: string, enum: [primary, secondary, monitoring] }
+        - name: is_active
+          in: query
+          description: "Solo activos o solo inactivos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial (máximo 100 caracteres)."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos: `equipment`, `device`, `role`, `created_at`; `-` descendente."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/DeviceAssociation" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /assets/equipment-device-associations/{id}/:
+    get:
+      operationId: get_assets_device_association
+      tags: [Nodos y dispositivos]
+      summary: Detalle de una asociación
+      description: "Requiere `assets.view_resources` en su alcance."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DeviceAssociation" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_assets_device_association
+      tags: [Nodos y dispositivos]
+      summary: Editar una asociación
+      description: "`assets.manage_devices` en la planta. Solo cambia `role`. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/DeviceAssociationUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DeviceAssociation" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/equipment-device-associations/{id}/deactivate/:
+    post:
+      operationId: deactivate_assets_device_association
+      tags: [Nodos y dispositivos]
+      summary: Desactivar una asociación
+      description: "`assets.manage_devices` en la planta. Con señales activas que la usan responde 409 `association_in_use`. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AssetReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DeviceAssociation" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/logical-signals/:
+    get:
+      operationId: list_assets_signals
+      tags: [Señales lógicas]
+      summary: Lista de señales lógicas
+      description: "Requiere `assets.view_resources`."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: plant
+          in: query
+          description: "Planta. Una planta fuera del alcance produce una lista vacía."
+          schema: { type: string, format: uuid }
+        - name: equipment
+          in: query
+          description: "Equipo."
+          schema: { type: string, format: uuid }
+        - name: device
+          in: query
+          description: "Dispositivo."
+          schema: { type: string, format: uuid }
+        - name: purpose
+          in: query
+          description: "Propósito."
+          schema: { type: string, enum: [measurement, state, counter, setpoint, command_request, alarm_source, quality, other] }
+        - name: data_type
+          in: query
+          description: "Tipo de dato."
+          schema: { type: string, enum: [boolean, integer, decimal, string, datetime] }
+        - name: writable_requested
+          in: query
+          description: "Con escritura solicitada."
+          schema: { type: boolean }
+        - name: is_active
+          in: query
+          description: "Solo activos o solo inactivos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial (máximo 100 caracteres)."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos: `code`, `name`, `equipment`, `purpose`, `data_type`, `is_active`, `created_at`, `updated_at`; `-` descendente."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de señales lógicas."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/LogicalSignal" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_assets_signal
+      tags: [Señales lógicas]
+      summary: Crear señal lógica
+      description: "`assets.manage_signals` en la planta. Sin dirección, registro ni NodeId. El dispositivo debe estar asociado al equipo (409 `device_not_associated`). Mediciones, contadores y consignas numéricas exigen unidad o `dimensionless_reason`. `effective_writable` es siempre false. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/LogicalSignalWrite" }
+      responses:
+        "201":
+          description: "Registro creado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/LogicalSignal" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/logical-signals/{id}/:
+    get:
+      operationId: get_assets_signal
+      tags: [Señales lógicas]
+      summary: Detalle de una señal
+      description: "Requiere `assets.view_resources` en su alcance."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/LogicalSignal" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_assets_signal
+      tags: [Señales lógicas]
+      summary: Editar una señal
+      description: "`assets.manage_signals` en la planta. `code` y `equipment` son inmutables. Con mapeos activos no cambian `purpose` ni `data_type` (409 `signal_has_mappings`). Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/LogicalSignalUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/LogicalSignal" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/logical-signals/{id}/activate/:
+    post:
+      operationId: activate_assets_signal
+      tags: [Señales lógicas]
+      summary: Activar una señal
+      description: "`assets.manage_signals` en la planta. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AssetReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/LogicalSignal" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/logical-signals/{id}/deactivate/:
+    post:
+      operationId: deactivate_assets_signal
+      tags: [Señales lógicas]
+      summary: Desactivar una señal
+      description: "`assets.manage_signals` en la planta. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AssetReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/LogicalSignal" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/logical-signals/{id}/history/:
+    get:
+      operationId: history_assets_signal
+      tags: [Señales lógicas]
+      summary: Historial de una señal
+      description: "Eventos de auditoría del registro, del más reciente al más antiguo. Requiere `assets.view_configuration_history`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de eventos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/AssetHistoryEvent" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /assets/logical-signals/{id}/state-mappings/:
+    get:
+      operationId: list_assets_state_mappings
+      tags: [Señales lógicas]
+      summary: Mapeos de una señal de estado
+      description: "Requiere `assets.view_resources`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Señal."
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "Solo activos o solo inactivos."
+          schema: { type: boolean }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/StateMapping" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    post:
+      operationId: create_assets_state_mapping
+      tags: [Señales lógicas]
+      summary: Crear mapeo de estado
+      description: "`assets.manage_signals` en la planta. `raw_value` se guarda en forma canónica según el tipo de dato y no se repite (409 `duplicate_raw_value`). Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Señal."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StateMappingWrite" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/StateMapping" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/signal-state-mappings/{id}/:
+    get:
+      operationId: get_assets_state_mapping
+      tags: [Señales lógicas]
+      summary: Detalle de un mapeo
+      description: "Requiere `assets.view_resources` en su alcance."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/StateMapping" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_assets_state_mapping
+      tags: [Señales lógicas]
+      summary: Editar un mapeo
+      description: "`assets.manage_signals` en la planta.  Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StateMappingUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/StateMapping" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/signal-state-mappings/{id}/deactivate/:
+    post:
+      operationId: deactivate_assets_state_mapping
+      tags: [Señales lógicas]
+      summary: Desactivar un mapeo
+      description: "`assets.manage_signals` en la planta. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AssetReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/StateMapping" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/state-definitions/:
+    get:
+      operationId: list_assets_state_definitions
+      tags: [Señales lógicas]
+      summary: Estados normalizados
+      description: "Requiere `assets.view_resources`. Catálogo global completo, sin paginar. No es el estado actual de ningún equipo."
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/StateDefinitionList" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /assets/plants/{id}/configuration/draft/:
+    get:
+      operationId: get_assets_configuration_draft
+      tags: [Configuración de planta]
+      summary: Borrador de la planta
+      description: "Requiere `assets.view_resources`. Revisión, última versión y diferencias con ella."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Planta."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ConfigurationDraft" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /assets/plants/{id}/configuration/validate/:
+    post:
+      operationId: validate_assets_configuration
+      tags: [Configuración de planta]
+      summary: Validar el borrador
+      description: "`assets.validate_configuration`. Responde 200 también con errores. Cuerpo vacío. Queda auditado. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Planta."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AssetEmpty" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ConfigurationReport" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /assets/plants/{id}/configuration/publish/:
+    post:
+      operationId: publish_assets_configuration
+      tags: [Configuración de planta]
+      summary: Publicar una versión
+      description: "`assets.publish_configuration`. Crea un snapshot lógico inmutable con la versión siguiente. No sincroniza ni activa dispositivos. Conflictos: `configuration_invalid`, `no_changes`, `inactive_plant`. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Planta."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ConfigurationPublish" }
+      responses:
+        "201":
+          description: "Versión publicada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ConfigurationVersionDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /assets/plants/{id}/configuration/versions/:
+    get:
+      operationId: list_assets_configuration_versions
+      tags: [Configuración de planta]
+      summary: Versiones publicadas de una planta
+      description: "Requiere `assets.view_configuration_history`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: ordering
+          in: query
+          description: "Campos: `version_number`, `published_at`; `-` descendente."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ConfigurationVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /assets/plants/{id}/diagnostics/:
+    get:
+      operationId: get_assets_diagnostics
+      tags: [Configuración de planta]
+      summary: Diagnóstico estático de la planta
+      description: "Requiere `assets.view_diagnostics`. Incluye equipos y dispositivos en borrador. No hay datos vivos: `live_data` es siempre false."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Planta."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ConfigurationDiagnostics" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /assets/configuration-versions/{id}/:
+    get:
+      operationId: get_assets_configuration_version
+      tags: [Configuración de planta]
+      summary: Versión publicada con su snapshot
+      description: "Requiere `assets.view_configuration_history`. No se edita ni se elimina."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Versión."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ConfigurationVersionDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /assets/configuration-versions/{id}/compare/:
+    get:
+      operationId: compare_assets_configuration_versions
+      tags: [Configuración de planta]
+      summary: Comparar dos versiones
+      description: "Cambios de `other` (base) a esta versión. Ambas de la misma planta; si no, 400 neutral."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Versión."
+          schema: { type: string, format: uuid }
+        - name: other
+          in: query
+          required: true
+          description: "Versión base."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ConfigurationComparison" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
 components:
   headers:
     XRequestId:
@@ -5776,3 +7707,550 @@ components:
         changes: { type: object, description: "{campo: {before, after}}, redactado." }
         correlation_id: { type: string }
         company_id: { type: [string, "null"], format: uuid }
+    EquipmentType:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        company_detail: { type: [object, 'null'] }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    EquipmentTypeWrite:
+      type: object
+      additionalProperties: false
+      required: [company, code, name]
+      properties:
+        company: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+    EquipmentTypeUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        description: { type: string }
+    TypeCapability:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        equipment_type: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        data_type: { type: string, enum: [decimal, integer, boolean, text] }
+        unit_dimension: { type: [string, 'null'] }
+        required: { type: boolean }
+        minimum_value: { type: [string, 'null'], description: Decimal exacto como texto. }
+        maximum_value: { type: [string, 'null'], description: Decimal exacto como texto. }
+        sort_order: { type: integer }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    TypeCapabilityWrite:
+      type: object
+      additionalProperties: false
+      required: [code, name, data_type]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        data_type: { type: string, enum: [decimal, integer, boolean, text] }
+        unit_dimension: { type: [string, 'null'] }
+        required: { type: boolean }
+        minimum_value: { type: [string, 'null'], description: Decimal exacto como texto. }
+        maximum_value: { type: [string, 'null'], description: Decimal exacto como texto. }
+        sort_order: { type: integer }
+    TypeCapabilityUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        description: { type: string }
+        data_type: { type: string, enum: [decimal, integer, boolean, text] }
+        unit_dimension: { type: [string, 'null'] }
+        required: { type: boolean }
+        minimum_value: { type: [string, 'null'], description: Decimal exacto como texto. }
+        maximum_value: { type: [string, 'null'], description: Decimal exacto como texto. }
+        sort_order: { type: integer }
+    Equipment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plant: { type: string, format: uuid }
+        plant_detail: { type: [object, 'null'] }
+        area: { type: string, format: uuid }
+        area_detail: { type: [object, 'null'] }
+        line: { type: [string, 'null'], format: uuid }
+        line_detail: { type: [object, 'null'] }
+        parent: { type: [string, 'null'], format: uuid }
+        parent_detail: { type: [object, 'null'] }
+        equipment_type: { type: string, format: uuid }
+        equipment_type_detail: { type: [object, 'null'] }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        criticality: { type: string, enum: [low, medium, high, critical] }
+        lifecycle_status: { type: string, enum: [draft, active, out_of_service, retired] }
+        replaced_by: { type: [string, 'null'], format: uuid }
+        replaced_by_detail: { type: [object, 'null'] }
+        manufacturer: { type: string }
+        model: { type: string }
+        serial_number: { type: string }
+        asset_tag: { type: string }
+        installation_date: { type: [string, 'null'], format: date }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    EquipmentWrite:
+      type: object
+      additionalProperties: false
+      required: [plant, area, equipment_type, code, name]
+      properties:
+        plant: { type: string, format: uuid }
+        area: { type: string, format: uuid }
+        line: { type: [string, 'null'], format: uuid }
+        parent: { type: [string, 'null'], format: uuid }
+        equipment_type: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        criticality: { type: string, enum: [low, medium, high, critical] }
+        manufacturer: { type: string }
+        model: { type: string }
+        serial_number: { type: string }
+        asset_tag: { type: string }
+        installation_date: { type: [string, 'null'], format: date }
+    EquipmentUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        area: { type: string, format: uuid }
+        line: { type: [string, 'null'], format: uuid }
+        parent: { type: [string, 'null'], format: uuid }
+        equipment_type: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        criticality: { type: string, enum: [low, medium, high, critical] }
+        manufacturer: { type: string }
+        model: { type: string }
+        serial_number: { type: string }
+        asset_tag: { type: string }
+        installation_date: { type: [string, 'null'], format: date }
+        replaced_by: { type: [string, 'null'], format: uuid }
+    EdgeNode:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plant: { type: string, format: uuid }
+        plant_detail: { type: [object, 'null'] }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        installation_key: { type: string, format: uuid }
+        location_description: { type: string }
+        lifecycle_status: { type: string, enum: [planned, installed, suspended, retired] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    EdgeNodeWrite:
+      type: object
+      additionalProperties: false
+      required: [plant, code, name]
+      properties:
+        plant: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        location_description: { type: string }
+    EdgeNodeUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        description: { type: string }
+        location_description: { type: string }
+    DeviceDefinition:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plant: { type: string, format: uuid }
+        plant_detail: { type: [object, 'null'] }
+        edge_node: { type: [string, 'null'], format: uuid }
+        edge_node_detail: { type: [object, 'null'] }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        planned_driver: { type: string, enum: [unassigned, simulator, modbus_tcp, opcua] }
+        connection_profile: { type: [object, 'null'] }
+        enabled_requested: { type: boolean }
+        lifecycle_status: { type: string, enum: [draft, active, suspended, retired] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    DeviceDefinitionWrite:
+      type: object
+      additionalProperties: false
+      required: [plant, code, name]
+      properties:
+        plant: { type: string, format: uuid }
+        edge_node: { type: [string, 'null'], format: uuid }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        planned_driver: { type: string, enum: [unassigned, simulator, modbus_tcp, opcua] }
+        connection_profile_ref: { type: string, description: "Referencia opaca a un perfil local. Nunca se devuelve." }
+        enabled_requested: { type: boolean }
+    DeviceDefinitionUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        edge_node: { type: [string, 'null'], format: uuid }
+        name: { type: string }
+        description: { type: string }
+        planned_driver: { type: string, enum: [unassigned, simulator, modbus_tcp, opcua] }
+        connection_profile_ref: { type: string, description: "Referencia opaca a un perfil local. Nunca se devuelve." }
+        enabled_requested: { type: boolean }
+    DeviceAssociation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        equipment: { type: string, format: uuid }
+        equipment_detail: { type: [object, 'null'] }
+        device: { type: string, format: uuid }
+        device_detail: { type: [object, 'null'] }
+        role: { type: string, enum: [primary, secondary, monitoring] }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    DeviceAssociationWrite:
+      type: object
+      additionalProperties: false
+      required: [device, role]
+      properties:
+        device: { type: string, format: uuid }
+        role: { type: string, enum: [primary, secondary, monitoring] }
+    DeviceAssociationUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        role: { type: string, enum: [primary, secondary, monitoring] }
+    LogicalSignal:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plant: { type: string, format: uuid }
+        equipment: { type: string, format: uuid }
+        equipment_detail: { type: [object, 'null'] }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        purpose: { type: string, enum: [measurement, state, counter, setpoint, command_request, alarm_source, quality, other] }
+        data_type: { type: string, enum: [boolean, integer, decimal, string, datetime] }
+        uom: { type: [string, 'null'], format: uuid }
+        uom_detail: { type: [object, 'null'] }
+        dimensionless_reason: { type: string }
+        device_definition: { type: [string, 'null'], format: uuid }
+        device_detail: { type: [object, 'null'] }
+        writable_requested: { type: boolean }
+        effective_writable: { type: boolean }
+        is_required_for_operation: { type: boolean }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    LogicalSignalWrite:
+      type: object
+      additionalProperties: false
+      required: [equipment, code, name, purpose, data_type]
+      properties:
+        equipment: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        purpose: { type: string, enum: [measurement, state, counter, setpoint, command_request, alarm_source, quality, other] }
+        data_type: { type: string, enum: [boolean, integer, decimal, string, datetime] }
+        uom: { type: [string, 'null'], format: uuid }
+        dimensionless_reason: { type: string }
+        device_definition: { type: [string, 'null'], format: uuid }
+        writable_requested: { type: boolean }
+        is_required_for_operation: { type: boolean }
+    LogicalSignalUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        description: { type: string }
+        purpose: { type: string, enum: [measurement, state, counter, setpoint, command_request, alarm_source, quality, other] }
+        data_type: { type: string, enum: [boolean, integer, decimal, string, datetime] }
+        uom: { type: [string, 'null'], format: uuid }
+        dimensionless_reason: { type: string }
+        device_definition: { type: [string, 'null'], format: uuid }
+        writable_requested: { type: boolean }
+        is_required_for_operation: { type: boolean }
+    StateMapping:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        logical_signal: { type: string, format: uuid }
+        raw_value: { type: string }
+        state_definition: { type: string }
+        state_detail: { type: object }
+        label: { type: string }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    StateMappingWrite:
+      type: object
+      additionalProperties: false
+      required: [raw_value, state_definition]
+      properties:
+        raw_value: { type: string }
+        state_definition: { type: string }
+        label: { type: string }
+    StateMappingUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        raw_value: { type: string }
+        state_definition: { type: string }
+        label: { type: string }
+    StateDefinition:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        category: { type: string, enum: [unknown, available, productive, unavailable, fault, planned] }
+        category_label: { type: string }
+        sort_order: { type: integer }
+    ConfigurationVersion:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plant: { type: string, format: uuid }
+        version_number: { type: integer }
+        schema_version: { type: integer }
+        status: { type: string, enum: [published, superseded] }
+        sha256: { type: string }
+        change_summary: { type: string }
+        published_by: { type: string }
+        published_at: { type: string, format: date-time }
+        source_draft_revision: { type: integer }
+        correlation_id: { type: string }
+    StateDefinitionList:
+      type: object
+      properties:
+        results: { type: array, items: { "$ref": "#/components/schemas/StateDefinition" } }
+    AssetEmpty:
+      type: object
+      additionalProperties: false
+      description: "Objeto vacío: cualquier campo se rechaza."
+    AssetReason:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 10, maxLength: 500 }
+    EquipmentTransition:
+      type: object
+      additionalProperties: false
+      required: [target_status]
+      properties:
+        target_status: { type: string, enum: [draft, active, out_of_service, retired] }
+        reason: { type: string, minLength: 10, maxLength: 500, description: "Obligatorio salvo de draft a active." }
+    EdgeNodeTransition:
+      type: object
+      additionalProperties: false
+      required: [target_status, reason]
+      properties:
+        target_status: { type: string, enum: [planned, installed, suspended, retired] }
+        reason: { type: string, minLength: 10, maxLength: 500 }
+    DeviceTransition:
+      type: object
+      additionalProperties: false
+      required: [target_status, reason]
+      properties:
+        target_status: { type: string, enum: [draft, active, suspended, retired] }
+        reason: { type: string, minLength: 10, maxLength: 500 }
+    EquipmentTreeNode:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        lifecycle_status: { type: string }
+        criticality: { type: string }
+        equipment_type: { type: string, description: "Código del tipo." }
+        area: { type: object }
+        line: { type: [object, 'null'] }
+        parent_id: { type: [string, 'null'], format: uuid }
+        children: { type: array, items: { "$ref": "#/components/schemas/EquipmentTreeNode" } }
+    EquipmentTree:
+      type: object
+      properties:
+        plant: { type: string, format: uuid }
+        count: { type: integer }
+        results: { type: array, items: { "$ref": "#/components/schemas/EquipmentTreeNode" } }
+    EquipmentCapabilities:
+      type: object
+      properties:
+        equipment: { type: string, format: uuid }
+        equipment_type: { type: string, format: uuid }
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              definition: { type: string, format: uuid }
+              code: { type: string }
+              name: { type: string }
+              data_type: { type: string, enum: [decimal, integer, boolean, text] }
+              unit_dimension: { type: [string, 'null'] }
+              required: { type: boolean }
+              minimum_value: { type: [string, 'null'] }
+              maximum_value: { type: [string, 'null'] }
+              is_active: { type: boolean }
+              value: { type: [string, boolean, 'null'], description: "Los números viajan como texto decimal exacto." }
+              uom: { type: [string, 'null'], format: uuid }
+              uom_detail: { type: [object, 'null'] }
+    EquipmentCapabilitiesWrite:
+      type: object
+      additionalProperties: false
+      required: [values]
+      properties:
+        values:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [definition, value]
+            properties:
+              definition: { type: string, format: uuid }
+              value: { type: [string, number, boolean], description: "Según el tipo de dato de la definición." }
+              uom: { type: [string, 'null'], format: uuid, description: "Obligatoria si la definición tiene dimensión." }
+    ConfigurationIssue:
+      type: object
+      properties:
+        code: { type: string }
+        entity_type: { type: string }
+        entity_id: { type: string, format: uuid }
+        entity_code: { type: string }
+        field: { type: string }
+        message: { type: string }
+    DeviceValidation:
+      type: object
+      properties:
+        device: { type: string, format: uuid }
+        valid: { type: boolean }
+        errors: { type: array, items: { "$ref": "#/components/schemas/ConfigurationIssue" } }
+        warnings: { type: array, items: { "$ref": "#/components/schemas/ConfigurationIssue" } }
+        connection_tested: { type: boolean, const: false }
+    ConfigurationReport:
+      type: object
+      properties:
+        valid: { type: boolean }
+        errors: { type: array, items: { "$ref": "#/components/schemas/ConfigurationIssue" } }
+        warnings: { type: array, items: { "$ref": "#/components/schemas/ConfigurationIssue" } }
+        summary: { type: object, additionalProperties: { type: integer } }
+        draft_revision: { type: integer }
+        compared_to_version: { type: [integer, 'null'] }
+    ConfigurationDraft:
+      type: object
+      properties:
+        plant: { type: object }
+        draft_revision: { type: integer }
+        dirty: { type: boolean, description: "Hubo ediciones desde la última publicación." }
+        has_changes: { type: boolean, description: "El contenido publicable difiere de la última versión." }
+        updated_at: { type: [string, 'null'], format: date-time }
+        updated_by: { type: string }
+        last_published_version: { anyOf: [{ "$ref": "#/components/schemas/ConfigurationVersion" }, { type: 'null' }] }
+        next_version: { type: integer }
+        changes: { "$ref": "#/components/schemas/ConfigurationChanges" }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    ConfigurationChanges:
+      type: object
+      properties:
+        totals:
+          type: object
+          properties:
+            added: { type: integer }
+            removed: { type: integer }
+            changed: { type: integer }
+        sections:
+          type: object
+          description: "equipment_types, equipment, edge_nodes, devices, associations, signals y states; cada una con `added`, `removed` y `changed` (antes y después por campo)."
+          additionalProperties: { type: object }
+    ConfigurationComparison:
+      allOf:
+        - { "$ref": "#/components/schemas/ConfigurationChanges" }
+        - type: object
+          properties:
+            base: { "$ref": "#/components/schemas/ConfigurationVersion" }
+            target: { "$ref": "#/components/schemas/ConfigurationVersion" }
+    ConfigurationPublish:
+      type: object
+      additionalProperties: false
+      required: [change_summary]
+      properties:
+        change_summary: { type: string, minLength: 10, maxLength: 1000 }
+    ConfigurationVersionDetail:
+      allOf:
+        - { "$ref": "#/components/schemas/ConfigurationVersion" }
+        - type: object
+          properties:
+            snapshot:
+              type: object
+              description: "metadata (schema_version, plant_id, version, generated_at), equipment_types, equipment, edge_nodes, devices, associations, signals y states. El SHA-256 excluye version y generated_at."
+            warnings: { type: array, items: { "$ref": "#/components/schemas/ConfigurationIssue" }, description: "Solo al publicar." }
+            summary: { type: object, description: "Solo al publicar." }
+    ConfigurationDiagnostics:
+      type: object
+      properties:
+        kind: { type: string, const: static }
+        live_data: { type: boolean, const: false }
+        plant: { type: object }
+        draft_revision: { type: integer }
+        has_changes: { type: boolean }
+        compared_to_version: { type: [integer, 'null'] }
+        changes: { type: object, additionalProperties: { type: integer } }
+        summary: { type: object, additionalProperties: { type: integer } }
+        errors: { type: array, items: { "$ref": "#/components/schemas/ConfigurationIssue" } }
+        warnings: { type: array, items: { "$ref": "#/components/schemas/ConfigurationIssue" } }
+    AssetHistoryEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        action: { type: string }
+        action_label: { type: string }
+        outcome: { type: string }
+        username: { type: string }
+        reason: { type: string }
+        changes: { type: object }
+        correlation_id: { type: string }
+        company_id: { type: [string, 'null'], format: uuid }
