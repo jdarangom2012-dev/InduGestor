@@ -34,7 +34,7 @@ Los 20 pasos de la demostración pasan en un navegador real (sección 16).
 | Estados administrativos y retiro definitivo | `test_transitions`, `test_retired_is_final`, `test_node_lifecycle` |
 | Retiro de un borrador | `test_draft_can_be_retired_with_reason` (API), `test_service_requires_the_reason_to_retire_a_draft`, `test_draft_can_be_retired_and_is_final` (PostgreSQL), `test_who_can_retire_a_draft` (7 roles), `test_draft_of_another_plant_is_not_found` y E2E |
 | Velocidad de rotación | `test_migrations_rotational_speed.py` (actualización, repetición, conflicto y reversión), `test_rotational_speed_capability`, `test_rotational_speed_is_enforced` y conversiones en `test_catalog_data.py` |
-| Administración de tipos de equipo | `test_assets_type_delete.py` (9 pruebas: borrado, referencias, permisos, PostgreSQL y concurrencia), 5 pruebas en `assets.test.tsx` y 2 E2E |
+| Administración de tipos de equipo | `test_assets_type_delete.py` (14 pruebas: borrado atómico, rollback, referencias, permisos, auditoría, PostgreSQL y concurrencia), 5 pruebas en `assets.test.tsx` y 2 E2E |
 | Referencia de perfil redactada | `test_device_profile_is_never_returned`, `test_sensitive_content_never_reaches_a_snapshot` y E2E |
 | Sin red, direcciones ni valores | `test_validate_config_never_opens_a_socket`, `test_assets_code_has_no_network_or_dynamic_imports`, `test_unknown_and_sensitive_fields_are_rejected` |
 | Asociaciones, señales y mapeos | `test_assets_devices_signals.py`, `test_primary_association_and_signals`, `test_signal_rules_and_mappings` |
@@ -72,19 +72,20 @@ Las otras 9 decisiones se mantienen como estaban:
 
 ### Administración completa de tipos de equipo (2026-12-20)
 
-Solicitada por Juan después de la segunda revisión.
+Solicitada por Juan después de la segunda revisión. Juan ajustó después la regla de las capacidades y confirmó las otras dos.
 
 - **Acciones.** Quien tiene alcance de empresa ve Modificar, Desactivar o Reactivar y Eliminar. La planta solo consulta: no ve las acciones y un aviso indica que la administración es corporativa. La API responde 403 y lo audita.
 - **Modificar** reúne nombre, descripción y capacidades. «Ver» ahora es solo de consulta. El código sigue sin cambiar, y una capacidad con valores no cambia de tipo de dato ni de dimensión.
-- **Eliminar** borra físicamente, con confirmación y auditoría (`assets.equipment_type_deleted`, con los datos que tenía). Solo se permite si el tipo nunca se usó.
-- **Con referencias** responde 409 `has_dependents`. El mensaje dice qué lo impide, por ejemplo «1 equipo, 3 capacidades definidas y 2 versiones publicadas», y la pantalla ofrece Desactivar. Si tiene equipos activos, tampoco se desactiva: se mantiene la regla `type_has_active_equipment`.
-- **Sin cascada.** Las llaves foráneas son `PROTECT`, y un disparador (`assets.0005_type_delete_guard`) impide el borrado por SQL si hay equipos, capacidades o versiones publicadas. El borrado y la asignación a un equipo se serializan con un bloqueo del tipo.
+- **Eliminar** borra físicamente, con confirmación y auditoría. Solo se permite si el tipo nunca se usó. Sus capacidades se borran con él, en la misma transacción: se elimina todo o nada.
+- **Auditoría del borrado.** Un evento por capacidad (`assets.type_capability_deleted`) y uno por el tipo (`assets.equipment_type_deleted`), con los datos que tenían y la misma correlación. Si el borrado falla, los eventos también se revierten.
+- **Con referencias** responde 409 `has_dependents`. El mensaje dice qué lo impide, por ejemplo «1 equipo, 2 valores de capacidad y 1 versión publicada», y la pantalla ofrece Desactivar. Si tiene equipos activos, tampoco se desactiva: se mantiene la regla `type_has_active_equipment`.
+- **Sin cascada.** Las llaves foráneas son `PROTECT`, y las capacidades se borran de forma explícita antes que el tipo. Dos disparadores impiden el borrado por SQL: `assets.0005_type_delete_guard`, si el tipo tiene equipos, capacidades o versiones publicadas, y `assets.0006_capability_delete_guard`, si la capacidad tiene valores o su tipo tiene equipos o versiones publicadas. Un bloqueo del tipo serializa el borrado con la asignación a equipos y con la creación de capacidades.
 
 **Cómo se interpretó «referencias históricas»:**
 
-1. Cuenta que un equipo haya tenido el tipo alguna vez, aunque después cambiara a otro; eso se busca en la auditoría de equipos. Esta parte la comprueba solo la API, no el disparador.
+1. Cuenta que un equipo haya tenido el tipo alguna vez, aunque después cambiara a otro; eso se busca en la auditoría de equipos. Esta parte la comprueba solo la API, no los disparadores.
 2. Los eventos del propio tipo (creado, modificado, desactivado) no cuentan, porque siempre existen. Se conservan después del borrado.
-3. Las capacidades no se eliminan. Un tipo con una capacidad, aunque esté inactiva, ya no se puede borrar; solo desactivar.
+3. Definir capacidades, activas o inactivas, no es usar el tipo. Impiden el borrado sus valores en equipos y las referencias del tipo. No hay una operación para borrar una sola capacidad: se desactiva.
 
 **Ajuste en un componente compartido.** `Modal.tsx` heredaba de la fila de la tabla el «sin salto de línea», y los mensajes largos salían cortados. Ahora todos los diálogos ajustan el texto.
 
@@ -114,7 +115,7 @@ Solicitada por Juan después de la segunda revisión.
 - **Backend modificado:**
   - `config/settings.py` y `config/urls.py`: registro de la aplicación y sus rutas.
   - `apps/security/authz.py` y `apps/accounts/serializers.py`: permisos y capacidades de recursos.
-  - `apps/audit/`: 32 acciones nuevas y redacción.
+  - `apps/audit/`: 33 acciones nuevas y redacción.
   - `apps/organization/`: llave línea y área, y 409 al mover una línea con equipos.
   - `apps/catalog/`: unidades en uso por recursos y migración de velocidad de rotación.
   - `apps/common/errors.py`: traducción de restricciones de PostgreSQL.
@@ -135,12 +136,12 @@ PostgreSQL garantiza, aunque se escriba sin pasar por la API:
 - **Árbol.** Un disparador impide ciclos y más de 10 niveles, también con movimientos concurrentes.
 - **Retiro definitivo** de equipos, nodos y dispositivos.
 - **Capacidades.** Exactamente un valor, del tipo de dato, la dimensión y los límites de su definición, convertido a la unidad base; una definición en uso no cambia de tipo de dato ni de dimensión.
-- **Tipos.** No se usa un tipo inactivo ni se desactiva uno con equipos activos. No se elimina uno con equipos, capacidades o versiones publicadas.
+- **Tipos.** No se usa un tipo inactivo ni se desactiva uno con equipos activos. No se elimina uno con equipos, capacidades o versiones publicadas, ni una capacidad en uso; la API borra antes las capacidades sin uso.
 - **Asociaciones.** Una sola principal activa por equipo; no se desactiva si la usan señales activas.
 - **Señales.** Unidad obligatoria en mediciones decimales, o un motivo si no tiene dimensión; dispositivo asociado al equipo; los mapeos solo en señales de estado.
 - **Versiones.** Consecutivas, una sola publicada por planta e inmutables ante `UPDATE` y `DELETE`.
 
-**Migraciones:** `assets.0001_initial`, `0002_integrity`, `0003_initial_states` (7 estados), `0004_limits_in_base_unit`, `0005_type_delete_guard`, `catalog.0005_rotational_speed`, `organization.0006_line_area_key`, `audit.0005_assets_actions` y `audit.0006_equipment_type_deleted`. Se probaron en una base vacía y como actualización desde el Sprint 03, que conserva los datos y los roles. La reversión también se probó.
+**Migraciones:** `assets.0001_initial`, `0002_integrity`, `0003_initial_states` (7 estados), `0004_limits_in_base_unit`, `0005_type_delete_guard`, `0006_capability_delete_guard`, `catalog.0005_rotational_speed`, `organization.0006_line_area_key`, `audit.0005_assets_actions`, `audit.0006_equipment_type_deleted` y `audit.0007_type_capability_deleted`. Se probaron en una base vacía y como actualización desde el Sprint 03, que conserva los datos y los roles. La reversión también se probó.
 
 ## 6. Matriz de permisos y seeds
 
@@ -230,7 +231,7 @@ Base `/api/v1/assets/`, con 45 rutas documentadas en OpenAPI 0.5.0:
 
 | Comprobación | Comando | Resultado |
 | --- | --- | --- |
-| Backend completo | `python -m pytest -q` | 474 pasan, 3 omitidas (volumen) |
+| Backend completo | `python -m pytest -q` | 479 pasan, 3 omitidas (volumen) |
 | Volumen de recursos | `ASSETS_VOLUME=1 python -m pytest -q -s tests/test_assets_volume.py` | 1 pasa |
 | Formato y estilo | `ruff check .` y `ruff format --check .` | Sin hallazgos |
 | Migraciones al día | `python manage.py makemigrations --check` | Sin cambios |
@@ -240,7 +241,7 @@ Base `/api/v1/assets/`, con 45 rutas documentadas en OpenAPI 0.5.0:
 | E2E de recursos | `npx playwright test assets` | 7 pasan sin reintentos |
 | E2E anteriores | `npx playwright test catalog organization security` | 6 pasan sin reintentos |
 
-De las pruebas del backend, 80 funciones de prueba son de este sprint, incluida la de volumen. La suite completa se ejecutó en 6 grupos paralelos, cada uno con su base de datos.
+De las pruebas del backend, 85 funciones de prueba son de este sprint, incluida la de volumen. La suite completa se ejecutó en 6 grupos paralelos, cada uno con su base de datos.
 
 ## 14. Rendimiento y consultas
 

@@ -95,7 +95,7 @@ Se crean con la migración `accounts.0002_roles` como grupos de Django: **Admini
 ## Recursos industriales (Sprint 04)
 
 - Permisos (`assets.*`): `view_resources`, `manage_equipment_types`, `manage_equipment`, `manage_devices`, `manage_signals`, `validate_configuration`, `publish_configuration`, `view_configuration_history` y `view_diagnostics`. Se otorgan solo mediante `RoleAssignment`. `manage_equipment_types` exige alcance de empresa; los demás se evalúan sobre la planta.
-- `DELETE /assets/equipment-types/{id}/` borra solo un tipo que nunca se usó. Con cualquier referencia responde 409 `has_dependents` y se debe desactivar.
+- `DELETE /assets/equipment-types/{id}/` borra solo un tipo que nunca se usó, junto con sus capacidades sin valores, en una sola transacción. Con equipos, valores, historial de equipos o versiones publicadas responde 409 `has_dependents` y se debe desactivar.
 - Un recurso fuera del alcance responde 404. Una referencia ajena dentro del cuerpo responde 400 con un mensaje neutral. Lo visible sin permiso responde 403, auditado como `assets.denied`.
 - `effective_writable` siempre es `false` y no se acepta en el cuerpo. La referencia de perfil de un dispositivo nunca se devuelve completa.
 
