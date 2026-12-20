@@ -15,6 +15,14 @@ import { Imports } from "./pages/catalog/Imports";
 import { Items } from "./pages/catalog/Items";
 import { Search } from "./pages/catalog/Search";
 import { Units } from "./pages/catalog/Units";
+import { Associations } from "./pages/assets/Associations";
+import { Configuration } from "./pages/assets/Configuration";
+import { Devices } from "./pages/assets/Devices";
+import { Diagnostics } from "./pages/assets/Diagnostics";
+import { EquipmentPage } from "./pages/assets/Equipment";
+import { EquipmentTypes } from "./pages/assets/EquipmentTypes";
+import { Nodes } from "./pages/assets/Nodes";
+import { Signals } from "./pages/assets/Signals";
 import { MasterList } from "./pages/organization/MasterList";
 import { OrgTree } from "./pages/organization/OrgTree";
 import type { EntityKey } from "./pages/organization/entities";
@@ -46,6 +54,9 @@ const titles: Record<Route, string> = {
   "/catalogos/unidades": "Unidades y conversor", "/catalogos/categorias-materiales": "Categorías de materiales",
   "/catalogos/categorias-productos": "Categorías de productos", "/catalogos/materiales": "Materiales (catálogo)",
   "/catalogos/productos": "Productos", "/catalogos/importaciones": "Importaciones", "/catalogos/busqueda": "Búsqueda en catálogos",
+  "/recursos/equipos": "Equipos", "/recursos/tipos": "Tipos de equipo", "/recursos/nodos": "Nodos edge",
+  "/recursos/dispositivos": "Dispositivos lógicos", "/recursos/senales": "Señales lógicas", "/recursos/asociaciones": "Asociaciones",
+  "/recursos/configuracion": "Configuración de planta", "/recursos/diagnostico": "Diagnóstico de configuración",
 };
 
 const masters: Partial<Record<Route, EntityKey>> = {
@@ -76,6 +87,14 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/catalogos/productos") return <Items key="product" kind="product" params={params} />;
   if (route === "/catalogos/importaciones") return <Imports params={params} />;
   if (route === "/catalogos/busqueda") return <Search params={params} />;
+  if (route === "/recursos/equipos") return <EquipmentPage params={params} />;
+  if (route === "/recursos/tipos") return <EquipmentTypes params={params} />;
+  if (route === "/recursos/nodos") return <Nodes params={params} />;
+  if (route === "/recursos/dispositivos") return <Devices params={params} />;
+  if (route === "/recursos/senales") return <Signals params={params} />;
+  if (route === "/recursos/asociaciones") return <Associations params={params} />;
+  if (route === "/recursos/configuracion") return <Configuration params={params} />;
+  if (route === "/recursos/diagnostico") return <Diagnostics params={params} />;
   return <Placeholder title={titles[route]} />;
 }
 

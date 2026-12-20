@@ -17,6 +17,16 @@ export type Capabilities = {
   import_catalog: boolean;
   export_catalog: boolean;
   view_catalog_history: boolean;
+  // Recursos industriales (Sprint 04)
+  view_resources: boolean;
+  manage_equipment_types: boolean;
+  manage_equipment: boolean;
+  manage_devices: boolean;
+  manage_signals: boolean;
+  validate_configuration: boolean;
+  publish_configuration: boolean;
+  view_configuration_history: boolean;
+  view_diagnostics: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */
