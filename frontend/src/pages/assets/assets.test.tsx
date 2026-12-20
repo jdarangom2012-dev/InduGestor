@@ -21,8 +21,13 @@ vi.mock("../../auth/AuthProvider", () => ({
 
 const company = { id: "c1", code: "A", name: "Empresa A" };
 const plant = { id: "p1", code: "P1", name: "Planta Norte", company: "c1", site_name: "Sede" };
+const south = { ...plant, id: "p2", code: "P2", name: "Planta Sur" };
+const org = vi.hoisted(() => ({ active: "p1", plants: 1, select: vi.fn() }));
 vi.mock("../../org/OrgContext", () => ({
-  useOrgContext: () => ({ status: "ready", company, plant, companies: [company], plants: [plant], version: 1, can: () => false, select: vi.fn(), saving: false }),
+  useOrgContext: () => {
+    const plants = [plant, south].slice(0, org.plants);
+    return { status: "ready", company, plant: plants.find((p) => p.id === org.active), companies: [company], plants, version: 1, can: () => false, select: org.select, saving: false };
+  },
 }));
 
 import { Sidebar } from "../../components/Sidebar";
@@ -86,6 +91,8 @@ beforeEach(() => {
   api.fn.mockReset();
   api.fn.mockImplementation((path: string) => respond(path));
   auth.caps = { ...ENGINEER };
+  Object.assign(org, { active: "p1", plants: 1 });
+  org.select.mockReset();
   window.location.hash = "";
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
 });
@@ -218,6 +225,21 @@ describe("Recursos industriales", () => {
     expect(await screen.findByText("Falta el volumen.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Publicar versión 1" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole("link", { name: "Abrir MZ" }).getAttribute("href")).toBe("#/recursos/equipos?planta=p1&ver=e-MZ");
+  });
+
+  it("la planta elegida en la pantalla pasa a ser la activa y el menú manda sobre la URL", async () => {
+    org.plants = 2;
+    window.location.hash = "#/recursos/equipos?planta=p1&ver=x";
+    const { rerender } = render(<EquipmentPage params={params("planta=p1")} />);
+    fireEvent.change(await screen.findByLabelText("Planta"), { target: { value: "p2" } });
+    expect(org.select).toHaveBeenCalledWith("c1", "p2");
+    expect(window.location.hash).toBe("#/recursos/equipos?planta=p2");
+    org.active = "p2";
+    rerender(<EquipmentPage params={params("planta=p2")} />);
+    expect(window.location.hash).toContain("planta=p2");
+    org.active = "p1";
+    rerender(<EquipmentPage params={params("planta=p2")} />);
+    expect(window.location.hash).toBe("#/recursos/equipos");
   });
 
   it("en reposo no repite consultas", async () => {

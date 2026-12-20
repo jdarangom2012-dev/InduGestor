@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Cable, ChevronRight, Cpu, GitBranch, Layers, Power, Radio, Server, Stethoscope, Wrench } from "lucide-react";
 import { TRANSITIONS, lifecycleLabel, type Lifecycle, type Page } from "../../api/assets";
 import { ApiError, api } from "../../api/client";
@@ -71,10 +71,21 @@ export function AssetsLayout({ route, title, description, params, context, actio
   );
 }
 
+/** Al cambiar de planta se olvidan los filtros y registros que pertenecen a la anterior. */
+const OTHER_PLANT = { planta: null, area: null, linea: null, equipo: null, dispositivo: null, nodo: null, pagina: null, ver: null, version: null, con: null };
+
 /** Planta de trabajo: la de la URL (`planta`) o la del contexto organizacional. */
 export function usePlant(params: URLSearchParams) {
   const ctx = useOrgContext();
   const fromUrl = params.get("planta");
+  // Cambiar la planta activa en el menú manda sobre la de la URL: la pantalla nunca muestra otra distinta.
+  const active = ctx.plant?.id;
+  const previous = useRef(active);
+  useEffect(() => {
+    const changed = previous.current !== undefined && previous.current !== active;
+    previous.current = active;
+    if (changed && fromUrl && fromUrl !== active) updateParams(OTHER_PLANT);
+  }, [active, fromUrl]);
   const plant = ctx.plants.find((p) => p.id === fromUrl) ?? ctx.plants.find((p) => p.id === ctx.plant?.id) ?? ctx.plants[0] ?? null;
   const company = ctx.companies.find((c) => c.id === plant?.company) ?? null;
   return {
@@ -87,14 +98,21 @@ export function usePlant(params: URLSearchParams) {
   };
 }
 
-export function PlantSelect({ value, plants }: { value: string; plants: { id: string; name: string }[] }) {
+export function PlantSelect({ value, plants }: { value: string; plants: { id: string; name: string; company: string }[] }) {
+  const { select } = useOrgContext();
   if (plants.length <= 1) return null;
+  const choose = (id: string) => {
+    updateParams({ ...OTHER_PLANT, planta: id });
+    const company = plants.find((p) => p.id === id)?.company;
+    // También pasa a ser la planta activa del menú; si falla, la URL conserva la elección.
+    if (company) void Promise.resolve(select(company, id)).catch(() => undefined);
+  };
   return (
     <label className="block">
       <span className="mb-1.5 block text-sm font-medium text-fg">Planta</span>
       <select
         value={value}
-        onChange={(event) => updateParams({ planta: event.target.value, area: null, linea: null, equipo: null, dispositivo: null, nodo: null, pagina: null, ver: null, version: null, con: null })}
+        onChange={(event) => choose(event.target.value)}
         className={control}
       >
         {plants.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -227,6 +245,14 @@ const ACTION_TEXT: Record<string, { label: string; message: string }> = {
   retired: { label: "Retirar", message: "El retiro es definitivo: el registro y su historial se conservan, pero no podrá volver a otro estado." },
 };
 
+/** Agrega al mensaje los problemas de configuración que impiden el cambio. */
+function withDetails(reason: unknown): never {
+  const error = toApiError(reason);
+  if (error.fields.reason) throw error;
+  const details = [...new Set(Object.values(error.fields).flat())];
+  throw new ApiError(error.status, [error.message, ...details].join(" "), error.code, {}, error.correlationId);
+}
+
 type LifecycleRecord = { id: string; code: string; lifecycle_status: Lifecycle };
 
 /** Botones de cambio de estado administrativo, con confirmación y motivo auditado. */
@@ -251,7 +277,7 @@ export function LifecycleActions({ kind, endpoint, item, onDone }: { kind: "equi
           destructive={target === "retired"}
           onClose={() => setTarget(null)}
           onConfirm={async (reason) => {
-            await api(`${endpoint}${item.id}/transition/`, { method: "POST", body: { target_status: target, reason } });
+            await api(`${endpoint}${item.id}/transition/`, { method: "POST", body: { target_status: target, reason } }).catch(withDetails);
             setTarget(null);
             onDone(`${item.code}: ahora está en estado ${lifecycleLabel(target).toLowerCase()}.`);
           }}

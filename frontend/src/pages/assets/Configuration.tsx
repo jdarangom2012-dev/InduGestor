@@ -83,7 +83,7 @@ function DraftPanel({ base, draft: d, onPublished }: { base: string; draft: Draf
           {d.capabilities.publish && <Button type="button" onClick={() => setPublishing(true)} disabled={!current || !report?.valid || !d.has_changes}><Send size={17} aria-hidden="true" />Publicar versión {d.next_version}</Button>}
         </div>
       </div>
-      {d.capabilities.publish && !current && <p className="text-sm text-muted">Valida el borrador antes de publicar.</p>}
+      {d.capabilities.publish && d.has_changes && !current && <p className="text-sm text-muted">Valida el borrador antes de publicar.</p>}
       {error && <ErrorAlert error={error} />}
       {report && (
         <div className="space-y-4" data-testid="validation-report">

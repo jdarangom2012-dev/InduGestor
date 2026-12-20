@@ -109,7 +109,7 @@ export function EquipmentTree({ plant, includeRetired, version, selected }: { pl
                     </span>
                   ) : <span className="w-10" aria-hidden="true" />}
                   <span className="min-w-0"><span className="font-technical">{node.code}</span> · {node.name}</span>
-                  <span className="ml-auto flex flex-wrap items-center gap-2 text-xs text-muted">
+                  <span className="ml-12 flex basis-full flex-wrap items-center gap-2 pb-2 text-xs sm:ml-auto sm:basis-auto sm:pb-0 text-muted">
                     <span>{node.equipment_type} · {node.line?.name ?? node.area.name} · Criticidad {labelOf(CRITICALITY, node.criticality).toLowerCase()}</span>
                     <LifecycleBadge status={node.lifecycle_status} />
                   </span>

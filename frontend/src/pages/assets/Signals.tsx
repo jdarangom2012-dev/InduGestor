@@ -21,7 +21,7 @@ const MAPPINGS = "/assets/signal-state-mappings/";
 
 /** Aviso junto a cada solicitud de escritura. */
 export function WriteNotice() {
-  return <span className="inline-flex items-center gap-1 text-xs font-semibold text-warning"><TriangleAlert size={13} aria-hidden="true" />{WRITE_NOTICE}</span>;
+  return <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-warning"><TriangleAlert size={13} className="shrink-0" aria-hidden="true" />{WRITE_NOTICE}</span>;
 }
 
 /** Resumen de una señal para la ficha del equipo. */
