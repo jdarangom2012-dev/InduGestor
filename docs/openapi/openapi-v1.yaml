@@ -6518,7 +6518,7 @@ components:
             fields: {}
             correlation_id: "5d9cb93f940b48ed841a2ce27d66d830"
     Conflict:
-      description: "Conflicto de estado. Códigos: `has_dependents`, `already_active`, `already_inactive`, `inactive_parent`, `shift_overlap`."
+      description: "Conflicto de estado. Códigos: `has_dependents`, `already_active`, `already_inactive`, `inactive_parent`, `shift_overlap`. En recursos industriales, además: `configuration_invalid`, `no_changes`, `inactive_plant`, `inactive_location`, `inactive_unit`, `invalid_transition`, `retired_is_final`, `retired_parent`, `retired_node`, `has_active_children`, `type_locked`, `capabilities_incompatible` y `signal_not_state`."
       headers:
         X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
       content:

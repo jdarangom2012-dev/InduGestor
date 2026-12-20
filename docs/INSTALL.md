@@ -54,6 +54,8 @@ python manage.py create_demo_user       # o: python manage.py createsuperuser
 python manage.py seed_organization_demo # opcional: dos empresas de demostración y usuarios con alcances distintos
 python manage.py seed_catalog_roles     # permisos de catálogo para los roles base (explícito e idempotente)
 python manage.py seed_catalog_demo      # opcional, tras el anterior: catálogo de demostración
+python manage.py seed_assets_roles      # permisos de recursos industriales y rol «Ingeniero de automatización»
+python manage.py seed_assets_demo       # opcional, tras los anteriores: recursos de demostración
 python manage.py runserver
 
 # En otra terminal
@@ -109,6 +111,13 @@ Las contraseñas se toman de `DEMO_USER_PASSWORD` o se generan y se muestran una
 - `python manage.py seed_catalog_demo` (requiere `seed_organization_demo`; se niega en producción) crea categorías, materiales y un producto con presentación y código alterno en DEMO-A, y un material en DEMO-B para probar el aislamiento. Con `--csv-dir <carpeta>` escribe `materiales-100-con-errores.csv` (exactamente 5 errores) y `materiales-100-corregido.csv` para la demostración de importación.
 - Revertir la migración de unidades se detiene si ya hay materiales o productos: hay que respaldarlos y eliminarlos antes.
 - Pantallas: menú Maestros › Catálogos (`/#/catalogos/...`). API: `/api/v1/catalog/` (ver OpenAPI).
+
+## Recursos industriales (Sprint 04)
+
+- `python manage.py seed_assets_roles` crea el rol del sistema «Ingeniero de automatización» y agrega, sin quitar nada, los permisos de recursos a los roles base. No asigna roles a usuarios: se hace en Seguridad › Asignaciones.
+- `python manage.py seed_assets_demo` (requiere `seed_organization_demo`; se niega en producción) crea tipos, equipos, un nodo, un dispositivo y señales ficticias en DEMO-A, y un equipo en DEMO-B para probar el aislamiento. Crea los usuarios `ingenieria.a` y `operario.a`, ambos Operario en la Planta Norte, con la contraseña de `DEMO_USER_PASSWORD` o una generada que se muestra una sola vez. No publica ninguna versión.
+- Pantallas: menú Maestros › Recursos industriales (`/#/recursos/...`). API: `/api/v1/assets/` (ver OpenAPI).
+- Publicar una configuración guarda una versión inmutable. No conecta, sincroniza ni activa dispositivos.
 
 ## Endpoints técnicos
 
