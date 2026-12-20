@@ -96,7 +96,6 @@ def test_type_crud(ctx: dict[str, Any]) -> None:
         "assets.equipment_type_updated",
         "assets.equipment_type_created",
     ]
-    assert corp.delete(f"/api/v1/assets/equipment-types/{item['id']}/").status_code == 405
 
 
 def test_capability_definition_rules(ctx: dict[str, Any]) -> None:

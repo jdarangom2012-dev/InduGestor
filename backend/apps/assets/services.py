@@ -13,12 +13,13 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
-from django.db.models import Model
+from django.db.models import Model, ProtectedError, Q
 from django.http import HttpRequest
 from django.utils import timezone
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from apps.audit.models import AuditEvent
+from apps.audit.services import diff
 from apps.catalog.validators import REASON_MIN
 from apps.common.correlation import get_correlation_id
 from apps.common.errors import MESSAGES, Conflict
@@ -105,6 +106,10 @@ CONSTRAINTS: dict[str, tuple[str, str]] = {
     "ast_eq_max_depth": DEPTH,
     "ast_eq_type_active": INACTIVE_TYPE,
     "ast_type_has_active_equipment": TYPE_IN_USE,
+    "ast_type_has_references": (
+        "has_dependents",
+        "No se puede eliminar: el tipo tiene referencias. Desactívalo para conservar el histórico.",
+    ),
     "ast_retired_is_final": RETIRED,
     "ast_cap_in_use": CAPABILITY_IN_USE,
     "ast_cap_range_in_use": RANGE_IN_USE,
@@ -227,7 +232,10 @@ def plant_write(request: HttpRequest, plant: Plant) -> Iterator[None]:
 
 
 def _locked[T: Model](obj: T) -> T:
-    return type(obj)._default_manager.select_for_update(of=("self",)).get(pk=obj.pk)  # type: ignore[return-value]
+    current = type(obj)._default_manager.select_for_update(of=("self",)).filter(pk=obj.pk).first()
+    if current is None:  # Otra sesión lo eliminó mientras se esperaba el bloqueo.
+        raise NotFound()
+    return current  # type: ignore[return-value]
 
 
 def _create(request: HttpRequest, obj: AssetModel, action: str, **details: Any) -> Any:
@@ -336,6 +344,66 @@ def set_type_active(
         ):
             raise conflict(TYPE_IN_USE)
         return _set_active(request, locked, active, reason, actions)
+
+
+def _plural(count: int, one: str, many: str) -> str:
+    return f"{count} {one if count == 1 else many}"
+
+
+def type_references(kind: EquipmentType) -> list[str]:
+    """Qué impide eliminar el tipo, en palabras. Vacía solo si nunca se usó."""
+    found = []
+    if equipment := kind.equipment.count():
+        found.append(_plural(equipment, "equipo", "equipos"))
+    if definitions := kind.capabilities.count():
+        found.append(_plural(definitions, "capacidad definida", "capacidades definidas"))
+    if values := EquipmentCapabilityValue.objects.filter(equipment_type=kind).count():
+        found.append(_plural(values, "valor de capacidad", "valores de capacidad"))
+    published = PlantConfigurationVersion.objects.filter(
+        plant__company=kind.company_id,
+        snapshot__equipment_types__contains=[{"id": str(kind.pk)}],
+    ).count()
+    if published:
+        found.append(_plural(published, "versión publicada", "versiones publicadas"))
+    # Un equipo en borrador pudo tener este tipo y cambiarlo: solo queda en la auditoría.
+    key = str(kind.pk)
+    if not equipment and (
+        AuditEvent.objects.filter(entity_type=Equipment.entity_type, company_id=kind.company_id)
+        .filter(
+            Q(changes__equipment_type__before=key) | Q(changes__equipment_type__after=key),
+        )
+        .exists()
+    ):
+        found.append("historial de equipos que lo usaron")
+    return found
+
+
+def delete_type(request: HttpRequest, access: AssetsAccess, kind: EquipmentType) -> None:
+    """Borrado físico, solo de un tipo que nunca se usó. Nunca elimina otros registros."""
+    _require_types(access, kind.company_id, "delete", kind)
+    with transaction.atomic():
+        locked = _locked(kind)
+        if found := type_references(locked):
+            listed = " y ".join([", ".join(found[:-1]), found[-1]] if len(found) > 1 else found)
+            raise Conflict(
+                f"No se puede eliminar «{locked.code}» porque tiene {listed}. Desactívalo: "
+                "se conserva en los históricos y no se asigna a equipos nuevos.",
+                code="has_dependents",
+            )
+        audit(request, Action.EQUIPMENT_TYPE_DELETED, locked, changes=diff(snapshot(locked), {}))
+        try:
+            with transaction.atomic():
+                locked.delete()
+        except ProtectedError, IntegrityError:
+            raise conflict(CONSTRAINTS["ast_type_has_references"]) from None
+
+
+def _lock_type(kind: EquipmentType) -> EquipmentType:
+    """Impide que el tipo se elimine o se desactive mientras se asigna a un equipo."""
+    current = EquipmentType.objects.select_for_update(no_key=True).filter(pk=kind.pk).first()
+    if current is None:
+        raise field_error("equipment_type")
+    return current
 
 
 def _check_definition(item: EquipmentTypeCapability) -> None:
@@ -463,7 +531,7 @@ def create_equipment(request: HttpRequest, access: AssetsAccess, data: dict[str,
         item = Equipment(**data)
         if item.equipment_type.company_id != plant.company_id:
             raise field_error("equipment_type")
-        if not item.equipment_type.is_active:
+        if not _lock_type(item.equipment_type).is_active:
             raise conflict(INACTIVE_TYPE)
         _check_location(item, changed=True)
         _check_parent(item)
@@ -511,7 +579,7 @@ def _check_type_change(item: Equipment, kind: EquipmentType) -> None:
         )
     if kind.company_id != item.company_id:
         raise field_error("equipment_type")
-    if not kind.is_active:
+    if not _lock_type(kind).is_active:
         raise conflict(INACTIVE_TYPE)
     if item.capability_values.exists():
         raise Conflict(

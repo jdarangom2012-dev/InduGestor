@@ -267,6 +267,7 @@ class EquipmentTypeViewSet(AssetViewSet):
     bool_filters = ("is_active",)
     ordering_fields = {**AssetViewSet.ordering_fields, "is_active": "is_active"}
     action_params = {"history": PAGE, "capabilities": PAGE | {"is_active"}}
+    http_method_names = [*AssetViewSet.http_method_names, "delete"]
 
     def visible_q(self) -> Q:
         return self.access.types_q()
@@ -285,6 +286,10 @@ class EquipmentTypeViewSet(AssetViewSet):
         services._require_types(self.access, obj.company_id, "update", obj)
         data = self.parse(EquipmentTypeSerializer, obj, partial=True)
         return self.respond(services.update_type(request._request, self.access, obj, data))
+
+    def destroy(self, request: Request, pk: str | None = None) -> Response:
+        services.delete_type(request._request, self.access, self.get_object())
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def _set_active(self, active: bool) -> Response:
         obj = self.get_object()

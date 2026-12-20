@@ -90,6 +90,7 @@ class AuditEvent(models.Model):
             "assets.equipment_type_deactivated",
             "Tipo de equipo desactivado",
         )
+        EQUIPMENT_TYPE_DELETED = "assets.equipment_type_deleted", "Tipo de equipo eliminado"
         TYPE_CAPABILITY_CREATED = "assets.type_capability_created", "Definición de capacidad creada"
         TYPE_CAPABILITY_UPDATED = (
             "assets.type_capability_updated",

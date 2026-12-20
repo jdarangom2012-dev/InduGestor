@@ -4642,6 +4642,26 @@ paths:
         "403": { "$ref": "#/components/responses/Forbidden" }
         "404": { "$ref": "#/components/responses/NotFound" }
         "409": { "$ref": "#/components/responses/Conflict" }
+    delete:
+      operationId: delete_assets_equipment_type
+      tags: [Tipos de equipo]
+      summary: Eliminar un tipo que nunca se usó
+      description: "`assets.manage_equipment_types` con alcance corporativo. Borrado físico, sin cascada. Con equipos, capacidades, valores, historial de equipos o versiones publicadas responde 409 `has_dependents`, y `message` dice qué lo impide: se debe desactivar. Queda auditado. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Eliminado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
   /assets/equipment-types/{id}/activate/:
     post:
       operationId: activate_assets_equipment_type
