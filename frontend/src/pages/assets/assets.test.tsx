@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
-import type { Device, Draft, Equipment, EquipmentNode, Page, Signal, ValidationReport } from "../../api/assets";
+import type { Device, Draft, Equipment, EquipmentNode, EquipmentType, Page, Signal, ValidationReport } from "../../api/assets";
 import type { Capabilities } from "../../auth/AuthProvider";
 
 const api = vi.hoisted(() => ({ fn: vi.fn() }));
@@ -36,6 +36,7 @@ import { Configuration } from "./Configuration";
 import { LifecycleActions } from "./common";
 import { Devices } from "./Devices";
 import { EquipmentPage } from "./Equipment";
+import { EquipmentTypes } from "./EquipmentTypes";
 import { Signals } from "./Signals";
 
 const VIEW: Capabilities = { ...NO_CAPS, view_resources: true };
@@ -57,6 +58,9 @@ const device: Device = {
   ...common, id: "d1", code: "CTRL-1", name: "Control", plant: "p1", plant_detail: ref("p1"), edge_node: null, edge_node_detail: null, planned_driver: "opcua",
   connection_profile: { configured: true, reference: "••••••", revision: 2 }, enabled_requested: false, lifecycle_status: "active", capabilities: { change: true, view_history: false },
 };
+const equipmentType = (change: boolean, extra: Partial<EquipmentType> = {}): EquipmentType => ({
+  ...common, id: "t1", code: "MEZ", name: "Mezclador", company: "c1", company_detail: ref("c1", "Empresa A"), is_active: true, capabilities: { change, view_history: false }, ...extra,
+});
 const signal: Signal = {
   ...common, id: "s1", code: "ARRANQUE", name: "Arranque", plant: "p1", equipment: "e-MZ", equipment_detail: { id: "e-MZ", code: "MZ", name: "MZ", lifecycle_status: "active" },
   purpose: "command_request", data_type: "boolean", uom: null, uom_detail: null, dimensionless_reason: "", device_definition: null, device_detail: null,
@@ -261,5 +265,74 @@ describe("Recursos industriales", () => {
     const before = api.fn.mock.calls.length;
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(api.fn.mock.calls.length).toBe(before);
+  });
+});
+
+describe("Administración de tipos de equipo", () => {
+  const CORPORATE: Capabilities = { ...VIEW, manage_equipment_types: true };
+  const show = async (item: EquipmentType, reply?: (path: string, method?: string) => Promise<unknown> | undefined) => {
+    api.fn.mockImplementation((path: string, options?: { method?: string }) =>
+      reply?.(path, options?.method) ?? (path.startsWith("/assets/equipment-types/?") ? Promise.resolve(page([item])) : respond(path)));
+    render(<EquipmentTypes params={params()} />);
+    await screen.findAllByRole("button", { name: "Ver MEZ" });
+  };
+  const click = (name: string) => fireEvent.click(screen.getAllByRole("button", { name })[0]);
+
+  it("el administrador corporativo ve Modificar, Desactivar o Reactivar y Eliminar", async () => {
+    auth.caps = { ...CORPORATE };
+    await show(equipmentType(true));
+    for (const name of ["Modificar MEZ", "Desactivar MEZ", "Eliminar MEZ"]) expect(screen.getAllByRole("button", { name }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("note")).toBeNull();
+    cleanup();
+    await show(equipmentType(true, { is_active: false }));
+    expect(screen.getAllByRole("button", { name: "Reactivar MEZ" }).length).toBeGreaterThan(0);
+  });
+
+  it("la planta solo consulta y ve que la administración es corporativa", async () => {
+    auth.caps = { ...ENGINEER };
+    await show(equipmentType(false));
+    expect(screen.queryByRole("button", { name: /^(Modificar|Desactivar|Reactivar|Eliminar|Nuevo)/ })).toBeNull();
+    expect(screen.getByRole("note").textContent).toContain("La administración de los tipos de equipo es corporativa");
+  });
+
+  it("Modificar guarda nombre y descripción y permite administrar las capacidades", async () => {
+    auth.caps = { ...CORPORATE };
+    await show(equipmentType(true), (_path, method) => (method === "PATCH" ? Promise.resolve(equipmentType(true)) : undefined));
+    click("Modificar MEZ");
+    const dialog = screen.getByRole("dialog", { name: "Modificar MEZ" });
+    expect((within(dialog).getByLabelText(/^Código/) as HTMLInputElement).disabled).toBe(true);
+    expect(within(dialog).getByRole("button", { name: "Nueva capacidad" })).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText(/^Nombre/), { target: { value: "Mezclador industrial" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Tipo MEZ guardado.")).toBeTruthy();
+    expect(calls("PATCH")).toEqual([["/assets/equipment-types/t1/", { method: "PATCH", body: { name: "Mezclador industrial", description: "" } }]]);
+  });
+
+  it("Eliminar pide confirmación y borra un tipo sin uso", async () => {
+    auth.caps = { ...CORPORATE };
+    await show(equipmentType(true), (_path, method) => (method === "DELETE" ? Promise.resolve(undefined) : undefined));
+    click("Eliminar MEZ");
+    const dialog = screen.getByRole("dialog", { name: "Eliminar MEZ" });
+    expect(calls("DELETE")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Eliminar" }));
+    expect(await screen.findByText("Tipo MEZ eliminado.")).toBeTruthy();
+    expect(calls("DELETE").map(([path]) => path)).toEqual(["/assets/equipment-types/t1/"]);
+  });
+
+  it("con referencias explica el motivo y ofrece desactivar", async () => {
+    auth.caps = { ...CORPORATE };
+    const message = "No se puede eliminar «MEZ» porque tiene 1 equipo.";
+    await show(equipmentType(true), (_path, method) =>
+      method === "DELETE" ? Promise.reject(new ApiError(409, message, "has_dependents")) : method === "POST" ? Promise.resolve(equipmentType(true)) : undefined);
+    click("Eliminar MEZ");
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Eliminar MEZ" })).getByRole("button", { name: "Eliminar" }));
+    const blocked = await screen.findByRole("dialog", { name: "MEZ no se puede eliminar" });
+    expect(within(blocked).getByText(message)).toBeTruthy();
+    fireEvent.click(within(blocked).getByRole("button", { name: "Desactivar" }));
+    const confirm = screen.getByRole("dialog", { name: "Desactivar MEZ" });
+    fireEvent.change(within(confirm).getByLabelText(/^Motivo/), { target: { value: "Ya no se compra" } });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Desactivar" }));
+    expect(await screen.findByText("MEZ desactivado.")).toBeTruthy();
+    expect(calls("POST").map(([path]) => path)).toEqual(["/assets/equipment-types/t1/deactivate/"]);
   });
 });

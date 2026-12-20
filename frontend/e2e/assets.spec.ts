@@ -36,7 +36,7 @@ function call(page: Page, method: string, path: string, body?: unknown): Promise
       headers: { "Content-Type": "application/json", "X-CSRFToken": token },
       body: b === undefined ? undefined : JSON.stringify(b),
     });
-    return { status: response.status, body: await response.json() };
+    return { status: response.status, body: response.status === 204 ? null : await response.json() };
   }, [method, path, body] as const);
 }
 
@@ -127,7 +127,9 @@ test("pasos 1, 3 y 4: rol de ingeniería, tipos de equipo y capacidades", async 
   await page.goto(`/#/recursos/tipos?buscar=${MIXER}`);
   await page.getByRole("button", { name: `Ver ${MIXER}` }).click();
   state.mixerType = new URL(page.url().replace("/#/", "/")).searchParams.get("ver") as string;
-  const detail = page.getByRole("dialog", { name: new RegExp(MIXER) });
+  await closeRecord(page);
+  await page.getByRole("button", { name: `Modificar ${MIXER}` }).click();
+  const detail = page.getByRole("dialog", { name: `Modificar ${MIXER}` });
   for (const [code, name, dimension, required] of [
     ["VOLUMEN", "Volumen útil", "volume", true], ["MASA", "Masa por lote", "mass", true], ["VELOCIDAD", "Velocidad de agitación", "rotational_speed", false],
   ] as const) {
@@ -439,4 +441,63 @@ test("paso 19: auditoría central de la publicación y de los rechazos", async (
   expect(JSON.stringify(events[0])).toContain(state.plant);
   await page.goto("/#/seguridad/auditoria?accion=assets.denied");
   await expect(page.getByRole("row", { name: /Operación de recursos rechazada/ }).first()).toBeVisible();
+});
+
+test("tipos de equipo: modificar, eliminar sin uso, 409 con referencias y reactivar", async ({ page }) => {
+  await login(page, "corporativo.a");
+  const code = `TEMPORAL-${RUN}`;
+  await page.goto(`/#/recursos/tipos?buscar=${RUN}`);
+  await page.getByRole("button", { name: "Nuevo tipo" }).click();
+  let dialog = page.getByRole("dialog", { name: "Nuevo tipo de equipo" });
+  await dialog.getByLabel(/^Código/).fill(code);
+  await dialog.getByLabel(/^Nombre/).fill("Temporal");
+  await save(dialog);
+  await expect(page.getByText(`Tipo ${code} guardado.`)).toBeVisible();
+
+  await page.getByRole("button", { name: `Modificar ${code}` }).click();
+  dialog = page.getByRole("dialog", { name: `Modificar ${code}` });
+  await expect(dialog.getByLabel(/^Código/)).toBeDisabled();
+  await dialog.getByLabel(/^Nombre/).fill(`Temporal modificado ${RUN}`);
+  await save(dialog);
+  await expect(page.getByRole("cell", { name: `Temporal modificado ${RUN}` })).toBeVisible();
+
+  // Nunca se usó: se elimina, y la auditoría lo registra.
+  await page.getByRole("button", { name: `Eliminar ${code}` }).click();
+  await page.getByRole("dialog", { name: `Eliminar ${code}` }).getByRole("button", { name: "Eliminar", exact: true }).click();
+  await expect(page.getByText(`Tipo ${code} eliminado.`)).toBeVisible();
+  await expect(page.getByRole("button", { name: `Ver ${code}` })).toHaveCount(0);
+  const events = await call(page, "GET", "/audit/events/?action=assets.equipment_type_deleted");
+  expect(events.status).toBe(200);
+  expect(JSON.stringify(events.body.results)).toContain(code);
+
+  // Con equipos, capacidades y versiones publicadas: 409, y se ofrece desactivar.
+  await page.getByRole("button", { name: `Eliminar ${MIXER}` }).click();
+  await page.getByRole("dialog", { name: `Eliminar ${MIXER}` }).getByRole("button", { name: "Eliminar", exact: true }).click();
+  const blocked = page.getByRole("dialog", { name: `${MIXER} no se puede eliminar` });
+  await expect(blocked.getByText(/equipo.*capacidades definidas.*versiones publicadas/)).toBeVisible();
+  // El motivo se lee completo: el texto no se sale del diálogo.
+  expect(await blocked.evaluate((el) => [...el.querySelectorAll("*")].every((n) => n.scrollWidth <= n.clientWidth + 1 || n.clientWidth === 0))).toBe(true);
+  await blocked.getByRole("button", { name: "Desactivar" }).click();
+  dialog = page.getByRole("dialog", { name: `Desactivar ${MIXER}` });
+  await dialog.getByLabel(/Motivo/).fill(REASON);
+  await dialog.getByRole("button", { name: "Desactivar", exact: true }).click();
+  await expect(dialog.getByText(/equipos activos/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  expect((await call(page, "GET", `/assets/equipment-types/${state.mixerType}/`)).body.is_active).toBe(true);
+
+  // Un tipo sin equipos activos se desactiva y se reactiva.
+  const packer = `EMPACADORA-${RUN}`;
+  await confirmReason(page, `Desactivar ${packer}`, `Desactivar ${packer}`, "Desactivar");
+  await expect(page.getByText(`${packer} desactivado.`)).toBeVisible();
+  await confirmReason(page, `Reactivar ${packer}`, `Reactivar ${packer}`, "Reactivar");
+  await expect(page.getByText(`${packer} reactivado.`)).toBeVisible();
+});
+
+test("tipos de equipo: la planta solo consulta", async ({ page }) => {
+  await login(page, "ingenieria.a");
+  await page.goto(`/#/recursos/tipos?buscar=${MIXER}`);
+  await expect(page.getByRole("button", { name: `Ver ${MIXER}` })).toBeVisible();
+  await expect(page.getByRole("note")).toContainText("es corporativa");
+  await expect(page.getByRole("button", { name: /^(Nuevo tipo|Modificar|Desactivar|Reactivar|Eliminar)/ })).toHaveCount(0);
+  expect((await call(page, "DELETE", `/assets/equipment-types/${state.mixerType}/`)).status).toBe(403);
 });

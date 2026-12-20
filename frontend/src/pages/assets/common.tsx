@@ -288,32 +288,41 @@ export function LifecycleActions({ kind, endpoint, item, onDone }: { kind: "equi
 }
 
 /** Activar o desactivar un registro (con motivo). `canActivate=false`: la desactivación es definitiva. */
-export function ActiveAction({ endpoint, item, message, canActivate = true, onDone }: {
-  endpoint: string; item: { id: string; code: string; is_active: boolean }; message: string; canActivate?: boolean; onDone: (message: string) => void;
-}) {
+export function ActiveAction({ canActivate = true, activateLabel = "Activar", ...props }: Omit<ActiveDialogProps, "onClose" | "activateLabel"> & { canActivate?: boolean; activateLabel?: string }) {
   const [open, setOpen] = useState(false);
+  const { item } = props;
   if (!item.is_active && !canActivate) return null;
-  const label = item.is_active ? "Desactivar" : "Activar";
+  const label = item.is_active ? "Desactivar" : activateLabel;
   return (
     <>
       <button type="button" className={rowButton} onClick={() => setOpen(true)} aria-label={`${label} ${item.code}`}><Power size={15} aria-hidden="true" />{label}</button>
-      {open && (
-        <ConfirmDialog
-          title={`${label} ${item.code}`}
-          message={item.is_active ? message : "El registro vuelve a estar disponible para la configuración."}
-          confirmLabel={label}
-          requireReason
-          minReason={10}
-          destructive={item.is_active}
-          onClose={() => setOpen(false)}
-          onConfirm={async (reason) => {
-            await api(`${endpoint}${item.id}/${item.is_active ? "deactivate" : "activate"}/`, { method: "POST", body: { reason } });
-            setOpen(false);
-            onDone(`${item.code} ${item.is_active ? "desactivado" : "activado"}.`);
-          }}
-        />
-      )}
+      {open && <ActiveDialog {...props} activateLabel={activateLabel} onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+type ActiveDialogProps = {
+  endpoint: string; item: { id: string; code: string; is_active: boolean }; message: string; activateLabel: string; onClose: () => void; onDone: (message: string) => void;
+};
+
+/** Confirmación, con motivo, para activar o desactivar. */
+export function ActiveDialog({ endpoint, item, message, activateLabel, onClose, onDone }: ActiveDialogProps) {
+  const label = item.is_active ? "Desactivar" : activateLabel;
+  return (
+    <ConfirmDialog
+      title={`${label} ${item.code}`}
+      message={item.is_active ? message : "El registro vuelve a estar disponible para la configuración."}
+      confirmLabel={label}
+      requireReason
+      minReason={10}
+      destructive={item.is_active}
+      onClose={onClose}
+      onConfirm={async (reason) => {
+        await api(`${endpoint}${item.id}/${item.is_active ? "deactivate" : "activate"}/`, { method: "POST", body: { reason } });
+        onClose();
+        onDone(`${item.code} ${item.is_active ? "desactivado" : activateLabel === "Reactivar" ? "reactivado" : "activado"}.`);
+      }}
+    />
   );
 }
 

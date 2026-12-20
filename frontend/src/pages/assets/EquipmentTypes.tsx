@@ -1,23 +1,26 @@
-import { useState } from "react";
-import { Eye, Pencil, Plus } from "lucide-react";
-import { api } from "../../api/client";
+import { useState, type FormEvent } from "react";
+import { Building2, Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { ApiError, api } from "../../api/client";
 import { DATA_TYPES, labelOf, type EquipmentType, type Page, type TypeCapability } from "../../api/assets";
 import { orNull, type Dimension } from "../../api/catalog";
 import { formatDateTime } from "../../api/security";
+import { Alert } from "../../components/Alert";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ActiveBadge } from "../../components/data/ActiveBadge";
 import { ApiErrorView } from "../../components/data/ApiErrorView";
 import type { Column } from "../../components/data/DataTable";
-import { Button, Field, FormSection, Select, Switch, TextArea, TextInput } from "../../components/form/Form";
+import { Button, Field, FormActions, FormSection, Select, Switch, TextArea, TextInput } from "../../components/form/Form";
 import { Modal } from "../../components/Modal";
 import { StateView } from "../../components/StateView";
 import { useApi } from "../../hooks/useApi";
 import { updateParams } from "../../router";
 import { CompanySelect, HistoryList, StatusFilter, fieldError, useCaps, useCompany } from "../catalog/common";
 import { FilterBar, ListSection, NoAccess, SearchField, buildQuery, listParams, rowButton } from "../security/common";
-import { ActiveAction, AssetsLayout, Facts, RecordForm, useNotice } from "./common";
+import { ActiveAction, ActiveDialog, AssetsLayout, ErrorAlert, Facts, RecordForm, toApiError, useNotice } from "./common";
 
 const ENDPOINT = "/assets/equipment-types/";
 const ROUTE = "/recursos/tipos";
+const DEACTIVATE_MESSAGE = "No se podrá asignar a equipos nuevos. Los equipos e históricos que ya lo usan lo conservan.";
 
 /** Tipos de equipo de la empresa y sus definiciones de capacidad. */
 export function EquipmentTypes({ params }: { params: URLSearchParams }) {
@@ -46,6 +49,11 @@ export function EquipmentTypes({ params }: { params: URLSearchParams }) {
       actions={caps.manage_equipment_types && company.id && <Button type="button" onClick={() => setEditing("new")}><Plus size={17} aria-hidden="true" />Nuevo tipo</Button>}
     >
       {notice}
+      {!caps.manage_equipment_types && (
+        <p role="note" className="mb-4 flex items-start gap-2 rounded-xl border border-line bg-subtle/60 px-4 py-3 text-sm text-muted">
+          <Building2 size={17} className="mt-0.5 shrink-0" aria-hidden="true" />La administración de los tipos de equipo es corporativa. Desde la planta solo se consultan.
+        </p>
+      )}
       <FilterBar label="Filtrar tipos de equipo">
         <CompanySelect value={company.id} companies={company.companies} />
         <SearchField value={filters.search} placeholder="Código o nombre" />
@@ -65,40 +73,116 @@ export function EquipmentTypes({ params }: { params: URLSearchParams }) {
           actions={(t) => (
             <span className="flex justify-end gap-1">
               <button type="button" className={rowButton} onClick={() => updateParams({ ver: t.id })} aria-label={`Ver ${t.code}`}><Eye size={15} aria-hidden="true" />Ver</button>
-              {t.capabilities.change && <button type="button" className={rowButton} onClick={() => setEditing(t)} aria-label={`Editar ${t.code}`}><Pencil size={15} aria-hidden="true" />Editar</button>}
-              {t.capabilities.change && <ActiveAction endpoint={ENDPOINT} item={t} onDone={done} message="No se podrá asignar a equipos nuevos. Los equipos que ya lo usan lo conservan." />}
+              {t.capabilities.change && <button type="button" className={rowButton} onClick={() => setEditing(t)} aria-label={`Modificar ${t.code}`}><Pencil size={15} aria-hidden="true" />Modificar</button>}
+              {t.capabilities.change && <ActiveAction endpoint={ENDPOINT} item={t} onDone={done} activateLabel="Reactivar" message={DEACTIVATE_MESSAGE} />}
+              {t.capabilities.change && <DeleteAction item={t} onDone={done} />}
             </span>
           )}
         />
       )}
       {viewId && <TypeDetail key={viewId} id={viewId} version={tick} onClose={() => updateParams({ ver: null })} />}
-      {editing && <TypeForm company={company.id} item={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(t) => { setEditing(null); done(`Tipo ${t.code} guardado.`); }} />}
+      {editing === "new" && <NewType company={company.id} onClose={() => setEditing(null)} onSaved={(t) => { setEditing(null); done(`Tipo ${t.code} guardado.`); }} />}
+      {editing && editing !== "new" && <EditType item={editing} onClose={() => setEditing(null)} onSaved={(t) => { setEditing(null); done(`Tipo ${t.code} guardado.`); }} />}
     </AssetsLayout>
   );
 }
 
-function TypeForm({ company, item, onClose, onSaved }: { company: string; item: EquipmentType | null; onClose: () => void; onSaved: (t: EquipmentType) => void }) {
-  const [form, setForm] = useState({ code: item?.code ?? "", name: item?.name ?? "", description: item?.description ?? "" });
-  const set = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: event.target.value }));
+type TypeFields = { code: string; name: string; description: string };
+
+function TypeInputs({ form, onChange, errors, fixedCode }: { form: TypeFields; onChange: (changes: Partial<TypeFields>) => void; errors: ApiError["fields"]; fixedCode: boolean }) {
+  const set = (key: keyof TypeFields) => (event: { target: { value: string } }) => onChange({ [key]: event.target.value });
   return (
-    <RecordForm
-      title={item ? `Editar ${item.code}` : "Nuevo tipo de equipo"}
-      onClose={onClose}
-      onSubmit={async () => {
-        const { code, ...body } = form;
-        onSaved(item
-          ? await api<EquipmentType>(`${ENDPOINT}${item.id}/`, { method: "PATCH", body })
-          : await api<EquipmentType>(ENDPOINT, { method: "POST", body: { ...body, code, company } }));
-      }}
-    >
-      {(f) => (
-        <FormSection title="Tipo" description="El código no cambia después de crearlo.">
-          <Field label="Código" required error={fieldError(f, "code")}>{({ id, invalid, describedBy }) => <TextInput id={id} data-autofocus value={form.code} onChange={set("code")} invalid={invalid} disabled={Boolean(item)} maxLength={50} aria-describedby={describedBy} />}</Field>
-          <Field label="Nombre" required error={fieldError(f, "name")}>{({ id, invalid, describedBy }) => <TextInput id={id} value={form.name} onChange={set("name")} invalid={invalid} maxLength={150} aria-describedby={describedBy} />}</Field>
-          <Field label="Descripción" span={6} error={fieldError(f, "description")}>{({ id, invalid, describedBy }) => <TextArea id={id} value={form.description} onChange={set("description")} invalid={invalid} maxLength={1000} aria-describedby={describedBy} />}</Field>
-        </FormSection>
-      )}
+    <FormSection title="Tipo" description="El código no cambia después de crearlo.">
+      <Field label="Código" required error={fieldError(errors, "code")}>{({ id, invalid, describedBy }) => <TextInput id={id} data-autofocus={fixedCode ? undefined : true} value={form.code} onChange={set("code")} invalid={invalid} disabled={fixedCode} maxLength={50} aria-describedby={describedBy} />}</Field>
+      <Field label="Nombre" required error={fieldError(errors, "name")}>{({ id, invalid, describedBy }) => <TextInput id={id} data-autofocus={fixedCode ? true : undefined} value={form.name} onChange={set("name")} invalid={invalid} maxLength={150} aria-describedby={describedBy} />}</Field>
+      <Field label="Descripción" span={6} error={fieldError(errors, "description")}>{({ id, invalid, describedBy }) => <TextArea id={id} value={form.description} onChange={set("description")} invalid={invalid} maxLength={1000} aria-describedby={describedBy} />}</Field>
+    </FormSection>
+  );
+}
+
+function NewType({ company, onClose, onSaved }: { company: string; onClose: () => void; onSaved: (t: EquipmentType) => void }) {
+  const [form, setForm] = useState<TypeFields>({ code: "", name: "", description: "" });
+  return (
+    <RecordForm title="Nuevo tipo de equipo" onClose={onClose} onSubmit={async () => onSaved(await api<EquipmentType>(ENDPOINT, { method: "POST", body: { ...form, company } }))}>
+      {(f) => <TypeInputs form={form} onChange={(changes) => setForm((s) => ({ ...s, ...changes }))} errors={f} fixedCode={false} />}
     </RecordForm>
+  );
+}
+
+/** Nombre, descripción y capacidades. Las capacidades van fuera del formulario: cada una tiene el suyo. */
+function EditType({ item, onClose, onSaved }: { item: EquipmentType; onClose: () => void; onSaved: (t: EquipmentType) => void }) {
+  const [form, setForm] = useState<TypeFields>({ code: item.code, name: item.name, description: item.description });
+  const [error, setError] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await api<EquipmentType>(`${ENDPOINT}${item.id}/`, { method: "PATCH", body: { name: form.name, description: form.description } }));
+    } catch (reason) {
+      setError(toApiError(reason));
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={`Modificar ${item.code}`} description="Los cambios se aplican a los borradores. Las versiones publicadas no cambian." onClose={onClose}>
+      <form onSubmit={(event) => void submit(event)} noValidate>
+        {error && <div className="px-5 pt-5 sm:px-6"><ErrorAlert error={error} /></div>}
+        <TypeInputs form={form} onChange={(changes) => setForm((s) => ({ ...s, ...changes }))} errors={error?.fields ?? {}} fixedCode />
+        <FormActions>
+          <Button type="button" variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</Button>
+        </FormActions>
+      </form>
+      <div className="px-5 py-5 sm:px-6">
+        <p className="mb-3 text-sm text-muted">Cada capacidad se guarda por separado. Si ya tiene valores, no cambian su tipo de dato ni su dimensión.</p>
+        <Definitions type={item} manage />
+      </div>
+    </Modal>
+  );
+}
+
+/** Eliminar un tipo sin uso. Si tiene referencias, el servidor lo rechaza y se ofrece desactivarlo. */
+function DeleteAction({ item, onDone }: { item: EquipmentType; onDone: (message: string) => void }) {
+  const [step, setStep] = useState<"confirm" | "blocked" | "deactivate" | null>(null);
+  const [blocked, setBlocked] = useState("");
+  const close = () => setStep(null);
+  return (
+    <>
+      <button type="button" className={rowButton} onClick={() => setStep("confirm")} aria-label={`Eliminar ${item.code}`}><Trash2 size={15} aria-hidden="true" />Eliminar</button>
+      {step === "confirm" && (
+        <ConfirmDialog
+          title={`Eliminar ${item.code}`}
+          message="Se borra de forma definitiva. Solo es posible si el tipo nunca se usó. Queda registrado en la auditoría."
+          confirmLabel="Eliminar"
+          destructive
+          onClose={close}
+          onConfirm={async () => {
+            try {
+              await api(`${ENDPOINT}${item.id}/`, { method: "DELETE" });
+            } catch (reason) {
+              if (!(reason instanceof ApiError) || reason.code !== "has_dependents") throw reason;
+              setBlocked(reason.message);
+              setStep("blocked");
+              return;
+            }
+            close();
+            onDone(`Tipo ${item.code} eliminado.`);
+          }}
+        />
+      )}
+      {step === "blocked" && (
+        <Modal variant="dialog" title={`${item.code} no se puede eliminar`} onClose={close}>
+          <div className="px-5 py-5 sm:px-6"><Alert tone="danger">{blocked}</Alert>{!item.is_active && <p className="mt-3 text-sm text-muted">El tipo ya está desactivado.</p>}</div>
+          <FormActions>
+            <Button type="button" variant="secondary" onClick={close}>Cerrar</Button>
+            {item.is_active && <Button type="button" onClick={() => setStep("deactivate")}>Desactivar</Button>}
+          </FormActions>
+        </Modal>
+      )}
+      {step === "deactivate" && <ActiveDialog endpoint={ENDPOINT} item={item} message={DEACTIVATE_MESSAGE} activateLabel="Reactivar" onClose={close} onDone={onDone} />}
+    </>
   );
 }
 
@@ -114,7 +198,7 @@ function TypeDetail({ id, version, onClose }: { id: string; version: number; onC
           <>
             {t.description && <p className="text-sm">{t.description}</p>}
             <Facts rows={[["Empresa", t.company_detail.name], ["Modificado", `${formatDateTime(t.updated_at)} · ${t.updated_by || "—"}`]]} />
-            <Definitions type={t} />
+            <Definitions type={t} manage={false} />
             {t.capabilities.view_history && <HistoryList path={`${ENDPOINT}${t.id}/history/`} />}
           </>
         )}
@@ -126,11 +210,10 @@ function TypeDetail({ id, version, onClose }: { id: string; version: number; onC
 const CAPABILITY = "/assets/type-capabilities/";
 
 /** Definiciones de capacidad del tipo: dato esperado, dimensión de la unidad y rango. */
-function Definitions({ type }: { type: EquipmentType }) {
+function Definitions({ type, manage }: { type: EquipmentType; manage: boolean }) {
   const { tick, done, view: notice } = useNotice();
   const [editing, setEditing] = useState<TypeCapability | "new" | null>(null);
   const list = useApi<Page<TypeCapability>>(`${ENDPOINT}${type.id}/capabilities/?page_size=100`, tick);
-  const manage = type.capabilities.change;
   return (
     <section aria-labelledby="type-capabilities">
       <div className="flex items-center justify-between gap-3">
