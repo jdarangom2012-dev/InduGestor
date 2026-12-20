@@ -153,6 +153,8 @@ function CapabilityEditor({ path, rows, onCancel, onSaved }: { path: string; row
       {rows.map((c) => {
         const id = `cap-${c.definition}`;
         const range = [c.minimum_value !== null && `mínimo ${c.minimum_value}`, c.maximum_value !== null && `máximo ${c.maximum_value}`].filter(Boolean).join(", ");
+        // Los límites están en la unidad base de la dimensión.
+        const base = c.unit_dimension ? units.data?.results.find((u) => u.is_base && u.dimension === c.unit_dimension)?.symbol : undefined;
         return (
           <div key={c.definition} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem]">
             <div>
@@ -162,7 +164,7 @@ function CapabilityEditor({ path, rows, onCancel, onSaved }: { path: string; row
               ) : (
                 <TextInput id={id} inputMode={c.data_type === "text" ? undefined : "decimal"} value={form[c.definition].value} onChange={(event) => put(c.definition, { value: event.target.value })} maxLength={500} />
               )}
-              {range && <p className="mt-1 text-xs text-muted">Rango: {range}.</p>}
+              {range && <p className="mt-1 text-xs text-muted">Rango: {range}{base ? ` (en ${base})` : ""}.</p>}
             </div>
             {c.unit_dimension && (
               <div>

@@ -3,8 +3,15 @@
 from typing import Any
 
 import pytest
+from django.test import RequestFactory
+from rest_framework.exceptions import ValidationError
 
+from apps.accounts.models import User
+from apps.assets import services
+from apps.assets.access import AssetsAccess
 from apps.assets.models import Equipment, EquipmentCapabilityValue, PlantConfiguration
+from apps.audit.models import AuditEvent
+from apps.common.errors import Conflict
 from apps.organization.models import Area, Company, Plant, ProductionLine
 
 from .assets_support import (
@@ -270,7 +277,7 @@ def test_transitions(ctx: dict[str, Any]) -> None:
     blocked = move(ctx, child["id"], "active")
     assert blocked.status_code == 409 and code_of(blocked) == "configuration_invalid"
     assert Equipment.objects.get(pk=child["id"]).lifecycle_status == "draft"
-    for target in ("out_of_service", "retired", "draft"):
+    for target in ("out_of_service", "draft"):
         invalid = move(ctx, parent["id"], target)
         assert invalid.status_code == 409 and code_of(invalid) == "invalid_transition", target
     assert move(ctx, parent["id"], "active", reason="").status_code == 200
@@ -301,6 +308,81 @@ def test_transitions(ctx: dict[str, Any]) -> None:
         ctx["eng"], "equipment/tree/", plant=str(ctx["plant_a1"].pk), include_inactive="true"
     ).json()
     assert shown["count"] == 1 and everything["count"] == 3
+
+
+def test_draft_can_be_retired_with_reason(ctx: dict[str, Any]) -> None:
+    parent = create(ctx, "PADRE")
+    child = create(ctx, "HIJO", parent=parent["id"])
+    for reason in ("", "corto", "   corto   "):
+        rejected = move(ctx, parent["id"], "retired", reason=reason)
+        assert rejected.status_code == 400 and "reason" in fields_of(rejected), reason
+    children = move(ctx, parent["id"], "retired")
+    assert children.status_code == 409 and code_of(children) == "has_active_children"
+    assert Equipment.objects.filter(lifecycle_status="draft").count() == 2
+    revision = PlantConfiguration.objects.get(plant=ctx["plant_a1"]).draft_revision
+    # Un borrador incompleto también se retira: no se valida su configuración.
+    retired = move(ctx, child["id"], "retired")
+    assert retired.status_code == 200 and retired.json()["lifecycle_status"] == "retired"
+    assert PlantConfiguration.objects.get(plant=ctx["plant_a1"]).draft_revision == revision + 1
+    event = AuditEvent.objects.get(action="assets.equipment_transitioned")
+    assert (event.entity_id, event.details["reason"], event.plant_id) == (
+        child["id"],
+        REASON,
+        ctx["plant_a1"].pk,
+    )
+    assert event.details["from_status"] == "draft" and event.details["to_status"] == "retired"
+    assert event.correlation_id and event.username == "eng"
+    for target in ("draft", "active", "out_of_service"):
+        final = move(ctx, child["id"], target)
+        assert final.status_code == 409 and code_of(final) == "retired_is_final", target
+    assert move(ctx, parent["id"], "retired").status_code == 200
+
+
+def test_service_requires_the_reason_to_retire_a_draft(ctx: dict[str, Any]) -> None:
+    """Llamada directa al servicio, sin la validación previa de la API."""
+    item = Equipment.objects.get(pk=create(ctx)["id"])
+    request = RequestFactory().post("/")
+    request.user = User.objects.get(username="eng")
+    access = AssetsAccess.for_user(request.user)
+    for reason in ("", "corto", " " * 12):
+        with pytest.raises(ValidationError, match="mínimo 10"):
+            services.transition_equipment(request, access, item, "retired", reason)
+    item.refresh_from_db()
+    assert item.lifecycle_status == "draft"
+    assert not AuditEvent.objects.filter(action="assets.equipment_transitioned").exists()
+    retired = services.transition_equipment(request, access, item, "retired", REASON)
+    assert retired.lifecycle_status == "retired"
+    with pytest.raises(Conflict) as final:
+        services.transition_equipment(request, access, item, "active", REASON)
+    assert final.value.get_codes() == "retired_is_final"
+
+
+def test_rotational_speed_capability(ctx: dict[str, Any]) -> None:
+    speed = capability(ctx["type"], "VEL", "rotational_speed", minimum_value=10, maximum_value=3000)
+    item = create(ctx)
+    path = f"equipment/{item['id']}/capabilities/"
+
+    def save(value: str, uom: str | None) -> Any:
+        row = {
+            "definition": str(speed.pk),
+            "value": value,
+            "uom": str(unit(uom).pk) if uom else None,
+        }
+        return put(ctx["eng"], path, {"values": [row]})
+
+    for value, uom in (
+        ("120", None),  # rpm no es adimensional
+        ("120", "ea"),
+        ("120", "min"),
+        ("9.99", "rpm"),
+        ("3000.01", "rpm"),
+        ("0.1", "rps"),  # 6 rpm
+        ("50.01", "rps"),  # 3.000,6 rpm
+    ):
+        assert save(value, uom).status_code == 400, (value, uom)
+    assert save("3000", "rpm").status_code == 200
+    saved = save("50", "rps")  # 3.000 rpm, el límite exacto
+    assert saved.status_code == 200, saved.content
 
 
 def test_capabilities_are_replaced_in_one_transaction(ctx: dict[str, Any]) -> None:

@@ -51,8 +51,7 @@ TYPES = {
         [
             ("VOL-UTIL", "Volumen útil", "decimal", "volume", True, 1, 5000),
             ("MASA-LOTE", "Masa máxima por lote", "decimal", "mass", True, 1, 5000),
-            # Velocidad no tiene dimensión en el catálogo de unidades: la unidad va en el nombre.
-            ("VEL-RPM", "Velocidad de agitación (rpm)", "decimal", None, False, 0, 3000),
+            ("VEL-GIRO", "Velocidad de agitación", "decimal", "rotational_speed", False, 0, 3000),
         ],
     ),
     "TRANSPORTADOR": (
@@ -79,7 +78,7 @@ EQUIPMENT = [
         "MEZCLADOR",
         None,
         "critical",
-        {"VOL-UTIL": (800, "L"), "MASA-LOTE": (500, "kg"), "VEL-RPM": (120, None)},
+        {"VOL-UTIL": (800, "L"), "MASA-LOTE": (500, "kg"), "VEL-GIRO": (120, "rpm")},
     ),
     ("TQ-101", "Tanque de alimentación", "TANQUE", "MZ-100", "high", {"VOL-UTIL": (1200, "L")}),
     (

@@ -253,7 +253,7 @@ export const lifecycleLabel = (value: string) => labelOf(LIFECYCLE, value);
 
 /** Cambios de estado permitidos (el servidor los valida de nuevo). «Retirado» es definitivo. */
 export const TRANSITIONS: Record<"equipment" | "node" | "device", Record<string, string[]>> = {
-  equipment: { draft: ["active"], active: ["out_of_service", "retired"], out_of_service: ["active", "retired"], retired: [] },
+  equipment: { draft: ["active", "retired"], active: ["out_of_service", "retired"], out_of_service: ["active", "retired"], retired: [] },
   node: { planned: ["installed", "retired"], installed: ["suspended", "retired"], suspended: ["installed", "retired"], retired: [] },
   device: { draft: ["active", "retired"], active: ["suspended", "retired"], suspended: ["active", "retired"], retired: [] },
 };

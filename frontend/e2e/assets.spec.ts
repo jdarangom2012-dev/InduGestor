@@ -123,13 +123,13 @@ test("pasos 1, 3 y 4: rol de ingeniería, tipos de equipo y capacidades", async 
     await expect(page.getByText(`Tipo ${name}-${RUN} guardado.`)).toBeVisible();
   }
 
-  // Paso 4: volumen, masa por lote y velocidad (sin dimensión en el catálogo: la unidad va en el nombre).
+  // Paso 4: volumen, masa por lote y velocidad de rotación, cada una con su dimensión.
   await page.goto(`/#/recursos/tipos?buscar=${MIXER}`);
   await page.getByRole("button", { name: `Ver ${MIXER}` }).click();
   state.mixerType = new URL(page.url().replace("/#/", "/")).searchParams.get("ver") as string;
   const detail = page.getByRole("dialog", { name: new RegExp(MIXER) });
   for (const [code, name, dimension, required] of [
-    ["VOLUMEN", "Volumen útil", "volume", true], ["MASA", "Masa por lote", "mass", true], ["VELOCIDAD", "Velocidad (rpm)", "", false],
+    ["VOLUMEN", "Volumen útil", "volume", true], ["MASA", "Masa por lote", "mass", true], ["VELOCIDAD", "Velocidad de agitación", "rotational_speed", false],
   ] as const) {
     await detail.getByRole("button", { name: "Nueva capacidad" }).click();
     const form = page.getByRole("dialog", { name: "Nueva capacidad" });
@@ -189,13 +189,23 @@ test("pasos 2 y 5 a 16: configurar, validar, publicar y comparar", async ({ page
   await values.getByLabel("Unidad de Volumen útil").selectOption({ label: "kilogramo (kg)" });
   await values.getByLabel(/^Masa por lote/).fill("800");
   await values.getByLabel("Unidad de Masa por lote").selectOption({ label: "kilogramo (kg)" });
-  await values.getByLabel(/^Velocidad/).fill("60");
+  await values.getByLabel(/^Velocidad de agitación/).fill("60");
+  await values.getByLabel("Unidad de Velocidad de agitación").selectOption({ label: "revolución por minuto (rpm)" });
   await values.getByRole("button", { name: "Guardar capacidades" }).click();
   await expect(values.getByText(/no corresponde a la capacidad «Volumen útil»/i)).toBeVisible();
   await values.getByLabel("Unidad de Volumen útil").selectOption({ label: "litro (L)" });
   await values.getByRole("button", { name: "Guardar capacidades" }).click();
   await expect(dialog.getByText("Capacidades guardadas.")).toBeVisible();
   await expect(dialog.getByText("1200 L")).toBeVisible();
+  await expect(dialog.getByText("60 rpm")).toBeVisible();
+  await closeRecord(page);
+
+  // Un borrador creado por error se retira con motivo, y no vuelve a activarse.
+  await createEquipment(page, "ERR-1", "Creado por error", type("Tanque"));
+  await page.getByRole("button", { name: "Ver ERR-1" }).click();
+  await confirmReason(page, "Retirar ERR-1", "Retirar: ERR-1", "Retirar");
+  await expect(page.getByText("ERR-1: ahora está en estado retirado.")).toBeAttached();
+  await expect(page.getByRole("button", { name: "Activar ERR-1" })).toHaveCount(0);
   await closeRecord(page);
 
   // Paso 8: nodo edge lógico. Una dirección IP se rechaza aunque vaya en un texto.

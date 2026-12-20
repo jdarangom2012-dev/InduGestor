@@ -17,6 +17,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from apps.catalog.conversion import round_half_up, to_base
 from apps.organization.models import Plant
 
 from .models import (
@@ -337,25 +338,43 @@ def definition_problem(
             return "capability_invalid", f"{label} exige un número."
         if definition.data_type == "integer" and number != number.to_integral_value():
             return "capability_invalid", f"{label} exige un número entero."
-        low, high = definition.minimum_value, definition.maximum_value
-        if low is not None and number < low:
-            return "capability_invalid", f"{label} debe ser como mínimo {decimal_text(low)}."
-        if high is not None and number > high:
-            return "capability_invalid", f"{label} debe ser como máximo {decimal_text(high)}."
     elif definition.data_type == "boolean" and value.value_boolean is None:
         return "capability_invalid", f"{label} exige sí o no."
     elif definition.data_type == "text" and value.value_text is None:
         return "capability_invalid", f"{label} exige un texto."
     dimension = definition.unit_dimension_id
     unit = value.uom
-    if dimension is None:
-        return ("unit_dimension", f"{label} no admite unidad.") if unit is not None else None
-    if unit is None:
-        return "unit_dimension", f"{label} exige una unidad."
-    if unit.dimension_id != dimension:
-        return "unit_dimension", f"La unidad «{unit.code}» no corresponde a {label.lower()}."
-    if not unit.is_active:
-        return "inactive_unit", f"La unidad «{unit.code}» está inactiva."
+    if dimension is None and unit is not None:
+        return "unit_dimension", f"{label} no admite unidad."
+    if dimension is not None:
+        if unit is None:
+            return "unit_dimension", f"{label} exige una unidad."
+        if unit.dimension_id != dimension:
+            return "unit_dimension", f"La unidad «{unit.code}» no corresponde a {label.lower()}."
+        if not unit.is_active:
+            return "inactive_unit", f"La unidad «{unit.code}» está inactiva."
+    return _range_problem(definition, value, label)
+
+
+def _range_problem(
+    definition: EquipmentTypeCapability, value: EquipmentCapabilityValue, label: str
+) -> tuple[str, str] | None:
+    """Los límites están en la unidad base de la dimensión: el valor se convierte para comparar."""
+    if value.value_number is None:
+        return None
+    unit = value.uom
+    number = value.value_number
+    if unit is not None and not unit.is_base:
+        # Igual que el disparador de PostgreSQL. Los 9 decimales absorben el redondeo de factores como el de °F.
+        number = round_half_up(to_base(number, unit), 9)
+    suffix = ""
+    if unit is not None:
+        suffix = f" {unit.symbol}" if unit.is_base else " en la unidad base de su dimensión"
+    low, high = definition.minimum_value, definition.maximum_value
+    if low is not None and number < low:
+        return "capability_invalid", f"{label} debe ser como mínimo {decimal_text(low)}{suffix}."
+    if high is not None and number > high:
+        return "capability_invalid", f"{label} debe ser como máximo {decimal_text(high)}{suffix}."
     return None
 
 

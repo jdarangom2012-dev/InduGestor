@@ -155,6 +155,7 @@ function Definitions({ type }: { type: EquipmentType }) {
                 c.required ? "obligatoria" : "opcional",
                 c.minimum_value !== null && `mínimo ${c.minimum_value}`,
                 c.maximum_value !== null && `máximo ${c.maximum_value}`,
+                c.unit_dimension && (c.minimum_value !== null || c.maximum_value !== null) && "límites en la unidad base",
               ].filter(Boolean).join(" · ")}
             </p>
             {c.description && <p className="mt-1">{c.description}</p>}
@@ -186,6 +187,7 @@ function DefinitionForm({ type, item, onClose, onSaved }: { type: string; item: 
     sort_order: String(item?.sort_order ?? 0),
   });
   const set = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: event.target.value }));
+  const limitHint = form.unit_dimension ? "En la unidad base de la dimensión." : undefined;
   const numeric = form.data_type === "decimal" || form.data_type === "integer";
   return (
     <RecordForm
@@ -219,8 +221,8 @@ function DefinitionForm({ type, item, onClose, onSaved }: { type: string; item: 
                   {(dimensions.data ?? []).map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
                 </Select>
               )}</Field>
-              <Field label="Mínimo" error={fieldError(f, "minimum_value")}>{({ id, invalid, describedBy }) => <TextInput id={id} inputMode="decimal" value={form.minimum_value} onChange={set("minimum_value")} invalid={invalid} aria-describedby={describedBy} />}</Field>
-              <Field label="Máximo" error={fieldError(f, "maximum_value")}>{({ id, invalid, describedBy }) => <TextInput id={id} inputMode="decimal" value={form.maximum_value} onChange={set("maximum_value")} invalid={invalid} aria-describedby={describedBy} />}</Field>
+              <Field label="Mínimo" hint={limitHint} error={fieldError(f, "minimum_value")}>{({ id, invalid, describedBy }) => <TextInput id={id} inputMode="decimal" value={form.minimum_value} onChange={set("minimum_value")} invalid={invalid} aria-describedby={describedBy} />}</Field>
+              <Field label="Máximo" hint={limitHint} error={fieldError(f, "maximum_value")}>{({ id, invalid, describedBy }) => <TextInput id={id} inputMode="decimal" value={form.maximum_value} onChange={set("maximum_value")} invalid={invalid} aria-describedby={describedBy} />}</Field>
             </>
           )}
           <Switch label="Obligatoria" description="Sin este valor, el equipo no puede publicarse." checked={form.required} onChange={(v) => setForm((s) => ({ ...s, required: v }))} />

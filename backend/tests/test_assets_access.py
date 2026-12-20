@@ -159,6 +159,29 @@ def test_role_matrix(ctx: dict[str, Any], role: str) -> None:
                 assert response.status_code == 403, (operation, index)
 
 
+@pytest.mark.parametrize("role", list(ROLES))
+def test_who_can_retire_a_draft(ctx: dict[str, Any], role: str) -> None:
+    draft = equipment(ctx["area_a"], ctx["type"], "BORRADOR")
+    path = f"equipment/{draft.pk}/transition/"
+    response = post(ctx[role], path, {"target_status": "retired", "reason": REASON})
+    draft.refresh_from_db()
+    if role in ALLOWED["equipment"]:
+        assert response.status_code == 200 and draft.lifecycle_status == "retired"
+        return
+    assert response.status_code == 403 and draft.lifecycle_status == "draft"
+    event = AuditEvent.objects.get(action="assets.denied")
+    assert event.details["operation"] == "transition" and event.plant_id == ctx["plant_a1"].pk
+
+
+def test_draft_of_another_plant_is_not_found(ctx: dict[str, Any]) -> None:
+    area = Area.objects.create(plant=ctx["plant_a2"], code="PROD", name="Producción 2")
+    other = equipment(area, ctx["type"], "AJENO")
+    path = f"equipment/{other.pk}/transition/"
+    response = post(ctx["eng"], path, {"target_status": "retired", "reason": REASON})
+    other.refresh_from_db()
+    assert response.status_code == 404 and other.lifecycle_status == "draft"
+
+
 def test_denied_writes_are_audited(ctx: dict[str, Any]) -> None:
     patch(ctx["op"], f"equipment/{ctx['eq'].pk}/", {"name": "X"})
     post(ctx["aud"], f"{ctx['conf']}/publish/", {"change_summary": "Publicación QA"})

@@ -33,6 +33,7 @@ vi.mock("../../org/OrgContext", () => ({
 import { Sidebar } from "../../components/Sidebar";
 import { NO_CAPS } from "../security/common";
 import { Configuration } from "./Configuration";
+import { LifecycleActions } from "./common";
 import { Devices } from "./Devices";
 import { EquipmentPage } from "./Equipment";
 import { Signals } from "./Signals";
@@ -177,6 +178,18 @@ describe("Recursos industriales", () => {
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(calls("PATCH")).toHaveLength(1));
     expect(calls("PATCH")[0][1].body).not.toHaveProperty("connection_profile_ref");
+  });
+
+  it("un equipo en borrador se activa o se retira; uno retirado no cambia", () => {
+    const item = { id: "e9", code: "EQ-9", lifecycle_status: "draft" as const };
+    const { rerender } = render(<LifecycleActions kind="equipment" endpoint="/assets/equipment/" item={item} onDone={vi.fn()} />);
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Activar EQ-9", "Retirar EQ-9"]);
+    fireEvent.click(screen.getByRole("button", { name: "Retirar EQ-9" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Retirar" }));
+    expect(calls("POST")).toHaveLength(0);
+    rerender(<LifecycleActions kind="equipment" endpoint="/assets/equipment/" item={{ ...item, lifecycle_status: "retired" }} onDone={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /EQ-9/ })).toBeNull();
   });
 
   it("retirar exige un motivo de 10 caracteres", async () => {

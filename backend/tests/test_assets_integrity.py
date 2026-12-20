@@ -206,6 +206,42 @@ def test_retired_is_final(base: dict[str, Any]) -> None:
     Equipment.objects.filter(pk=item.pk).update(replaced_by=alive)
 
 
+def test_draft_can_be_retired_and_is_final(base: dict[str, Any]) -> None:
+    item = equipment(base["area_a"], base["type_a"])
+    rows = Equipment.objects.filter(pk=item.pk)
+    assert item.lifecycle_status == "draft" and rows.update(lifecycle_status="retired") == 1
+    for target in ("draft", "active", "out_of_service"):
+        with violates("ast_retired_is_final"):
+            rows.update(lifecycle_status=target)
+        with violates("ast_retired_is_final"), connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE assets_equipment SET lifecycle_status = %s WHERE id = %s", [target, item.pk]
+            )
+    with violates("ast_assoc_retired"):
+        associate(rows.get(), device(base["plant_a1"]))
+
+
+def test_rotational_speed_is_enforced(base: dict[str, Any]) -> None:
+    item = equipment(base["area_a"], base["type_a"])
+    speed = capability(base["type_a"], "VEL", "rotational_speed", maximum_value=3000)
+    for uom in (None, unit("ea"), unit("s")):
+        with violates("ast_val_unit_dimension"):
+            value(item, speed, value_number=60, uom=uom)
+    with violates("ast_val_range"):
+        value(item, speed, value_number="50.01", uom=unit("rps"))
+    value(item, speed, value_number=50, uom=unit("rps"))
+    # Reducir el límite también compara en rpm: 50 rps son 3.000 rpm.
+    rows = EquipmentTypeCapability.objects.filter(pk=speed.pk)
+    with violates("ast_cap_range_in_use"):
+        rows.update(maximum_value="2999.99")
+    rows.update(minimum_value=3000)
+    # Con offset: un máximo de 100 °C acepta 212 °F y rechaza 213 °F.
+    heat = capability(base["type_a"], "TEMP", "temperature", maximum_value=100)
+    with violates("ast_val_range"):
+        value(item, heat, value_number=213, uom=unit("degF"))
+    value(item, heat, value_number=212, uom=unit("degF"))
+
+
 def test_inactive_type_and_types_in_use(base: dict[str, Any]) -> None:
     item = equipment(base["area_a"], base["type_a"], lifecycle_status="active")
     types = EquipmentType.objects.filter(pk=base["type_a"].pk)

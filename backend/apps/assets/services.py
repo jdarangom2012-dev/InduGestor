@@ -19,6 +19,7 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.audit.models import AuditEvent
+from apps.catalog.validators import REASON_MIN
 from apps.common.correlation import get_correlation_id
 from apps.common.errors import MESSAGES, Conflict
 from apps.organization.models import Company, Plant
@@ -114,7 +115,7 @@ CONSTRAINTS: dict[str, tuple[str, str]] = {
 }
 
 EQUIPMENT_TRANSITIONS: dict[str, frozenset[str]] = {
-    "draft": frozenset({"active"}),
+    "draft": frozenset({"active", "retired"}),
     "active": frozenset({"out_of_service", "retired"}),
     "out_of_service": frozenset({"active", "retired"}),
     "retired": frozenset(),
@@ -528,8 +529,10 @@ def transition_equipment(
         before = snapshot(item)
         labels = dict(Equipment._meta.get_field("lifecycle_status").choices)  # type: ignore[union-attr,arg-type]
         _check_transition(EQUIPMENT_TRANSITIONS, item.lifecycle_status, target, labels)
-        if not reason and not (item.lifecycle_status == "draft" and target == "active"):
-            raise field_error("reason", "Indica el motivo (mínimo 10 caracteres).")
+        optional = item.lifecycle_status == "draft" and target == "active"
+        # El servicio también exige el mínimo: no depende de que la API haya validado antes.
+        if len(reason.strip()) < REASON_MIN and (reason or not optional):
+            raise field_error("reason", f"Indica el motivo (mínimo {REASON_MIN} caracteres).")
         if target == "retired" and item.children.exclude(lifecycle_status="retired").exists():
             raise Conflict(
                 "No se puede retirar: tiene equipos hijos que no están retirados.",
