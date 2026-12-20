@@ -37,7 +37,7 @@ def violates(constraint: str):  # type: ignore[no-untyped-def]
 
 
 def test_initial_units() -> None:
-    assert UnitOfMeasure.objects.filter(is_base=True).count() == 6
+    assert UnitOfMeasure.objects.filter(is_base=True).count() == 7
     assert set(UnitOfMeasure.objects.values_list("code", flat=True)) == {
         "kg",
         "g",
@@ -54,6 +54,8 @@ def test_initial_units() -> None:
         "K",
         "degF",
         "ea",
+        "rpm",
+        "rps",
     }
 
 
@@ -68,6 +70,10 @@ def test_initial_units() -> None:
         ("90", "min", "h", "1.500"),
         ("0", "degC", "K", "273.15"),
         ("32", "degF", "degC", "0.00"),
+        ("1", "rps", "rpm", "60.00"),
+        ("90", "rpm", "rps", "1.5000"),
+        ("100", "rpm", "rps", "1.6667"),
+        ("-30", "rpm", "rps", "-0.5000"),  # el signo puede indicar el sentido de giro
         ("100", "degC", "degF", "212.00"),
         ("-40", "degC", "degF", "-40.00"),
         ("0.0005", "kg", "g", "0.500"),
