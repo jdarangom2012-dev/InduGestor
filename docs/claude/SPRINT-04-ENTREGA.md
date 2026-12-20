@@ -34,6 +34,7 @@ Los 20 pasos de la demostración pasan en un navegador real (sección 16).
 | Estados administrativos y retiro definitivo | `test_transitions`, `test_retired_is_final`, `test_node_lifecycle` |
 | Retiro de un borrador | `test_draft_can_be_retired_with_reason` (API), `test_service_requires_the_reason_to_retire_a_draft`, `test_draft_can_be_retired_and_is_final` (PostgreSQL), `test_who_can_retire_a_draft` (7 roles), `test_draft_of_another_plant_is_not_found` y E2E |
 | Velocidad de rotación | `test_migrations_rotational_speed.py` (actualización, repetición, conflicto y reversión), `test_rotational_speed_capability`, `test_rotational_speed_is_enforced` y conversiones en `test_catalog_data.py` |
+| Administración de tipos de equipo | `test_assets_type_delete.py` (9 pruebas: borrado, referencias, permisos, PostgreSQL y concurrencia), 5 pruebas en `assets.test.tsx` y 2 E2E |
 | Referencia de perfil redactada | `test_device_profile_is_never_returned`, `test_sensitive_content_never_reaches_a_snapshot` y E2E |
 | Sin red, direcciones ni valores | `test_validate_config_never_opens_a_socket`, `test_assets_code_has_no_network_or_dynamic_imports`, `test_unknown_and_sensitive_fields_are_rejected` |
 | Asociaciones, señales y mapeos | `test_assets_devices_signals.py`, `test_primary_association_and_signals`, `test_signal_rules_and_mappings` |
@@ -44,7 +45,7 @@ Los 20 pasos de la demostración pasan en un navegador real (sección 16).
 | OpenAPI igual a la implementación | `test_openapi.py` |
 | Migración en base vacía y desde el Sprint 03 | Suite completa con `--create-db`; `test_upgrade_from_sprint03_and_reversal` |
 | Sin consultas por elemento | `test_validation_uses_a_constant_number_of_queries`, `test_assets_volume.py` (sección 14) |
-| Pantallas, teclado y filtros en la URL | `assets.test.tsx` (14 pruebas) y `e2e/assets.spec.ts` |
+| Pantallas, teclado y filtros en la URL | `assets.test.tsx` (19 pruebas) y `e2e/assets.spec.ts` |
 
 ## 3. Decisiones y desviaciones
 
@@ -68,6 +69,24 @@ Las otras 9 decisiones se mantienen como estaban:
 7. La unicidad de asociaciones y mapeos aplica solo entre registros activos.
 8. `dimensionless_reason` justifica una medición sin unidad.
 9. Nadie lee la referencia de perfil completa; solo se reemplaza.
+
+### Administración completa de tipos de equipo (2026-12-20)
+
+Solicitada por Juan después de la segunda revisión.
+
+- **Acciones.** Quien tiene alcance de empresa ve Modificar, Desactivar o Reactivar y Eliminar. La planta solo consulta: no ve las acciones y un aviso indica que la administración es corporativa. La API responde 403 y lo audita.
+- **Modificar** reúne nombre, descripción y capacidades. «Ver» ahora es solo de consulta. El código sigue sin cambiar, y una capacidad con valores no cambia de tipo de dato ni de dimensión.
+- **Eliminar** borra físicamente, con confirmación y auditoría (`assets.equipment_type_deleted`, con los datos que tenía). Solo se permite si el tipo nunca se usó.
+- **Con referencias** responde 409 `has_dependents`. El mensaje dice qué lo impide, por ejemplo «1 equipo, 3 capacidades definidas y 2 versiones publicadas», y la pantalla ofrece Desactivar. Si tiene equipos activos, tampoco se desactiva: se mantiene la regla `type_has_active_equipment`.
+- **Sin cascada.** Las llaves foráneas son `PROTECT`, y un disparador (`assets.0005_type_delete_guard`) impide el borrado por SQL si hay equipos, capacidades o versiones publicadas. El borrado y la asignación a un equipo se serializan con un bloqueo del tipo.
+
+**Cómo se interpretó «referencias históricas»:**
+
+1. Cuenta que un equipo haya tenido el tipo alguna vez, aunque después cambiara a otro; eso se busca en la auditoría de equipos. Esta parte la comprueba solo la API, no el disparador.
+2. Los eventos del propio tipo (creado, modificado, desactivado) no cuentan, porque siempre existen. Se conservan después del borrado.
+3. Las capacidades no se eliminan. Un tipo con una capacidad, aunque esté inactiva, ya no se puede borrar; solo desactivar.
+
+**Ajuste en un componente compartido.** `Modal.tsx` heredaba de la fila de la tabla el «sin salto de línea», y los mensajes largos salían cortados. Ahora todos los diálogos ajustan el texto.
 
 ### Reglas aplicadas
 
@@ -95,14 +114,14 @@ Las otras 9 decisiones se mantienen como estaban:
 - **Backend modificado:**
   - `config/settings.py` y `config/urls.py`: registro de la aplicación y sus rutas.
   - `apps/security/authz.py` y `apps/accounts/serializers.py`: permisos y capacidades de recursos.
-  - `apps/audit/`: 31 acciones nuevas y redacción.
+  - `apps/audit/`: 32 acciones nuevas y redacción.
   - `apps/organization/`: llave línea y área, y 409 al mover una línea con equipos.
   - `apps/catalog/`: unidades en uso por recursos y migración de velocidad de rotación.
   - `apps/common/errors.py`: traducción de restricciones de PostgreSQL.
-- **Pruebas del backend:** `assets_support.py`, siete archivos `test_assets_*.py`, `test_migrations_sprint04.py` y `test_migrations_rotational_speed.py`.
+- **Pruebas del backend:** `assets_support.py`, ocho archivos `test_assets_*.py`, `test_migrations_sprint04.py` y `test_migrations_rotational_speed.py`.
 - **Frontend:**
   - Nuevos: `src/api/assets.ts`, `src/pages/assets/` y `e2e/assets.spec.ts`.
-  - Modificados: `router.ts`, `App.tsx`, `Sidebar.tsx`, `AuthProvider.tsx`, `api/security.ts` y `pages/security/common.tsx`.
+  - Modificados: `router.ts`, `App.tsx`, `Sidebar.tsx`, `AuthProvider.tsx`, `api/security.ts`, `components/Modal.tsx` y `pages/security/common.tsx`.
 - **CI y documentos:** `ci.yml` (seed de recursos en el job e2e), `openapi-v1.yaml`, `INSTALL.md`, `SECURITY.md` y `API-AUTH.md`.
 
 ## 5. Modelos, restricciones, índices y migraciones
@@ -116,12 +135,12 @@ PostgreSQL garantiza, aunque se escriba sin pasar por la API:
 - **Árbol.** Un disparador impide ciclos y más de 10 niveles, también con movimientos concurrentes.
 - **Retiro definitivo** de equipos, nodos y dispositivos.
 - **Capacidades.** Exactamente un valor, del tipo de dato, la dimensión y los límites de su definición, convertido a la unidad base; una definición en uso no cambia de tipo de dato ni de dimensión.
-- **Tipos.** No se usa un tipo inactivo ni se desactiva uno con equipos activos.
+- **Tipos.** No se usa un tipo inactivo ni se desactiva uno con equipos activos. No se elimina uno con equipos, capacidades o versiones publicadas.
 - **Asociaciones.** Una sola principal activa por equipo; no se desactiva si la usan señales activas.
 - **Señales.** Unidad obligatoria en mediciones decimales, o un motivo si no tiene dimensión; dispositivo asociado al equipo; los mapeos solo en señales de estado.
 - **Versiones.** Consecutivas, una sola publicada por planta e inmutables ante `UPDATE` y `DELETE`.
 
-**Migraciones:** `assets.0001_initial`, `0002_integrity`, `0003_initial_states` (7 estados), `0004_limits_in_base_unit`, `catalog.0005_rotational_speed`, `organization.0006_line_area_key` y `audit.0005_assets_actions`. Se probaron en una base vacía y como actualización desde el Sprint 03, que conserva los datos y los roles. La reversión también se probó.
+**Migraciones:** `assets.0001_initial`, `0002_integrity`, `0003_initial_states` (7 estados), `0004_limits_in_base_unit`, `0005_type_delete_guard`, `catalog.0005_rotational_speed`, `organization.0006_line_area_key`, `audit.0005_assets_actions` y `audit.0006_equipment_type_deleted`. Se probaron en una base vacía y como actualización desde el Sprint 03, que conserva los datos y los roles. La reversión también se probó.
 
 ## 6. Matriz de permisos y seeds
 
@@ -146,7 +165,7 @@ Base `/api/v1/assets/`, con 45 rutas documentadas en OpenAPI 0.5.0:
 
 | Recurso | Operaciones |
 | --- | --- |
-| `equipment-types/`, `type-capabilities/` | Lista, crear, detalle, editar, activar, desactivar; historial del tipo |
+| `equipment-types/`, `type-capabilities/` | Lista, crear, detalle, editar, activar, desactivar; eliminar e historial del tipo |
 | `equipment/` | Lista, árbol, crear, detalle, editar, transición, historial, capacidades, dispositivos y señales |
 | `edge-nodes/`, `device-definitions/` | Lista, crear, detalle, editar, transición, historial; `validate-config/` estático en dispositivos |
 | `equipment-device-associations/` | Lista, crear, detalle, editar, desactivar |
@@ -160,7 +179,7 @@ Base `/api/v1/assets/`, con 45 rutas documentadas en OpenAPI 0.5.0:
 - **400:** datos inválidos, campos desconocidos, contenido sensible y referencias ajenas, con el mensaje neutral «No existe o no tienes acceso».
 - **403:** visible sin permiso, auditado como `assets.denied`.
 - **404:** fuera del alcance o inexistente.
-- **409:** conflicto de estado, por ejemplo ciclo, `configuration_invalid`, `no_changes`, `inactive_plant`, `retired_is_final` o `type_locked`.
+- **409:** conflicto de estado, por ejemplo ciclo, `configuration_invalid`, `no_changes`, `inactive_plant`, `retired_is_final`, `type_locked` o `has_dependents`.
 
 ## 8. Pantallas y accesibilidad
 
@@ -211,17 +230,17 @@ Base `/api/v1/assets/`, con 45 rutas documentadas en OpenAPI 0.5.0:
 
 | Comprobación | Comando | Resultado |
 | --- | --- | --- |
-| Backend completo | `python -m pytest -q` | 465 pasan, 3 omitidas (volumen) |
+| Backend completo | `python -m pytest -q` | 474 pasan, 3 omitidas (volumen) |
 | Volumen de recursos | `ASSETS_VOLUME=1 python -m pytest -q -s tests/test_assets_volume.py` | 1 pasa |
 | Formato y estilo | `ruff check .` y `ruff format --check .` | Sin hallazgos |
 | Migraciones al día | `python manage.py makemigrations --check` | Sin cambios |
 | Tipos del frontend | `npm run typecheck` | Sin errores |
-| Frontend | `npx vitest run` | 76 pasan |
+| Frontend | `npx vitest run` | 81 pasan |
 | Compilación | `npm run build` | Correcta |
-| E2E de recursos | `npx playwright test assets` | 5 pasan sin reintentos |
+| E2E de recursos | `npx playwright test assets` | 7 pasan sin reintentos |
 | E2E anteriores | `npx playwright test catalog organization security` | 6 pasan sin reintentos |
 
-De las pruebas del backend, 71 funciones de prueba son de este sprint, incluida la de volumen. La suite completa se ejecutó en 6 grupos paralelos, cada uno con su base de datos.
+De las pruebas del backend, 80 funciones de prueba son de este sprint, incluida la de volumen. La suite completa se ejecutó en 6 grupos paralelos, cada uno con su base de datos.
 
 ## 14. Rendimiento y consultas
 

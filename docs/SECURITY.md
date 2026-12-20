@@ -60,6 +60,7 @@ asignaciones no se borran: se retiran con motivo y se conservan como historial.
 | T24 | Direcciones de red o credenciales guardadas en la configuración | No existen campos para ellas; los campos desconocidos responden 400. Los textos libres rechazan IP, URL, NodeId, credenciales y PEM, y el snapshot se inspecciona otra vez antes de publicar. La referencia de perfil solo se escribe y se muestra redactada. | `test_assets_api`, `test_assets_devices_signals`, `test_assets_configuration` |
 | T25 | Conexión o escritura a un PLC desde el MES | La aplicación no importa módulos de red y la validación es estática. `effective_writable` es siempre `false`; `writable_requested` solo registra la solicitud. | `test_assets_devices_signals` |
 | T26 | Alteración de una configuración publicada | Las versiones son consecutivas e inmutables por disparador de PostgreSQL, con SHA-256 del contenido; publicar se serializa por planta y queda auditado. | `test_assets_integrity`, `test_assets_configuration` |
+| T27 | Pérdida de histórico al eliminar un tipo de equipo | Solo se borra con alcance de empresa y si nunca se usó. La API bloquea el tipo y responde 409 si tiene referencias; las llaves foráneas y un disparador de PostgreSQL impiden el borrado directo. No hay cascada y el borrado queda auditado. | `test_assets_type_delete` |
 | T19 | Confiar en el cliente | Los botones se ocultan según `capabilities`, pero Django valida cada acción. | E2E `security.spec.ts` |
 
 ## Reglas operativas
