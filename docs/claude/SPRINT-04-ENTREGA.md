@@ -10,14 +10,14 @@ Recursos, equipos y configuración industrial. Rama `claude/sprint-04-recursos-1
 - No se implementaron PLC, direcciones, polling, valores actuales ni escrituras.
 - Los permisos usan `RoleAssignment` y el alcance del Sprint 02; las unidades son las del Sprint 03.
 - El estado de los seis jobs de CI se consulta en las verificaciones del PR (sección 18).
-- Las preguntas abiertas que pueden alterar datos o contratos están en la sección 17.
+- No quedan preguntas abiertas; las decisiones están en la sección 3.
 
 ## 1. Resumen funcional y resultado
 
 - **Tipos de equipo** por empresa, con definiciones de capacidad (tipo de dato, dimensión, límites y obligatoriedad).
 - **Equipos** por planta, ubicados en área y línea, en un árbol de hasta 10 niveles, con ficha, capacidades, dispositivos, señales e historial.
 - **Nodos edge y dispositivos lógicos**: describen lo previsto, sin dirección de red ni credenciales. La referencia de perfil se guarda y nunca se devuelve completa.
-- **Señales lógicas** con propósito, tipo de dato y unidad, y mapeos de valores a 8 estados normalizados.
+- **Señales lógicas** con propósito, tipo de dato y unidad, y mapeos de valores a 7 estados normalizados.
 - **Configuración de planta**: un borrador con revisión, validación con errores y advertencias, publicación de versiones inmutables con SHA-256, y comparación entre versiones.
 - **Diagnóstico estático** del borrador, sin datos en vivo.
 - **Diez secciones de React** en Recursos industriales, según las capacidades del usuario.
@@ -32,6 +32,8 @@ Los 20 pasos de la demostración pasan en un navegador real (sección 16).
 | Equipos con ubicación coherente | `test_line_belongs_to_the_selected_area`, `test_equipment_crud_and_location` |
 | Árbol sin ciclos ni exceso de profundidad | `test_cycles_and_depth`, `test_concurrent_moves_cannot_form_a_cycle` (hilos), `test_hierarchy` (409) y E2E |
 | Estados administrativos y retiro definitivo | `test_transitions`, `test_retired_is_final`, `test_node_lifecycle` |
+| Retiro de un borrador | `test_draft_can_be_retired_with_reason` (API), `test_service_requires_the_reason_to_retire_a_draft`, `test_draft_can_be_retired_and_is_final` (PostgreSQL), `test_who_can_retire_a_draft` (7 roles), `test_draft_of_another_plant_is_not_found` y E2E |
+| Velocidad de rotación | `test_migrations_rotational_speed.py` (actualización, repetición, conflicto y reversión), `test_rotational_speed_capability`, `test_rotational_speed_is_enforced` y conversiones en `test_catalog_data.py` |
 | Referencia de perfil redactada | `test_device_profile_is_never_returned`, `test_sensitive_content_never_reaches_a_snapshot` y E2E |
 | Sin red, direcciones ni valores | `test_validate_config_never_opens_a_socket`, `test_assets_code_has_no_network_or_dynamic_imports`, `test_unknown_and_sensitive_fields_are_rejected` |
 | Asociaciones, señales y mapeos | `test_assets_devices_signals.py`, `test_primary_association_and_signals`, `test_signal_rules_and_mappings` |
@@ -42,18 +44,39 @@ Los 20 pasos de la demostración pasan en un navegador real (sección 16).
 | OpenAPI igual a la implementación | `test_openapi.py` |
 | Migración en base vacía y desde el Sprint 03 | Suite completa con `--create-db`; `test_upgrade_from_sprint03_and_reversal` |
 | Sin consultas por elemento | `test_validation_uses_a_constant_number_of_queries`, `test_assets_volume.py` (sección 14) |
-| Pantallas, teclado y filtros en la URL | `assets.test.tsx` (13 pruebas) y `e2e/assets.spec.ts` |
+| Pantallas, teclado y filtros en la URL | `assets.test.tsx` (14 pruebas) y `e2e/assets.spec.ts` |
 
 ## 3. Decisiones y desviaciones
 
-Las preguntas de la sección 17 se publicaron en el hilo antes de implementar. Sin respuesta todavía, apliqué el criterio indicado allí. Además:
+### Segunda revisión arquitectónica (2026-12-20)
+
+Sin bloqueantes; aprobada con dos cambios, que ya están aplicados:
+
+1. **Velocidad de rotación.** El catálogo tiene la dimensión `rotational_speed`, con `rpm` como unidad base y `rps`. La conversión es exacta: 1 rps = 60 rpm. La migración `catalog.0005_rotational_speed` es idempotente. Se detiene si ya existe una unidad `rpm` o `rps` con otra dimensión o conversión, y su reversión se detiene si hay registros que la usan. El seed y el E2E usan esta dimensión.
+2. **Retiro de borradores.** Un equipo puede pasar de `draft` a `retired` con un motivo de al menos 10 caracteres, que exigen la API y el servicio. Queda auditado y `retired` sigue siendo final. Un borrador con hijos sin retirar no se retira.
+
+**Error corregido durante estos cambios.** Los límites de una capacidad se comparaban con el número escrito, sin convertir la unidad, aunque este informe decía lo contrario. Con un máximo de 3.000 rpm se aceptaban 50,01 rps, que son 3.000,6 rpm. Ahora los límites se expresan en la unidad base y el valor se convierte antes de comparar, en el servicio y en PostgreSQL (`assets.0004_limits_in_base_unit`). La pantalla indica en qué unidad están los límites.
+
+Las otras 9 decisiones se mantienen como estaban:
+
+1. Los tipos de equipo los administra quien tiene alcance de empresa, no el ingeniero de planta.
+2. El SHA-256 excluye `version` y `generated_at`.
+3. «Nodo activo» equivale a `installed`. Nodos: previsto, instalado y suspendido. Dispositivos: borrador, activo y suspendido. El retiro es definitivo.
+4. Un padre retirado no acepta hijos, un equipo con hijos sin retirar no se retira, y activar un hijo exige que el padre esté activo o fuera de servicio.
+5. El tipo de un equipo solo cambia en borrador y sin valores de capacidad.
+6. Una línea con equipos no cambia de área (409).
+7. La unicidad de asociaciones y mapeos aplica solo entre registros activos.
+8. `dimensionless_reason` justifica una medición sin unidad.
+9. Nadie lee la referencia de perfil completa; solo se reemplaza.
+
+### Reglas aplicadas
 
 1. **Serialización por planta.** Toda escritura bloquea la fila `PlantConfiguration` de la planta, aumenta `draft_revision` y marca el borrador como modificado. Así una edición simultánea con una publicación no se pierde.
 2. **Cambios externos.** Modificar un área, una línea, una unidad o un tipo en uso marca como modificados los borradores de las plantas afectadas.
 3. **Planta o ancestro inactivo.** Ninguna escritura se acepta (409 `inactive_plant`).
 4. **Campos y parámetros desconocidos** responden 400. Por eso un cuerpo con `plc_address` o `node_id` se rechaza en lugar de ignorarse.
 5. **Filtro de contenido sensible.** Los textos libres rechazan IP, URL, NodeId, credenciales, PEM y HTML. El snapshot se inspecciona otra vez antes de publicar.
-6. **Ruta adicional.** `GET /assets/state-definitions/` lista los 8 estados que necesita el formulario de mapeos.
+6. **Ruta adicional.** `GET /assets/state-definitions/` lista los 7 estados que necesita el formulario de mapeos.
 7. **Rol de ingeniería.** También recibe la consulta de organización y `catalog.view_catalog`, porque necesita ver áreas, líneas y unidades.
 8. **Filtro por planta ajena.** Una lista filtrada por una planta fuera del alcance devuelve 0 resultados; las rutas directas responden 404.
 9. **Dispositivo suspendido.** No exige un nodo instalado. Los borradores no bloquean la publicación ni entran en el snapshot.
@@ -61,7 +84,7 @@ Las preguntas de la sección 17 se publicaron en el hilo antes de implementar. S
 11. **Planta activa.** Elegir otra planta en estas pantallas cambia también la planta activa del menú, para que no muestren dos distintas.
 12. **Usuario `ingenieria.a`.** El seed lo crea como Operario de la Planta Norte. Un administrador corporativo no ve usuarios sin asignaciones, así que sin ese rol no podría asignarle el de ingeniería en el paso 1.
 
-**Desviación:** en el paso 3, los tipos los crea el administrador corporativo, no el ingeniero (pregunta 1).
+**Desviación:** en el paso 3, los tipos los crea el administrador corporativo, no el ingeniero (decisión 1).
 
 ## 4. Archivos y módulos
 
@@ -74,9 +97,9 @@ Las preguntas de la sección 17 se publicaron en el hilo antes de implementar. S
   - `apps/security/authz.py` y `apps/accounts/serializers.py`: permisos y capacidades de recursos.
   - `apps/audit/`: 31 acciones nuevas y redacción.
   - `apps/organization/`: llave línea y área, y 409 al mover una línea con equipos.
-  - `apps/catalog/`: unidades en uso por recursos.
+  - `apps/catalog/`: unidades en uso por recursos y migración de velocidad de rotación.
   - `apps/common/errors.py`: traducción de restricciones de PostgreSQL.
-- **Pruebas del backend:** `assets_support.py`, siete archivos `test_assets_*.py` y `test_migrations_sprint04.py`.
+- **Pruebas del backend:** `assets_support.py`, siete archivos `test_assets_*.py`, `test_migrations_sprint04.py` y `test_migrations_rotational_speed.py`.
 - **Frontend:**
   - Nuevos: `src/api/assets.ts`, `src/pages/assets/` y `e2e/assets.spec.ts`.
   - Modificados: `router.ts`, `App.tsx`, `Sidebar.tsx`, `AuthProvider.tsx`, `api/security.ts` y `pages/security/common.tsx`.
@@ -92,13 +115,13 @@ PostgreSQL garantiza, aunque se escriba sin pasar por la API:
 - **Unicidad sin distinguir mayúsculas** de los códigos en su empresa, planta, tipo o equipo, y de serie y código de activo.
 - **Árbol.** Un disparador impide ciclos y más de 10 niveles, también con movimientos concurrentes.
 - **Retiro definitivo** de equipos, nodos y dispositivos.
-- **Capacidades.** Exactamente un valor, del tipo de dato, la dimensión y los límites de su definición; una definición en uso no cambia de tipo de dato ni de dimensión.
+- **Capacidades.** Exactamente un valor, del tipo de dato, la dimensión y los límites de su definición, convertido a la unidad base; una definición en uso no cambia de tipo de dato ni de dimensión.
 - **Tipos.** No se usa un tipo inactivo ni se desactiva uno con equipos activos.
 - **Asociaciones.** Una sola principal activa por equipo; no se desactiva si la usan señales activas.
 - **Señales.** Unidad obligatoria en mediciones decimales, o un motivo si no tiene dimensión; dispositivo asociado al equipo; los mapeos solo en señales de estado.
 - **Versiones.** Consecutivas, una sola publicada por planta e inmutables ante `UPDATE` y `DELETE`.
 
-**Migraciones:** `assets.0001_initial`, `0002_integrity`, `0003_initial_states` (8 estados), `organization.0006_line_area_key` y `audit.0005_assets_actions`. Se probaron en una base vacía y como actualización desde el Sprint 03, que conserva los datos y los roles. La reversión también se probó.
+**Migraciones:** `assets.0001_initial`, `0002_integrity`, `0003_initial_states` (7 estados), `0004_limits_in_base_unit`, `catalog.0005_rotational_speed`, `organization.0006_line_area_key` y `audit.0005_assets_actions`. Se probaron en una base vacía y como actualización desde el Sprint 03, que conserva los datos y los roles. La reversión también se probó.
 
 ## 6. Matriz de permisos y seeds
 
@@ -152,7 +175,7 @@ Base `/api/v1/assets/`, con 45 rutas documentadas en OpenAPI 0.5.0:
 ## 9. Jerarquía, capacidades y unidades
 
 - El padre y el hijo son de la misma planta. Un equipo retirado no recibe hijos, y uno con hijos sin retirar no se retira.
-- Las unidades son las del catálogo. Cada valor usa una unidad de la dimensión definida y se compara con los límites en la unidad base, con `Decimal`.
+- Las unidades son las del catálogo. Cada valor usa una unidad de la dimensión definida. Los límites están en la unidad base y el valor se convierte con `Decimal` antes de compararlo.
 - Las capacidades de un equipo se reemplazan en una sola transacción.
 - Una unidad en uso por un equipo o una señal queda protegida por el registro de dependencias del catálogo.
 - Cambiar el tipo solo es posible en borrador y sin valores de capacidad.
@@ -188,17 +211,17 @@ Base `/api/v1/assets/`, con 45 rutas documentadas en OpenAPI 0.5.0:
 
 | Comprobación | Comando | Resultado |
 | --- | --- | --- |
-| Backend completo | `python -m pytest -q` | 442 pasan, 3 omitidas (volumen) |
+| Backend completo | `python -m pytest -q` | 465 pasan, 3 omitidas (volumen) |
 | Volumen de recursos | `ASSETS_VOLUME=1 python -m pytest -q -s tests/test_assets_volume.py` | 1 pasa |
 | Formato y estilo | `ruff check .` y `ruff format --check .` | Sin hallazgos |
 | Migraciones al día | `python manage.py makemigrations --check` | Sin cambios |
 | Tipos del frontend | `npm run typecheck` | Sin errores |
-| Frontend | `npx vitest run` | 75 pasan |
+| Frontend | `npx vitest run` | 76 pasan |
 | Compilación | `npm run build` | Correcta |
-| E2E de recursos | `npx playwright test assets` | 5 pasan sin reintentos, dos veces seguidas |
+| E2E de recursos | `npx playwright test assets` | 5 pasan sin reintentos |
 | E2E anteriores | `npx playwright test catalog organization security` | 6 pasan sin reintentos |
 
-De las pruebas del backend, 60 funciones de prueba son de este sprint, incluida la de volumen. La suite completa se ejecutó en 6 grupos paralelos, cada uno con su base de datos.
+De las pruebas del backend, 71 funciones de prueba son de este sprint, incluida la de volumen. La suite completa se ejecutó en 6 grupos paralelos, cada uno con su base de datos.
 
 ## 14. Rendimiento y consultas
 
@@ -219,7 +242,7 @@ Datos: 2.000 equipos, 100 tipos, 500 dispositivos, 10.000 señales, 2.000 asocia
 | Comparación de la versión 20 con la 1 | 10 | 2.187 ms |
 | Diagnóstico | 19 | 1.668 ms |
 
-El snapshot ocupa 5,5 MiB y la comparación usa como máximo 76 MiB de memoria. Los tiempos son de un equipo de desarrollo y no son una promesa.
+La prueba de volumen se repitió tras la segunda revisión, junto con otras tareas: las consultas son las mismas y los tiempos, mayores (validación 4.508 ms, publicación 6.213 ms). El snapshot ocupa 5,5 MiB y la comparación usa como máximo 76 MiB de memoria. Los tiempos son de un equipo de desarrollo y no son una promesa.
 
 ## 15. Instalación, migración y seed
 
@@ -241,11 +264,11 @@ No hay variables de entorno ni dependencias nuevas.
 | --- | --- | --- |
 | 1 | Asignar el rol de Ingeniería | `corporativo.a` lo asigna desde Seguridad, con alcance de la planta |
 | 2 | Entrar como ingeniero | `ingenieria.a` entra; no ve «Nuevo tipo» y la API le responde 403 |
-| 3 | Crear los cuatro tipos | Los crea `corporativo.a` por la interfaz (pregunta 1) |
+| 3 | Crear los cuatro tipos | Los crea `corporativo.a` por la interfaz (decisión 1 de la sección 3) |
 | 4 | Capacidades | Volumen, masa por lote y velocidad |
 | 5 | Árbol en una línea | Cuatro equipos; el tanque dentro del mezclador, recorrido con el teclado |
 | 6 | Ciclo | 409 y mensaje en el formulario |
-| 7 | Unidad incompatible | Kilogramos en volumen se rechaza; litros se guarda |
+| 7 | Unidad incompatible | Kilogramos en volumen se rechaza; litros se guarda, y la velocidad se guarda en rpm |
 | 8 | Nodo sin IP | Una IP en la ubicación se rechaza; el nodo se guarda sin ella |
 | 9 | Dispositivo con perfil redactado | La respuesta de la API y la lista no contienen la referencia |
 | 10 | Asociar dispositivo | Desde la ficha; aparece como principal en Asociaciones |
@@ -262,19 +285,7 @@ No hay variables de entorno ni dependencias nuevas.
 
 ## 17. Riesgos, deuda y trabajo no realizado
 
-**Preguntas abiertas para Juan y Codex, con el criterio aplicado:**
-
-1. ¿Puede el ingeniero de planta crear tipos de equipo? Los tipos son de la empresa, así que los crea el administrador corporativo.
-2. ¿Se agrega una dimensión de velocidad de giro? El Sprint 03 no la tiene; la velocidad es un decimal sin dimensión, con «rpm» en el nombre.
-3. ¿El hash debe excluir `version` y `generated_at`? Se excluyen.
-4. ¿Un equipo en borrador puede pasar directo a retirado? No; solo a activo.
-5. ¿«Nodo activo» equivale a `installed`? Sí. Nodos: previsto, instalado y suspendido. Dispositivos: borrador, activo y suspendido. El retiro es definitivo.
-6. ¿Reglas de padres e hijos al retirar y activar? Se aplican las de la sección 9; activar un hijo exige que el padre esté activo o fuera de servicio.
-7. ¿Cuándo se puede cambiar el tipo de un equipo? Solo en borrador y sin valores.
-8. ¿Puede una línea con equipos cambiar de área? No (409).
-9. ¿La unicidad de asociaciones y mapeos es solo entre registros activos? Sí.
-10. ¿Basta `dimensionless_reason` para justificar una medición sin unidad? Sí.
-11. ¿Alguien debe poder leer la referencia de perfil completa? Nadie; solo se reemplaza.
+**Preguntas abiertas:** ninguna. La segunda revisión resolvió las 11 que tenía esta sección (ver la sección 3).
 
 **Riesgos y deuda:**
 
@@ -283,6 +294,9 @@ No hay variables de entorno ni dependencias nuevas.
 - El filtro de textos sensibles usa patrones: reduce el riesgo, pero no reconoce cualquier secreto escrito a mano.
 - El paquete del frontend pesa 578 kB (160 kB comprimido) y Vite sugiere dividirlo.
 - Las pruebas de volumen no corren en CI; se activan con `ASSETS_VOLUME=1`.
+
+- La capacidad `VEL-MMIN` del seed (velocidad lineal de un transportador) sigue sin dimensión. La revisión solo pidió velocidad de rotación.
+- Una base que ya cargó la versión anterior de `seed_assets_demo` conserva la capacidad `VEL-RPM` sin dimensión, porque el seed no modifica datos existentes.
 
 **Propuestas para el backlog, sin implementar:** registro real de nodos y sincronización MES-edge, importación masiva de equipos, adjuntos, restauración de versiones y todo lo listado en SPRINT-04 §17.
 

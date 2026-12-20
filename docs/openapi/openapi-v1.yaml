@@ -5089,7 +5089,7 @@ paths:
       operationId: transition_assets_equipment
       tags: [Equipos]
       summary: Cambiar el estado administrativo
-      description: "`assets.manage_equipment` en la planta. draft→active; active↔out_of_service; active u out_of_service→retired (definitivo). Activar valida la configuración del equipo (409 `configuration_invalid` con detalle en `fields`). El motivo es opcional solo en draft→active. Otros conflictos: `invalid_transition`, `retired_is_final`, `has_active_children`. Requiere la cabecera `X-CSRFToken`."
+      description: "`assets.manage_equipment` en la planta. draft→active; active↔out_of_service; draft, active u out_of_service→retired (definitivo). Activar valida la configuración del equipo (409 `configuration_invalid` con detalle en `fields`). El motivo (mínimo 10 caracteres) es opcional solo en draft→active. Otros conflictos: `invalid_transition`, `retired_is_final`, `has_active_children`. Requiere la cabecera `X-CSRFToken`."
       parameters:
         - name: id
           in: path
@@ -7748,8 +7748,8 @@ components:
         data_type: { type: string, enum: [decimal, integer, boolean, text] }
         unit_dimension: { type: [string, 'null'] }
         required: { type: boolean }
-        minimum_value: { type: [string, 'null'], description: Decimal exacto como texto. }
-        maximum_value: { type: [string, 'null'], description: Decimal exacto como texto. }
+        minimum_value: { type: [string, 'null'], description: "Decimal exacto como texto, en la unidad base de la dimensión." }
+        maximum_value: { type: [string, 'null'], description: "Decimal exacto como texto, en la unidad base de la dimensión." }
         sort_order: { type: integer }
         is_active: { type: boolean }
         created_at: { type: string, format: date-time }
@@ -7768,8 +7768,8 @@ components:
         data_type: { type: string, enum: [decimal, integer, boolean, text] }
         unit_dimension: { type: [string, 'null'] }
         required: { type: boolean }
-        minimum_value: { type: [string, 'null'], description: Decimal exacto como texto. }
-        maximum_value: { type: [string, 'null'], description: Decimal exacto como texto. }
+        minimum_value: { type: [string, 'null'], description: "Decimal exacto como texto, en la unidad base de la dimensión." }
+        maximum_value: { type: [string, 'null'], description: "Decimal exacto como texto, en la unidad base de la dimensión." }
         sort_order: { type: integer }
     TypeCapabilityUpdate:
       type: object
@@ -7780,8 +7780,8 @@ components:
         data_type: { type: string, enum: [decimal, integer, boolean, text] }
         unit_dimension: { type: [string, 'null'] }
         required: { type: boolean }
-        minimum_value: { type: [string, 'null'], description: Decimal exacto como texto. }
-        maximum_value: { type: [string, 'null'], description: Decimal exacto como texto. }
+        minimum_value: { type: [string, 'null'], description: "Decimal exacto como texto, en la unidad base de la dimensión." }
+        maximum_value: { type: [string, 'null'], description: "Decimal exacto como texto, en la unidad base de la dimensión." }
         sort_order: { type: integer }
     Equipment:
       type: object

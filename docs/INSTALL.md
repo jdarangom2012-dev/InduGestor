@@ -114,6 +114,7 @@ Las contraseñas se toman de `DEMO_USER_PASSWORD` o se generan y se muestran una
 
 ## Recursos industriales (Sprint 04)
 
+- La migración `catalog.0005_rotational_speed` agrega la dimensión «Velocidad de rotación» con `rpm` (base) y `rps` (60 rpm). Se detiene si ya existe una de esas unidades con otro significado, y no se revierte si está en uso.
 - `python manage.py seed_assets_roles` crea el rol del sistema «Ingeniero de automatización» y agrega, sin quitar nada, los permisos de recursos a los roles base. No asigna roles a usuarios: se hace en Seguridad › Asignaciones.
 - `python manage.py seed_assets_demo` (requiere `seed_organization_demo`; se niega en producción) crea tipos, equipos, un nodo, un dispositivo y señales ficticias en DEMO-A, y un equipo en DEMO-B para probar el aislamiento. Crea los usuarios `ingenieria.a` y `operario.a`, ambos Operario en la Planta Norte, con la contraseña de `DEMO_USER_PASSWORD` o una generada que se muestra una sola vez. No publica ninguna versión.
 - Pantallas: menú Maestros › Recursos industriales (`/#/recursos/...`). API: `/api/v1/assets/` (ver OpenAPI).
