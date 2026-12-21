@@ -388,6 +388,21 @@ def check_assignment_change(authz: Authorization, assignment: Any) -> None:
     )
 
 
+def check_role_replacement(authz: Authorization, assignment: Any) -> None:
+    """¿Puede cambiar el rol de esta asignación? Solo con alcance de toda la empresa.
+
+    Es la condición previa; el rol nuevo se valida después con ``check_assignment``.
+    """
+    if assignment.user_id == authz.user.pk:
+        raise Denied("self", "No puedes cambiar tu propio rol.")
+    if assignment.user.is_superuser and not authz.is_superuser:
+        raise Denied("superuser_target")
+    if not authz.has_perm(PERM_MANAGE_USERS, company_id=assignment.company_id):
+        raise Denied(
+            "corporate_only", "Solo un administrador corporativo cambia el rol de un usuario."
+        )
+
+
 class _AnyActiveRole:
     """Envoltura para retirar asignaciones de roles ya inactivos con las mismas reglas."""
 

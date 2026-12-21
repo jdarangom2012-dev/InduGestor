@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
-import type { AdminUser, AuditEvent, Page, Role } from "../../api/security";
+import type { AdminUser, Assignment, AuditEvent, Page, Role } from "../../api/security";
 import type { Capabilities } from "../../auth/AuthProvider";
 
 const api = vi.hoisted(() => ({ fn: vi.fn() }));
@@ -28,6 +28,7 @@ vi.mock("../../org/OrgContext", () => ({
 import { Sidebar } from "../../components/Sidebar";
 import { Audit, changePair, exportRangeError } from "./Audit";
 import { draftToInput, validateDraft } from "./AssignmentFields";
+import { Assignments } from "./Assignments";
 import { Roles } from "./Roles";
 import { firstMessage, Users } from "./Users";
 import { NO_CAPS } from "./common";
@@ -143,6 +144,57 @@ describe("Usuarios", () => {
     api.fn.mockImplementation((path: string) => (path.startsWith("/security/users/") ? Promise.reject(new ApiError(0, "Sin red", "network")) : Promise.resolve(page<Role>([]))));
     render(<Users params={new URLSearchParams()} />);
     expect(await screen.findByText("Sin conexión con el servidor")).toBeTruthy();
+  });
+});
+
+describe("Cambiar el rol de una asignación", () => {
+  const role = (id: string, name: string, extra: Partial<Role> = {}): Role => ({
+    id, code: id, name, description: "", system_role: true, is_active: true, permissions: [], assignments_count: 0, created_at: "", updated_at: "",
+    capabilities: { change: false, change_permissions: false, delete: false }, ...extra,
+  });
+  const assignment = (change_role: boolean): Assignment => ({
+    id: "a1", user: { id: "u1", username: "ana", display_name: "Ana" }, role: { id: "op", code: "op", name: "Operario" }, scope_type: "plant", company: "c1", company_name: "Empresa A",
+    plant: "p1", plant_name: "Planta Norte", scope_label: "Empresa A · Planta Norte", valid_from: "2027-01-01T00:00:00Z", valid_until: null, status: "active", effective: true,
+    revoked_at: null, revoked_by: null, revoke_reason: "", created_at: "2027-01-01T00:00:00Z", created_by: null, updated_at: "2027-01-01T00:00:00Z", capabilities: { change_role },
+  });
+  const show = async (change_role: boolean, reply?: () => Promise<unknown>) => {
+    auth.caps = { ...NONE, manage_users: true };
+    api.fn.mockImplementation((path: string, options?: { method?: string }) =>
+      options?.method === "POST" && reply ? reply() : Promise.resolve(path.startsWith("/security/roles/") ? page([role("op", "Operario"), role("sup", "Supervisor"), role("old", "Antiguo", { is_active: false })]) : page([assignment(change_role)])));
+    render(<Assignments params={new URLSearchParams()} />);
+    await screen.findAllByRole("button", { name: "Retirar Operario de ana" });
+  };
+
+  it("solo aparece si el servidor lo permite", async () => {
+    await show(false);
+    expect(screen.queryByRole("button", { name: /^Cambiar rol/ })).toBeNull();
+  });
+
+  it("pide rol y motivo, y envía el cambio", async () => {
+    await show(true, () => Promise.resolve({ ...assignment(true), id: "a2", role: { id: "sup", code: "sup", name: "Supervisor" } }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Cambiar rol Operario de ana" })[0]);
+    const dialog = screen.getByRole("dialog", { name: "Cambiar el rol de ana" });
+    const select = within(dialog).getByLabelText(/^Rol nuevo/);
+    expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Selecciona…", "Supervisor"]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cambiar rol" }));
+    expect(within(dialog).getByText("Elige el rol nuevo.")).toBeTruthy();
+    expect(api.fn.mock.calls.some(([, options]) => (options as { method?: string } | undefined)?.method === "POST")).toBe(false);
+    fireEvent.change(select, { target: { value: "sup" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Motivo/), { target: { value: "Ascenso" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cambiar rol" }));
+    expect(await screen.findByText("ana ahora tiene el rol Supervisor (Empresa A · Planta Norte).")).toBeTruthy();
+    expect(api.fn).toHaveBeenCalledWith("/security/assignments/a1/change-role/", { method: "POST", body: { role: "sup", reason: "Ascenso" } });
+  });
+
+  it("muestra el conflicto y conserva lo escrito", async () => {
+    await show(true, () => Promise.reject(new ApiError(409, "El usuario ya tiene ese rol en el mismo alcance.", "duplicate_assignment")));
+    fireEvent.click(screen.getAllByRole("button", { name: "Cambiar rol Operario de ana" })[0]);
+    const dialog = screen.getByRole("dialog", { name: "Cambiar el rol de ana" });
+    fireEvent.change(within(dialog).getByLabelText(/^Rol nuevo/), { target: { value: "sup" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Motivo/), { target: { value: "Ascenso" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cambiar rol" }));
+    expect(await within(dialog).findByText("El usuario ya tiene ese rol en el mismo alcance.")).toBeTruthy();
+    expect((within(dialog).getByLabelText(/^Motivo/) as HTMLTextAreaElement).value).toBe("Ascenso");
   });
 });
 

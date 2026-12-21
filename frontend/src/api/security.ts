@@ -64,6 +64,7 @@ export type Assignment = {
   created_at: string;
   created_by: UserRef | null;
   updated_at: string;
+  capabilities: { change_role: boolean };
 };
 
 export type AssignmentInput = { role: string; company?: string | null; plant?: string | null; valid_from?: string | null; valid_until?: string | null };

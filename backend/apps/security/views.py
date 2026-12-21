@@ -33,6 +33,7 @@ from .authz import Authorization, Denied
 from .models import Role, RoleAssignment, UserSession
 from .serializers import (
     AdminUserSerializer,
+    AssignmentRoleSerializer,
     AssignmentSerializer,
     AssignmentUpdateSerializer,
     BlockSerializer,
@@ -659,6 +660,34 @@ class AssignmentRevokeView(AssignmentQuerysetMixin):
         )
         return Response(
             AssignmentSerializer(self.get_assignment(pk), context=self.serializer_context()).data
+        )
+
+
+class AssignmentRoleView(AssignmentQuerysetMixin):
+    denied_action = AuditEvent.Action.ASSIGNMENT_UPDATED
+
+    def post(self, request: Request, pk: str) -> Response:
+        row = self.get_assignment(pk)
+        data = AssignmentRoleSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        role = data.validated_data["role"]
+        new = self.run(
+            AuditEvent.Action.ASSIGNMENT_UPDATED,
+            lambda: services.change_assignment_role(
+                request._request, request.user, row, role, reason=data.validated_data["reason"]
+            ),
+            entity_type="role_assignment",
+            entity_id=row.pk,
+            company_id=row.company_id,
+            plant_id=row.plant_id,
+            change="role",
+            role=role.code,
+        )
+        return Response(
+            AssignmentSerializer(
+                self.get_assignment(str(new.pk)), context=self.serializer_context()
+            ).data,
+            status=status.HTTP_201_CREATED,
         )
 
 
