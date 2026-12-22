@@ -88,6 +88,12 @@ Añadir pruebas unitarias, integración, contrato, permisos negativos, regresió
 - Recibir evento SCADA ficticio.
 - Mostrar trazabilidad de extremo a extremo por correlation_id.
 
+## Ajustes de la matriz funcional (ADR-0005)
+
+- **Recetas por perfiles**: el motor de perfiles, staging, vista previa y confirmación del Sprint 06 se reutiliza para importar recetas. Cada formato es un adaptador: CSV o Excel, archivos de software de formulación y fórmulas en PDF.
+- **Archivos planos ERP**: órdenes entrantes y consumos o producción salientes en archivos de encabezado y detalle se resuelven con perfiles y la bandeja de salida, con conciliación entre lo enviado y lo confirmado por el ERP.
+- **Alarmas de un SCADA existente**: se reciben como eventos del adaptador, no como tablas compartidas.
+
 ## Fuera de alcance
 
 - Conectores certificados para cada ERP comercial.
