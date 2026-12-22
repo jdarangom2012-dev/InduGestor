@@ -209,3 +209,19 @@ def test_sin_cambios_en_la_seccion_no_crea_asignaciones(org: dict[str, Any]) -> 
     response = client.post(change_url(target), data)
     assert response.status_code == 302
     assert not RoleAssignment.objects.filter(user=target).exists()
+
+
+@pytest.mark.parametrize("page", ["assignment_add", "user_change"])
+def test_lista_de_plantas_indica_su_empresa_para_filtrarla(org: dict[str, Any], page: str) -> None:
+    """La lista «Planta» lleva la empresa de cada planta y carga el filtro por empresa."""
+    root = make_user(f"raiz.filtro.{page}", superuser=True)
+    client = admin_client(root)
+    if page == "assignment_add":
+        url = reverse("admin:security_roleassignment_add")
+    else:
+        url = change_url(User.objects.create_user("filtro", "filtro@planta.test", PASSWORD))
+    html = client.get(url).content.decode()
+    assert "admin/plant-by-company.js" in html
+    assert "data-plant-by-company" in html
+    for plant in (org["plant_a1"], org["plant_b"]):
+        assert f'value="{plant.pk}" data-company="{plant.company_id}"' in html

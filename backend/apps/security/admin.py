@@ -46,10 +46,36 @@ def _assignments_in_scope(
     )
 
 
+class PlantByCompanySelect(forms.Select):
+    """Lista de plantas que muestra solo las de la empresa elegida en el mismo formulario.
+
+    Cada opción lleva la empresa de su planta; ``plant-by-company.js`` oculta las demás al
+    cambiar la empresa. La validación del formulario y PostgreSQL siguen rechazando una
+    planta de otra empresa.
+    """
+
+    class Media:
+        js = ("admin/plant-by-company.js",)
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.attrs["data-plant-by-company"] = "1"
+
+    def create_option(self, name: str, value: Any, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        option = super().create_option(name, value, *args, **kwargs)
+        instance = getattr(value, "instance", None)
+        if instance is not None:
+            option["attrs"]["data-company"] = str(instance.company_id)
+        return option
+
+
 def _limit_scope_choices(
     field: str, authorization: rules.Authorization, kwargs: dict[str, Any]
 ) -> None:
     """Empresas, plantas y roles que quien administra puede ofrecer en una asignación."""
+    if field == "plant":
+        kwargs["widget"] = PlantByCompanySelect
+        kwargs.setdefault("queryset", Plant.objects.all())
     if field == "role":
         kwargs["queryset"] = Role.objects.filter(is_active=True).select_related("group")
     elif authorization.is_superuser:
