@@ -1,0 +1,210 @@
+# Diseño preliminar del Sprint 06: importación de órdenes desde ERP (análisis AORD/AMAT)
+
+Estado: borrador para revisión de Juan y Codex, 2026-12-22. No se implementa hasta su aprobación.
+
+## 1. Contexto y decisión
+
+Decisión arquitectónica del 2026-12-22:
+
+- **Sprint 05:** Recetas, formulaciones y versionamiento (ver la ampliación en `docs/sprints/SPRINT-05.md`).
+- **Sprint 06:** órdenes de producción, creación manual, consecutivos configurables e importación **manual** mediante perfiles TXT, CSV, JSON y XML.
+- **Sprint 15:** conectores ERP automáticos (API, SFTP, carpetas vigiladas) y operación programada.
+
+Una orden del Sprint 06 referenciará una versión inmutable de receta del Sprint 05 y guardará como snapshot los componentes recibidos, aunque difieran de la receta. Los componentes de AMAT son los componentes planificados de cada orden, no una receta maestra.
+
+Este documento parte de dos archivos reales del ERP de un cliente piloto: `AORD` (cabeceras de órdenes) y `AMAT` (componentes). Se analizaron solo por su estructura. Los archivos y sus datos no se guardan en Git; aquí los valores literales del cliente se describen por su forma, y los códigos constantes se nombran C1 a C4.
+
+## 2. Análisis estructural
+
+Ambos archivos son texto ASCII sin BOM, líneas CRLF (también la última), separador `;`, sin encabezados, sin comillas y con número fijo de campos: 13 en AORD (26 líneas) y 12 en AMAT (505 líneas). No hay caracteres acentuados. Las cantidades van con un espacio inicial, punto decimal y siempre 3 decimales. Los códigos con ceros a la izquierda deben conservarse como texto.
+
+Grado: **Demostrado** = los datos lo prueban en todas las líneas; **Hipótesis** = compatible con los datos, por confirmar; **Desconocido** = sin base para interpretarlo.
+
+### 2.1 AORD: cabecera de orden (13 campos)
+
+| # | Forma observada | Valores | Interpretación | Grado |
+| --- | --- | --- | --- | --- |
+| 1 | texto fijo `AORD_1` | 1 distinto | Tipo de registro | Demostrado |
+| 2 | 4 caracteres alfanuméricos (C1) | 1 distinto | También en AMAT; podría ser la clase de orden del ERP | Hipótesis |
+| 3 | 12 dígitos con ceros a la izquierda | 26, único por línea | Número de orden; clave de relación con AMAT | Demostrado |
+| 4 | 4 dígitos (C2) | 1 distinto | También en el nombre del archivo; podría ser el centro o planta | Hipótesis |
+| 5 | 5 dígitos | 25 distintos | Código del producto; igual al campo 12 de AMAT en todas las líneas | Demostrado |
+| 6 | texto, hasta 29 caracteres | 25 distintos | Descripción del producto | Demostrado |
+| 7 | decimal, 3 decimales | 4.000 a 52.000 | Cantidad de la orden: suma exacta de sus componentes en AMAT | Demostrado |
+| 8 | `KG` | 1 distinto | Unidad de la cantidad | Demostrado |
+| 9 | 4 dígitos (C3) | 1 distinto | También en cada componente de AMAT; podría ser un almacén | Hipótesis |
+| 10 | 10 dígitos con ceros | 26 distintos, consecutivos con huecos | Segundo identificador por orden | Desconocido |
+| 11 | decimal, 3 decimales | 1 a 13 | Cantidad / campo 11 = 3.000 o 4.000 en todas las órdenes: compatible con número de bachadas | Hipótesis |
+| 12 | 5 dígitos | igual al campo 5 en todas | Redundante aquí; podría ser un código de fórmula | Desconocido |
+| 13 | entero de 3 o 4 dígitos | 26 distintos | Dos órdenes del mismo producto traen valores y componentes distintos | Desconocido |
+
+### 2.2 AMAT: componentes de la orden (12 campos)
+
+| # | Forma observada | Valores | Interpretación | Grado |
+| --- | --- | --- | --- | --- |
+| 1 | texto fijo `AMAT_1` | 1 distinto | Tipo de registro | Demostrado |
+| 2 | C1 | 1 distinto | Igual al campo 2 de AORD | Hipótesis |
+| 3 | 12 dígitos | 26 distintos | Número de orden: las 26 órdenes están en ambos archivos, sin huérfanas | Demostrado |
+| 4 | 4 dígitos, paso de 10 | hasta 32 por orden | Posición; se repite cuando el componente se reparte en varios lotes | Demostrado |
+| 5 | letra + 4 dígitos (473) o numérico de 4 a 6 dígitos (32) | 83 distintos | Código del componente; formatos mezclados | Demostrado |
+| 6 | texto, hasta 35 caracteres | 83 distintos | Descripción del componente | Demostrado |
+| 7 | 4 dígitos (C4) | 1 distinto | Podría ser la operación o fase | Desconocido |
+| 8 | decimal, 3 decimales | 0,400 a 18.291 | Cantidad del componente | Demostrado |
+| 9 | `KG` | 1 distinto | Unidad | Demostrado |
+| 10 | C3 | 1 distinto | Igual al campo 9 de AORD | Hipótesis |
+| 11 | texto variable | 74 distintos | Parece lote o referencia de origen: 10 dígitos, mes y año, 4 dígitos, alfanuméricos y un valor genérico de «varios» | Hipótesis |
+| 12 | 5 dígitos | 25 distintos | Producto padre, igual al campo 5 de AORD | Demostrado |
+
+### 2.3 Relaciones y reglas demostradas
+
+- **Orden ↔ componentes:** AORD 3 = AMAT 3. Cada orden tiene entre 11 y 32 líneas.
+- **Cantidad:** en las 26 órdenes la suma de componentes es igual a la cantidad de la cabecera. No aparece merma.
+- **Reparto por lote:** en 6 órdenes una misma posición aparece 2 o 3 veces con el mismo componente y lotes distintos. La clave de una línea no puede ser solo orden y posición.
+- **Sin fechas:** ningún campo es una fecha de la orden. Los valores de mes y año de AMAT 11 no son fechas de programación. `received_at` e `imported_at` serán metadatos internos, no fechas del ERP.
+- **Nombre de archivo:** ambos comparten un sufijo numérico de 19 dígitos que contiene C2 y lo que parece una fecha y hora. Hipótesis útil para emparejar los dos archivos, no dato confirmado.
+- **Producto repetido:** el mismo producto aparece en dos órdenes con 24 y 25 componentes. La lista viene por orden, no por producto.
+
+## 3. Modelo normalizado propuesto
+
+UUID público, UTC, `Decimal`, empresa y planta en cada fila, FK compuestas y restricciones en PostgreSQL además de la API.
+
+### 3.1 Orden y componentes
+
+| Entidad | Campos principales | Reglas en PostgreSQL |
+| --- | --- | --- |
+| `ProductionOrder` | empresa, planta, `order_no` interno, `origin` (`manual`/`import`), sistema, número y tipo externos, producto, versión de receta, cantidad y unidad, bachadas previstas (opcional), estado, lote de importación, hash de contenido, `received_at`, `imported_at` | Número interno único por empresa; externo único por empresa y sistema; cantidad > 0 |
+| `ProductionOrderComponent` | orden, posición externa, secuencia, material, código y descripción externos tal como llegaron, cantidad, unidad, referencia de lote externa, fila de origen | Cantidad > 0; varias líneas por posición permitidas |
+| `OrderNumberSequence` | empresa, planta (opcional), prefijo, relleno, siguiente valor, reinicio (nunca o anual) | Bloqueo de fila; sin duplicados bajo concurrencia; ejemplo `OPM-00001` |
+
+Si es obligatorio enlazar la versión de receta al importar o solo al liberar es una pregunta abierta (sección 6).
+
+### 3.2 Importación
+
+| Entidad | Campos principales | Para qué |
+| --- | --- | --- |
+| `ImportBatch` | empresa, planta, versión de perfil, modo, estado, conteos, cargado y confirmado por, fechas, `correlation_id` | Una corrida de la carga a la confirmación |
+| `ImportFile` | lote, papel (`header`, `detail`, `single`), nombre original, tamaño, SHA-256, codificación, contenido original | Conservar el archivo tal cual; detectar repetidos |
+| `StagedOrder` | lote, número externo, datos normalizados, hash, estado, comparación (`new`, `unchanged`, `changed`, `conflict`), orden destino | Vista previa por orden |
+| `StagedOrderLine` | orden en staging, archivo y línea de origen, datos crudos y normalizados, hash, estado | Cada componente con su origen exacto |
+| `ImportMessage` | lote, archivo, línea, orden, severidad, código, campo, mensaje | Reporte de aceptados, advertencias y rechazos |
+
+Equivalencias: productos y materiales con los códigos alternos del Sprint 03 (`AlternateCode`); para unidades, planta y tipo de orden, `CodeMapping` (empresa, sistema, tipo, externo, interno).
+
+## 4. Perfiles y mapeos configurables
+
+Un perfil es declarativo: no ejecuta código, expresiones libres ni consultas. Cada versión aprobada es inmutable y cada lote guarda la versión usada.
+
+- `ImportProfile`: empresa, código, nombre, sistema externo, entidad destino, activo.
+- `ImportProfileVersion`: perfil, número, estado (`draft`, `approved`, `retired`), definición validada por esquema JSON, creada y aprobada por.
+
+| Bloque | Opciones | Ejemplo AORD/AMAT |
+| --- | --- | --- |
+| Disposición | un archivo; cabecera y detalle separados; un archivo con varios tipos de registro | Dos archivos |
+| Emparejamiento | regex sobre el nombre con un grupo compartido; o carga manual de ambos | `^AORD_(\d+)\.txt$` y `^AMAT_(\d+)\.txt$` |
+| Formato | TXT delimitado, TXT de ancho fijo, CSV, JSON, XML | TXT delimitado |
+| Lectura | codificación, BOM, fin de línea, delimitador, comillas, encabezados, líneas a omitir | ASCII/UTF-8, `;`, sin comillas ni encabezado |
+| Filtro de registro | campo y valor por tipo de línea | campo 1 = `AORD_1` / `AMAT_1` |
+| Campos | posición, rango fijo, nombre de encabezado, ruta JSON o XPath restringidos | AORD 3 → número externo |
+| Números y fechas | separador decimal y de miles, decimales, formatos de fecha y zona | punto decimal, 3 decimales, sin fechas |
+| Relación | campos de cabecera = campos de detalle | AORD 3 = AMAT 3 |
+| Equivalencias | sistema y tabla por tipo de código | material por código alterno del sistema |
+| Validaciones | lista blanca con severidad `error` o `warning` | suma de componentes = cantidad |
+| Modo y duplicados | atómico o parcial; archivo repetido; orden existente | atómico; archivo repetido bloqueado |
+
+**Transformaciones permitidas** (lista cerrada, en orden): recortar, mayúsculas o minúsculas, quitar o completar ceros, decimal con el separador del perfil, fecha con el formato del perfil, equivalencia, constante, concatenar con separador fijo, subcadena por posiciones. Cada una falla con un mensaje claro y nunca adivina.
+
+**Validaciones disponibles:** obligatorio, longitud, patrón, rango, código existente y activo, unidad convertible, número externo no vacío y único en el archivo, cabecera con detalle y detalle con cabecera, suma frente a cantidad con tolerancia, líneas idénticas repetidas.
+
+**Mapeo de ejemplo (solo campos demostrados):**
+
+| Destino | Origen | Transformaciones |
+| --- | --- | --- |
+| Número externo | AORD 3 | recortar |
+| Producto | AORD 5 | equivalencia de producto |
+| Cantidad | AORD 7 | recortar, decimal |
+| Unidad | AORD 8 | equivalencia de unidad |
+| Planta | elegida al cargar, o AORD 4 si se confirma | equivalencia de planta |
+| Posición | AMAT 4 | recortar |
+| Material | AMAT 5 | equivalencia de material |
+| Cantidad del componente | AMAT 8 | recortar, decimal |
+| Unidad del componente | AMAT 9 | equivalencia de unidad |
+| Referencia de lote externa | AMAT 11 | recortar; solo informativa |
+
+Los campos no demostrados se guardan en los datos crudos de la línea y no se mapean hasta confirmarlos.
+
+## 5. Flujo de importación y estados
+
+Nada se escribe en las órdenes hasta confirmar la vista previa.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Cargado
+    Cargado --> Analizando
+    Analizando --> ConErrores: error bloqueante
+    Analizando --> VistaPrevia
+    VistaPrevia --> CanceladoOVencido: cancelar o vencer
+    VistaPrevia --> Confirmando: confirmar
+    Confirmando --> Completado
+    Confirmando --> CompletadoConRechazos: modo parcial
+    Confirmando --> Fallido: rollback total
+```
+
+1. **Cargar:** empresa, planta, perfil y archivos. Se guardan con su SHA-256; un hash repetido sigue la política del perfil.
+2. **Emparejar y leer** con la regla, codificación y formato del perfil.
+3. **Normalizar y validar:** mapeo, transformaciones, equivalencias y validaciones; mensajes con archivo, línea, campo y código.
+4. **Comparar** por empresa, sistema y número externo: nueva, sin cambios, cambiada o en conflicto. Una orden liberada nunca cambia por importación.
+5. **Vista previa** con conteos, órdenes, componentes y mensajes. Vence si no se confirma en el plazo configurado.
+6. **Confirmar** con un permiso distinto al de cargar; bloquea, revalida y escribe en una transacción. Un cambio desde la vista previa pasa a conflicto, no se sobrescribe.
+7. **Reporte** de aceptadas, sin cambios, advertencias y rechazadas, descargable en CSV, con archivo original, hash y versión de perfil.
+
+**Duplicados e idempotencia:** archivo por SHA-256 en la empresa; orden por empresa + sistema + número externo (único en PostgreSQL), omitida si su hash coincide; línea idéntica por hash (la misma posición con otro lote es válida). Confirmar dos veces da el mismo resultado. Reprocesar crea un lote nuevo enlazado al anterior. Dos confirmaciones simultáneas del mismo número externo terminan en una creada y otra en conflicto.
+
+**Órdenes manuales:** se crean en pantalla con número de `OrderNumberSequence` dentro de la transacción (`OPM-00001`, `OPM-00002`…); prefijo, relleno y reinicio configurables. Comparten modelo y reglas con las importadas.
+
+**Seguridad y auditoría:** perfiles por empresa; lotes por empresa y planta dentro del alcance (`RoleAssignment`); fuera de alcance 404, referencia ajena 400 neutral. Permisos propuestos: `imports.view`, `imports.upload`, `imports.confirm`, `import_profiles.manage`, `import_profiles.approve`, `orders.create_manual`. Auditoría de carga, análisis, confirmación, cancelación, vencimiento y cambios de perfil con hash, versión, conteos y `correlation_id`, sin contenido de archivos. Límites de tamaño, líneas y tiempo por perfil; fórmulas de hoja de cálculo neutralizadas en el CSV. La importación no libera órdenes ni envía nada al PLC.
+
+## 6. Preguntas funcionales pendientes
+
+**Relación con la receta**
+
+1. ¿Una orden importada debe enlazar una versión publicada de receta al importarse, o puede quedar sin ella hasta liberarse?
+2. Si los componentes recibidos difieren de la receta enlazada, ¿se avisa, se bloquea la liberación o manda el ERP?
+3. ¿Quién resuelve esa diferencia y queda registrada como desviación?
+
+**Significado de campos (confirmar con el cliente o con quien administre el ERP)**
+
+4. AORD 2 y AMAT 2 (C1): ¿clase de orden? ¿Llegarán otras clases?
+5. AORD 4 (C2): ¿centro o planta? ¿Un archivo trae siempre una sola planta?
+6. AORD 9 y AMAT 10 (C3): ¿almacén de consumo o de entrega?
+7. AORD 10: ¿qué documento o lote es?
+8. AORD 11: ¿número de bachadas? ¿De dónde sale el tamaño de bachada?
+9. AORD 12: ¿siempre el producto, o puede ser otra fórmula?
+10. AORD 13: ¿qué es?
+11. AMAT 7 (C4): ¿operación o fase? ¿Puede haber varias por orden?
+12. AMAT 11: ¿lote del insumo? ¿El MES debe consumir ese lote o es informativo? ¿Qué significa el valor genérico de «varios»?
+13. Nombre de archivo: ¿se confirma la composición del sufijo? ¿Llegan siempre los dos archivos juntos?
+
+**Reglas de negocio**
+
+14. Sin fechas en el archivo: ¿de dónde salen las fechas planificadas?
+15. ¿El ERP reenvía una orden con el mismo número cuando cambia? ¿Llegan anulaciones?
+16. Producto o material inexistente: ¿se rechaza la orden o se permite crearlo desde la vista previa con otro permiso?
+17. ¿La suma de componentes debe ser igual a la cantidad? ¿Tolerancia? ¿Error o advertencia?
+18. ¿Modo predeterminado atómico o parcial? ¿Lo decide el perfil o quien confirma?
+19. Archivo repetido: ¿se bloquea siempre o se permite con motivo?
+20. ¿Quién confirma: el mismo que carga u otra persona?
+21. ¿Cuánto se conservan los archivos originales y qué tamaño máximo se acepta?
+22. Consecutivo manual: ¿por empresa o por planta? ¿Reinicio anual? ¿Prefijo por planta?
+23. ¿El ERP puede enviar UTF-8 o ISO-8859-1 con tildes?
+24. ¿Las unidades siempre llegan en kg, o pueden venir otras?
+
+## 7. Propuesta de ampliación de `docs/sprints/SPRINT-06.md`
+
+Se agrega al Sprint 06 vigente, sin quitar su contenido:
+
+- **Alcance:** creación manual con consecutivo configurable; importación manual por perfiles TXT/CSV/JSON/XML con staging, vista previa y confirmación; conservación del archivo original, hash y versión de perfil.
+- **Modelo:** las entidades de las secciones 3 y 4; `ProductionOrder` referencia una versión de receta del Sprint 05 y guarda el snapshot de componentes.
+- **API:** `/api/v1/import-profiles/` CRUD con versiones, prueba, aprobación y retiro; `/api/v1/code-mappings/`; `POST /api/v1/imports/` (multipart), consulta de órdenes y mensajes del lote, `confirm`, `cancel`, `report.csv`.
+- **Reglas:** las de la sección 5.
+- **Pruebas:** lectura de cada formato con codificaciones y separadores distintos; cabecera y detalle separados y archivo único; huérfanos; cada transformación y validación; vista previa sin escrituras; confirmación atómica y parcial con rollback; duplicados de archivo, orden y línea; reproceso idempotente; concurrencia de confirmaciones y del consecutivo; aislamiento, permisos y auditoría; un caso con la forma de AORD/AMAT con datos ficticios y otro CSV o JSON de una segunda empresa ficticia.
+- **Fuera de alcance:** conectores automáticos (Sprint 15); crear o modificar recetas desde una importación; envío al PLC.
