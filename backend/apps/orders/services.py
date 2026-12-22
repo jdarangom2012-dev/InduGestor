@@ -1277,3 +1277,7 @@ def save_constraint(
         _save(item)
         audit(request, Action.PLANNING_CHANGED, item, before=before)
     return item
+
+
+# Para la importación (misma transacción y mismo formato de historial).
+record_history = _history

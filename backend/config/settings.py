@@ -291,3 +291,15 @@ JAZZMIN_UI_TWEAKS = {
 CATALOG_IMPORT_TTL_HOURS = env.int("CATALOG_IMPORT_TTL_HOURS", default=24)
 # Máximo de filas por exportación CSV de materiales o productos (con los filtros de la lista).
 CATALOG_EXPORT_MAX_ROWS = env.int("CATALOG_EXPORT_MAX_ROWS", default=10_000)
+
+# Importación de órdenes (Sprint 06). Los originales se cifran en reposo con AES-256-GCM.
+# IMPORT_FILES_KEY: 32 bytes en base64 (``python -c "import os,base64;print(base64.b64encode(
+# os.urandom(32)).decode())"``). Obligatoria en producción; en desarrollo y pruebas, sin valor, se
+# deriva de DJANGO_SECRET_KEY. Nunca se guarda en Git.
+IMPORT_FILES_KEY = env("IMPORT_FILES_KEY", default="")
+if APP_ENV == "production" and not IMPORT_FILES_KEY:
+    raise ImproperlyConfigured("IMPORT_FILES_KEY debe definirse en producción.")
+# Topes globales que ningún perfil puede superar.
+ORDER_IMPORT_MAX_FILE_BYTES = env.int("ORDER_IMPORT_MAX_FILE_BYTES", default=10 * 1024 * 1024)
+ORDER_IMPORT_MAX_ROWS = env.int("ORDER_IMPORT_MAX_ROWS", default=50_000)
+ORDER_IMPORT_MAX_SECONDS = env.int("ORDER_IMPORT_MAX_SECONDS", default=30)
