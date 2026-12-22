@@ -11,8 +11,7 @@ Construir InduGestor MES como plataforma web multiempresa y multisede, con Djang
 - Inicio: martes, 05 de enero de 2027.
 - Cierre planificado: sábado, 11 de septiembre de 2027.
 - Orquestador y Product Owner: Juan.
-- Arquitecto y revisor: Codex.
-- Desarrollador principal: Claude.
+- Arquitecto, revisor y desarrollador principal: Claude (desde el 22 de diciembre de 2026). La aceptación y la autorización para fusionar son de Juan.
 - Una historia no está terminada sin pruebas, revisión, documentación y criterio de aceptación demostrado.
 
 ## Ritmo de cada sprint

@@ -137,8 +137,8 @@ Las acciones mutables de ejecución requieren `Idempotency-Key`. Repetir la mism
   - La declaración original permanece inmutable; la corrección es un registro nuevo y append-only.
 - Todas las cantidades usan unidades compatibles con la orden y se normalizan a su unidad para validar límites. No se permite conversión entre dimensiones.
 - Baches en líneas `cycles`:
-  - Al iniciar, `planned_cycles` = cantidad asignada ÷ capacidad por ciclo, redondeado hacia arriba. Sin capacidad configurada, el inicio responde `409 cycle_capacity_missing`.
-  - Cada declaración normal lleva `cycle_no` entre 1 y `planned_cycles`. Puede haber varias declaraciones del mismo bache; PostgreSQL impide un `cycle_no` fuera de rango o nulo en una línea por baches.
+  - Al iniciar, `planned_cycles` = cantidad asignada ÷ capacidad por ciclo, redondeado hacia arriba. Sin capacidad configurada, el inicio responde `409 cycle_capacity_missing`. La capacidad se convierte a la unidad de la cantidad asignada con las conversiones del Sprint 03; si las dimensiones no son compatibles, el inicio responde `409 cycle_capacity_incompatible_uom`.
+  - Cada declaración normal lleva `cycle_no` entre 1 y `planned_cycles`. Puede haber varias declaraciones del mismo bache; PostgreSQL impide un `cycle_no` fuera de rango o nulo en una línea por baches con un trigger de restricción que compara contra `execution_mode` y `planned_cycles` de la ejecución, porque un CHECK no puede leer otra tabla. `execution_mode` y `planned_cycles` no cambian después del inicio.
   - Una corrección referencia una declaración y conserva su `cycle_no`.
   - El resumen muestra baches con declaración frente a planeados. Completar no exige declarar todos los baches; el cierre corto sigue las reglas de cantidad y tolerancia.
   - En líneas `continuous`, enviar `cycle_no` responde `400`.
@@ -188,7 +188,7 @@ Registrar actor o fuente, contexto, acción, entidad, estado anterior/posterior 
 - Idempotencia: repetición, cuerpo diferente, usuario diferente, expiración y solicitudes simultáneas.
 - Turnos normales, cruce de medianoche, hueco sin turno y cambio durante un lote.
 - Unidades convertibles, dimensión incompatible, redondeo y tolerancia.
-- Baches: cálculo de baches planeados con redondeo, capacidad faltante (`409 cycle_capacity_missing`), `cycle_no` fuera de rango o nulo rechazado por API y por SQL directo, `cycle_no` en línea continua rechazado, corrección que conserva el bache y cierre corto con baches sin declarar.
+- Baches: cálculo de baches planeados con redondeo, capacidad faltante (`409 cycle_capacity_missing`), unidad incompatible (`409 cycle_capacity_incompatible_uom`), intento de cambiar `planned_cycles` después del inicio, `cycle_no` fuera de rango o nulo rechazado por API y por SQL directo, `cycle_no` en línea continua rechazado, corrección que conserva el bache y cierre corto con baches sin declarar.
 - Punto de extensión: una restricción de inicio registrada en la prueba bloquea `start-run` dentro de la transacción; sin restricciones el inicio no cambia.
 - Lotes múltiples para una orden y consecutivo de lote concurrente.
 - Corrección compensatoria sin editar ni borrar la declaración original; rechazo de una corrección que deja negativo un acumulado; declaración normal con cantidad negativa o todas en cero rechazada.

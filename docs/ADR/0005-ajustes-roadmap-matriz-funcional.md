@@ -2,7 +2,7 @@
 
 - Estado: propuesto
 - Fecha: 2026-12-22
-- Decisores: Juan (orquestador), arquitectura (Claude y Codex)
+- Decisores: Juan (orquestador) y Claude (arquitecto). Queda aceptado al fusionarse en `main`.
 
 ## Contexto
 
