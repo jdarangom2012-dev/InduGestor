@@ -116,7 +116,14 @@ Las acciones mutables de ejecución requieren `Idempotency-Key`. Repetir la mism
 - Solo se inicia una orden de la misma línea de la terminal, con cantidad pendiente y sin otra ejecución abierta de la orden ni de la línea. La primera ejecución exige la orden en `released`; las siguientes, la orden en `in_progress`.
 - El inicio bloquea orden, línea y ejecuciones abiertas para impedir doble inicio concurrente.
 - El turno se determina con la hora del servidor y la zona horaria de la planta. Si no existe uno vigente, el inicio responde `409 no_active_shift`; un supervisor puede seleccionar explícitamente un turno válido, dejando motivo y auditoría.
-- Un turno que cruza medianoche pertenece a la fecha local en la que comenzó. El cambio de turno no cierra el lote automáticamente; registra un evento y deja un handover pendiente. La primera acción posterior al cambio de turno responde `409 handover_required` hasta que se confirme el turno y el equipo de operadores con `POST /production-runs/{id}/handover/`.
+- Un turno que cruza medianoche pertenece a la fecha local en la que comenzó. El cambio de turno no cierra el lote automáticamente; registra un evento y deja un handover pendiente, que se resuelve confirmando el nuevo turno y el equipo de operadores con `POST /production-runs/{id}/handover/`. Con handover pendiente:
+  - `declare`, `complete`, `resume`, las correcciones y los cambios ordinarios de operadores responden `409 handover_required`.
+  - `pause` siempre está permitida para un operador asignado a la ejecución.
+  - `abort` siempre está permitido para un supervisor con `execution.abort`, causa y motivo.
+  - Consultar estado, timeline y resumen nunca se bloquea.
+  - `handover` permanece disponible para el supervisor o un usuario autorizado y establece el nuevo turno y equipo.
+  - Si la ejecución ya estaba pausada al cambiar el turno, no puede reanudarse hasta completar el handover.
+  - Pausar o abortar con handover pendiente registra expresamente en el evento que existía un relevo pendiente.
 - Código de lote generado por una secuencia configurable por planta. Valor inicial recomendado: `LOT-00001`, sin reinicio. Se admite código externo manual si la política de empresa lo permite y es único por empresa + planta.
 - Una orden puede ejecutarse en varios lotes. Cada categoría mantiene un neto no negativo. La cantidad buena neta no supera la cantidad asignada más la tolerancia corporativa; rechazo y reproceso se registran aparte y no reducen el pendiente de producto bueno.
 - La cantidad asignada a una ejecución es positiva y no supera el pendiente de la orden. Completar normalmente exige que la cantidad buena neta alcance lo asignado. Un supervisor puede cerrar corto dentro de la tolerancia aprobada o con desviación y motivo explícitos; el faltante permanece pendiente en la orden.
@@ -154,7 +161,13 @@ Registrar actor o fuente, contexto, acción, entidad, estado anterior/posterior 
 
 - Doble inicio concurrente.
 - Idempotencia de acciones repetidas.
-- Pausa/reanudación, cruce de turno y handover pendiente (`409 handover_required`).
+- Pausa/reanudación y cruce de turno.
+- Handover pendiente:
+  1. `declare`, `complete` y `resume` responden `409 handover_required`.
+  2. `pause` sigue disponible para un operador asignado.
+  3. `abort` supervisado sigue disponible.
+  4. Las consultas de estado, timeline y resumen siguen disponibles.
+  5. Después del handover, las operaciones normales vuelven a funcionar.
 - Declaraciones y compensaciones.
 - Cierre con validaciones pendientes.
 - Usabilidad táctil y recuperación tras recarga.
