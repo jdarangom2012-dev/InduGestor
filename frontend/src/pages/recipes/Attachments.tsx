@@ -22,7 +22,7 @@ export function Attachments({ version: v, onDone }: { version: VersionDetail; on
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="attachments" className="text-lg font-semibold text-heading">Adjuntos</h2>
-          <p className="text-sm text-muted">PDF, PNG, JPG, TXT o CSV hasta 10 MB. Los vinculantes forman parte del hash de la versión.</p>
+          <p className="text-sm text-muted">PDF, PNG, JPG, TXT o CSV hasta 10 MB cada uno y 50 MB en total por versión. Los vinculantes forman parte del hash de la versión.</p>
         </div>
         {v.capabilities.edit && <Button type="button" variant="secondary" onClick={() => setAdding(true)}><Paperclip size={16} aria-hidden="true" />Agregar adjunto</Button>}
       </div>

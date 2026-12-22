@@ -9,9 +9,11 @@ Reglas que garantiza PostgreSQL además de los servicios (migración 0002):
 - FK compuestas: producto, tipo, versión, material, tipo de equipo y adjunto de la misma empresa.
 - Número de versión único por receta; número de línea único por versión; como máximo una línea
   de balance; dos líneas indistinguibles (mismo material, fase y secuencia) se rechazan.
-- Disparadores: transiciones válidas del estado, contenido inmutable fuera del borrador (la
-  aprobada solo pasa a obsoleta), hijos editables solo en borrador, decisiones de solo inserción y
-  datos de identidad de tipo y receta inmutables.
+- Disparadores: transiciones válidas del estado (incluida la devolución de en revisión a
+  borrador), contenido inmutable fuera del borrador (la aprobada solo pasa a obsoleta), política
+  copiada, hash y aprobación escritos solo al aprobar, hijos editables solo en borrador (con la
+  versión bloqueada mientras se escriben), decisiones de solo inserción y datos de identidad de
+  tipo y receta inmutables.
 - Restricción de exclusión (``btree_gist``): dos versiones aprobadas de la misma receta no
   tienen vigencias solapadas.
 """
@@ -39,16 +41,19 @@ MAX_LINES = 500
 MAX_PARAMETERS = 200
 MAX_ATTACHMENTS = 20
 ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+# Tamaño total de los adjuntos de una versión (además del límite por archivo).
+ATTACHMENTS_TOTAL_MAX_BYTES = 50 * 1024 * 1024
 
 PERMISSIONS = [
     ("view", "Consultar recetas y versiones"),
     ("create", "Crear recetas y versiones"),
     ("edit_draft", "Editar versiones en borrador"),
     ("submit", "Enviar versiones a revisión"),
-    ("approve", "Aprobar o rechazar versiones"),
+    ("approve", "Aprobar, devolver a borrador o rechazar versiones"),
     ("obsolete", "Obsoletar versiones aprobadas"),
     ("compare", "Comparar versiones"),
     ("manage_types", "Administrar tipos de receta y su política"),
+    ("manage_policy", "Administrar la política de recetas de la empresa"),
 ]
 
 
@@ -73,6 +78,7 @@ class ToleranceMode(models.TextChoices):
 class DecisionType(models.TextChoices):
     SUBMIT = "submit", "Enviada a revisión"
     APPROVE = "approve", "Aprobada"
+    RETURN = "return", "Devuelta a borrador"
     REJECT = "reject", "Rechazada"
     OBSOLETE = "obsolete", "Obsoleta"
 
@@ -154,7 +160,6 @@ class RecipeType(RecipeModel):
     # Porcentaje de la cantidad base: tolerancia de la suma y del residuo de redondeo.
     sum_tolerance_percent = _pct("tolerancia de suma (%)", default=0)
     allow_repeated_materials = models.BooleanField("materiales repetidos", default=False)
-    require_dual_control = models.BooleanField("doble control", default=True)
 
     class Meta:
         verbose_name = "tipo de receta"
@@ -179,15 +184,52 @@ class RecipeType(RecipeModel):
         return f"{self.code} · {self.name}"
 
     def policy(self) -> dict[str, object]:
-        """Política vigente con decimales como texto de escala fija (se copia en la versión)."""
+        """Política vigente: la del tipo más el control dual de la empresa (se copia al aprobar).
+
+        Los decimales van como texto de escala fija. La forma no cambió al mover el control dual
+        a la empresa, así que el esquema del hash sigue siendo el mismo.
+        """
         from .hashing import fixed
 
         return {
             "sum_rule": self.sum_rule,
             "sum_tolerance_percent": fixed(self.sum_tolerance_percent),
             "allow_repeated_materials": self.allow_repeated_materials,
-            "require_dual_control": self.require_dual_control,
+            "require_dual_control": RecipePolicy.dual_control_for(self.company_id),
         }
+
+
+# --- Política de recetas de la empresa ----------------------------------------------------------
+
+
+class RecipePolicy(RecipeModel):
+    """Política única de recetas por empresa. Sin registro, rige el valor por defecto."""
+
+    entity_type = "recipe_policy"
+    DEFAULT_DUAL_CONTROL = True
+
+    company = models.OneToOneField(
+        Company, verbose_name="empresa", on_delete=models.PROTECT, related_name="+"
+    )
+    # Quien creó, editó o envió una versión no la aprueba, devuelve ni rechaza.
+    require_dual_control = models.BooleanField("doble control", default=DEFAULT_DUAL_CONTROL)
+
+    class Meta:
+        verbose_name = "política de recetas"
+        verbose_name_plural = "políticas de recetas"
+        default_permissions = ()
+
+    def __str__(self) -> str:
+        return f"Política de recetas de {self.company_id}"
+
+    @classmethod
+    def dual_control_for(cls, company_id: object) -> bool:
+        value = (
+            cls.objects.filter(company_id=company_id)
+            .values_list("require_dual_control", flat=True)
+            .first()
+        )
+        return cls.DEFAULT_DUAL_CONTROL if value is None else bool(value)
 
 
 # --- Receta -------------------------------------------------------------------------------------
@@ -459,7 +501,7 @@ class ProcessParameter(UUIDModel):
 
 
 class ApprovalDecision(UUIDModel):
-    """Envío, aprobación, rechazo y obsolescencia de una versión. Solo inserción."""
+    """Envío, aprobación, devolución, rechazo y obsolescencia de una versión. Solo inserción."""
 
     entity_type = "recipe_decision"
 
@@ -485,7 +527,7 @@ class ApprovalDecision(UUIDModel):
         constraints = [
             _choices("rcp_dec_decision_valid", "decision", DecisionType),
             models.CheckConstraint(
-                condition=~Q(decision__in=["reject", "obsolete"]) | ~Q(comment=""),
+                condition=~Q(decision__in=["return", "reject", "obsolete"]) | ~Q(comment=""),
                 name="rcp_dec_reason_required",
             ),
         ]

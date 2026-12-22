@@ -36,6 +36,7 @@ export type Capabilities = {
   obsolete_recipes: boolean;
   compare_recipes: boolean;
   manage_recipe_types: boolean;
+  manage_recipe_policy: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */

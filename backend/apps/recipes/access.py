@@ -1,7 +1,7 @@
 """Quién ve y quién administra las recetas (sobre ``Role``/``RoleAssignment`` del Sprint 02).
 
-- Tipos, recetas y versiones son de la **empresa**. Crear, editar, enviar, aprobar, obsoletar y
-  administrar tipos exige el permiso con alcance corporativo (``COMPANY_LEVEL_PERMS``): con una
+- Tipos, recetas, versiones y la política son de la **empresa**. Crear, editar, enviar, aprobar,
+  devolver, obsoletar y administrar tipos o la política exige el permiso con alcance corporativo (``COMPANY_LEVEL_PERMS``): con una
   asignación de planta no tiene efecto aunque el rol lo incluya.
 - ``recipes.view`` corporativo: ve todos los tipos, recetas y versiones de la empresa.
 - ``recipes.view`` de planta: ve los tipos y recetas **activos** de la empresa de la planta y solo
@@ -29,8 +29,9 @@ APPROVE = "recipes.approve"
 OBSOLETE = "recipes.obsolete"
 COMPARE = "recipes.compare"
 MANAGE_TYPES = "recipes.manage_types"
+MANAGE_POLICY = "recipes.manage_policy"
 
-COMPANY_PERMS = (CREATE, EDIT_DRAFT, SUBMIT, APPROVE, OBSOLETE, MANAGE_TYPES)
+COMPANY_PERMS = (CREATE, EDIT_DRAFT, SUBMIT, APPROVE, OBSOLETE, MANAGE_TYPES, MANAGE_POLICY)
 PUBLISHED = ("approved", "obsolete")
 
 
@@ -125,6 +126,7 @@ class RecipesAccess:
             "obsolete_recipes": self.any_company_with(OBSOLETE),
             "compare_recipes": self.is_superuser or COMPARE in self.authz.all_perms(),
             "manage_recipe_types": self.any_company_with(MANAGE_TYPES),
+            "manage_recipe_policy": self.any_company_with(MANAGE_POLICY),
         }
 
 

@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
  *
  * Cada ejecución crea su propia receta, así la versión 1 y la 2 son siempre las primeras.
  * - formulador.a: crea, edita, envía y clona (no aprueba).
- * - aprobador.a: rechaza, aprueba y compara (no creó ni editó: control dual).
+ * - aprobador.a: devuelve, rechaza, aprueba y compara (no creó ni editó: control dual).
  */
 const PASSWORD = process.env.E2E_DEMO_PASSWORD ?? "";
 const RUN = Date.now().toString(36).slice(-5).toUpperCase();
@@ -110,7 +110,21 @@ test("formulación: receta, versión de 1.000 kg y envío a revisión", async ({
   expect((await call(page, "POST", `/recipe-versions/${state.v1}/approve/`, {})).status).toBe(403);
 });
 
-test("aprobación: rechazo con motivo; corrección por clonación", async ({ page }) => {
+test("aprobación: devolución a borrador, rechazo con motivo y corrección por clonación", async ({ page }) => {
+  // Devolver no es final: vuelve a borrador con el mismo número y se reenvía.
+  await login(page, "aprobador.a");
+  await openVersion(page, state.v1);
+  await confirm(page, /Devolver a borrador/, /^Devolver a borrador/, "Devolver", "Revisar la tolerancia de la harina");
+  await expect(page.getByText("v1 devuelta a borrador.")).toBeVisible();
+  await expect(page.getByText("Revisar la tolerancia de la harina")).toBeVisible();
+  await page.context().clearCookies();
+  await login(page, "formulador.a");
+  await openVersion(page, state.v1);
+  await confirm(page, /Enviar a revisión/, /^Enviar a revisión/, "Enviar");
+  await expect(page.getByText("v1 enviada a revisión.")).toBeVisible();
+
+  // Rechazar sí es final: se corrige clonando.
+  await page.context().clearCookies();
   await login(page, "aprobador.a");
   await openVersion(page, state.v1);
   await confirm(page, /Rechazar/, /^Rechazar versión/, "Rechazar", REASON);

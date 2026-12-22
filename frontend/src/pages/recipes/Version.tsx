@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Copy, GitCompare, Pencil, Send, XCircle, Archive } from "lucide-react";
+import { CheckCircle2, Copy, GitCompare, Pencil, Send, XCircle, Archive, Undo2 } from "lucide-react";
 import { ApiError, api } from "../../api/client";
 import { SUM_RULES, shortHash, type Page, type Version, type VersionDetail } from "../../api/recipes";
 import { formatDateTime } from "../../api/security";
@@ -131,11 +131,12 @@ export function withDetails(reason: unknown): never {
   throw new ApiError(reason.status, [reason.message, ...details].join(" "), reason.code, reason.fields, reason.correlationId);
 }
 
-type Step = "submit" | "approve" | "reject" | "obsolete" | "clone" | "compare" | null;
+type Step = "submit" | "approve" | "return" | "reject" | "obsolete" | "clone" | "compare" | null;
 
 const STEP_TEXT = {
-  submit: { title: "Enviar a revisión", message: "El contenido queda congelado hasta que se apruebe o se rechace. Se valida la suma, las unidades y la política del tipo.", label: "Enviar" },
-  approve: { title: "Aprobar versión", message: "Se calcula el hash del contenido y se copia la política del tipo. Desde ese momento la versión no se modifica.", label: "Aprobar" },
+  submit: { title: "Enviar a revisión", message: "El contenido queda congelado hasta que se apruebe, se devuelva o se rechace. Se valida la suma, las unidades y la política del tipo.", label: "Enviar" },
+  approve: { title: "Aprobar versión", message: "Se calcula el hash del contenido y se copia la política del tipo y de la empresa. Desde ese momento la versión no se modifica.", label: "Aprobar" },
+  return: { title: "Devolver a borrador", message: "La versión vuelve a borrador con el mismo número para que el formulador la corrija y la envíe de nuevo. El motivo queda en el historial.", label: "Devolver" },
   reject: { title: "Rechazar versión", message: "La versión queda rechazada y no se modifica. Para corregirla se clona en un borrador nuevo.", label: "Rechazar" },
   obsolete: { title: "Marcar obsoleta", message: "Deja de ser elegible para órdenes nuevas. Su contenido y su historial se conservan. No se puede revertir.", label: "Marcar obsoleta" },
 } as const;
@@ -150,6 +151,7 @@ function Workflow({ version: v, onDone }: { version: VersionDetail; onDone: (mes
     <>
       {caps.submit && <Button type="button" onClick={() => setStep("submit")}><Send size={16} aria-hidden="true" />Enviar a revisión</Button>}
       {caps.approve && <Button type="button" onClick={() => setStep("approve")}><CheckCircle2 size={16} aria-hidden="true" />Aprobar</Button>}
+      {caps.return && <Button type="button" variant="secondary" onClick={() => setStep("return")}><Undo2 size={16} aria-hidden="true" />Devolver a borrador</Button>}
       {caps.reject && <Button type="button" variant="secondary" onClick={() => setStep("reject")}><XCircle size={16} aria-hidden="true" />Rechazar</Button>}
       {caps.clone && <Button type="button" variant="secondary" onClick={() => setStep("clone")}><Copy size={16} aria-hidden="true" />Clonar</Button>}
       {caps.compare && <Button type="button" variant="secondary" onClick={() => setStep("compare")}><GitCompare size={16} aria-hidden="true" />Comparar</Button>}
@@ -168,19 +170,19 @@ function Workflow({ version: v, onDone }: { version: VersionDetail; onDone: (mes
           }}
         />
       )}
-      {(step === "reject" || step === "obsolete") && (
+      {(step === "return" || step === "reject" || step === "obsolete") && (
         <ConfirmDialog
           title={`${STEP_TEXT[step].title}: v${v.version_no}`}
           message={STEP_TEXT[step].message}
           confirmLabel={STEP_TEXT[step].label}
           requireReason
           minReason={10}
-          destructive
+          destructive={step !== "return"}
           onClose={close}
           onConfirm={async (reason) => {
             await post(step, { reason });
             close();
-            onDone(step === "reject" ? `v${v.version_no} rechazada.` : `v${v.version_no} marcada obsoleta.`);
+            onDone({ return: `v${v.version_no} devuelta a borrador.`, reject: `v${v.version_no} rechazada.`, obsolete: `v${v.version_no} marcada obsoleta.` }[step]);
           }}
         />
       )}

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
-import type { Comparison, Page, Recipe, ScaleResult, VersionDetail } from "../../api/recipes";
+import type { Comparison, Page, Recipe, RecipePolicy, ScaleResult, VersionDetail } from "../../api/recipes";
 import type { Capabilities } from "../../auth/AuthProvider";
 
 const api = vi.hoisted(() => ({ fn: vi.fn() }));
@@ -29,6 +29,7 @@ import { NO_CAPS } from "../security/common";
 import { formatQty } from "./common";
 import { rowsBody } from "./Components";
 import { Compare } from "./Compare";
+import { RecipeTypes } from "./RecipeTypes";
 import { Recipes } from "./Recipes";
 import { VersionPage } from "./Version";
 
@@ -51,14 +52,14 @@ const version = (extra: Partial<VersionDetail> = {}): VersionDetail => ({
   version_no: 1, status: "draft", status_label: "Borrador", base_quantity: "1000.000000", base_uom: kg, expected_yield_percent: null, min_scale_quantity: null, max_scale_quantity: null,
   effective_from: "2027-01-01", effective_to: null, change_summary: "", content_hash: "", hash_schema: null, cloned_from: null, created_at: audit.created_at, updated_at: audit.updated_at,
   created_by: "form", submitted_by: "", submitted_at: null, approved_by: "", approved_at: null, obsoleted_by: "", obsoleted_at: null,
-  policy: { sum_rule: "equal_base", sum_tolerance_percent: "0.000000", allow_repeated_materials: false, require_dual_control: true, source: "recipe_type" },
+  policy: { sum_rule: "equal_base", sum_tolerance_percent: "0.000000", allow_repeated_materials: false, require_dual_control: true, source: "current" },
   total: "1000.000000",
   components: [
     { id: "c1", line_no: 1, sequence: 1, phase: "", material: { ...ref("maiz", "Maíz"), base_uom: "KG" }, quantity: "600.000000", uom: kg, percent: "60.0000", tolerance_mode: "percentage", lower_tolerance: "1.000000", upper_tolerance: "1.000000", optional: false, is_balance: false },
     { id: "c2", line_no: 2, sequence: 2, phase: "", material: { ...ref("soya", "Soya"), base_uom: "KG" }, quantity: "400.000000", uom: kg, percent: "40.0000", tolerance_mode: "absolute", lower_tolerance: "0.500000", upper_tolerance: "0.500000", optional: false, is_balance: true },
   ],
   parameters: [], attachments: [], decisions: [], issues: [],
-  capabilities: { edit: true, submit: true, approve: false, reject: false, obsolete: false, clone: true, compare: true },
+  capabilities: { edit: true, submit: true, approve: false, return: false, reject: false, obsolete: false, clone: true, compare: true },
   ...extra,
 });
 
@@ -130,7 +131,7 @@ describe("Versión de receta", () => {
 
   it("aprobada: sin edición, con hash y aviso de inmutabilidad", async () => {
     const hash = "a".repeat(64);
-    show(version({ status: "approved", status_label: "Aprobada", content_hash: hash, approved_at: "2027-01-02T00:00:00Z", approved_by: "aprob", capabilities: { edit: false, submit: false, approve: false, reject: false, obsolete: true, clone: true, compare: true } }));
+    show(version({ status: "approved", status_label: "Aprobada", content_hash: hash, approved_at: "2027-01-02T00:00:00Z", approved_by: "aprob", capabilities: { edit: false, submit: false, approve: false, return: false, reject: false, obsolete: true, clone: true, compare: true } }));
     expect(await screen.findByText(/su contenido y su vigencia no cambian/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Editar componentes|Modificar cabecera|Enviar a revisión/ })).toBeNull();
     expect(screen.getAllByText(hash).length).toBeGreaterThan(0);
@@ -138,7 +139,7 @@ describe("Versión de receta", () => {
   });
 
   it("rechazar exige motivo de al menos 10 caracteres", async () => {
-    show(version({ status: "in_review", status_label: "En revisión", capabilities: { edit: false, submit: false, approve: true, reject: true, obsolete: false, clone: true, compare: true } }),
+    show(version({ status: "in_review", status_label: "En revisión", capabilities: { edit: false, submit: false, approve: true, return: true, reject: true, obsolete: false, clone: true, compare: true } }),
       (_path, method) => (method === "POST" ? Promise.resolve({}) : undefined));
     fireEvent.click(await screen.findByRole("button", { name: /Rechazar/ }));
     const dialog = await screen.findByRole("dialog");
@@ -149,6 +150,26 @@ describe("Versión de receta", () => {
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Falta ajustar la premezcla" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Rechazar" }));
     await waitFor(() => expect(calls("POST")).toEqual([["/recipe-versions/v1/reject/", { method: "POST", body: { reason: "Falta ajustar la premezcla" } }]]));
+  });
+
+  it("devolver a borrador exige motivo y llama a /return/", async () => {
+    show(version({ status: "in_review", status_label: "En revisión", capabilities: { edit: false, submit: false, approve: true, return: true, reject: true, obsolete: false, clone: true, compare: true } }),
+      (_path, method) => (method === "POST" ? Promise.resolve({}) : undefined));
+    fireEvent.click(await screen.findByRole("button", { name: /Devolver a borrador/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/vuelve a borrador con el mismo número/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Devolver" }));
+    expect(await within(dialog).findByText(/mínimo 10 caracteres|obligatorio/i)).toBeTruthy();
+    expect(calls("POST")).toHaveLength(0);
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Ajustar la tolerancia de la sal" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Devolver" }));
+    await waitFor(() => expect(calls("POST")).toEqual([["/recipe-versions/v1/return/", { method: "POST", body: { reason: "Ajustar la tolerancia de la sal" } }]]));
+  });
+
+  it("sin capacidad no ofrece devolver", async () => {
+    show(version({ status: "in_review", status_label: "En revisión", capabilities: { edit: false, submit: false, approve: false, return: false, reject: false, obsolete: false, clone: true, compare: true } }));
+    expect(await screen.findByRole("button", { name: /Clonar/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Devolver a borrador/ })).toBeNull();
   });
 
   it("el envío a revisión muestra cada problema que lo bloquea", async () => {
@@ -182,6 +203,31 @@ describe("Versión de receta", () => {
     fireEvent.click(screen.getByRole("button", { name: "Escalar" }));
     expect(await screen.findByText(/La línea 2 \(balance\) absorbió el residuo/)).toBeTruthy();
     expect(screen.getByText("1.600,001000 kg")).toBeTruthy();
+  });
+});
+
+describe("Política de la empresa", () => {
+  const policy = (extra: Partial<RecipePolicy> = {}): RecipePolicy => ({ company: "c1", require_dual_control: true, is_default: true, updated_at: null, updated_by: "", capabilities: { edit: false }, ...extra });
+  const reply = (p: RecipePolicy) => (path: string, options?: { method?: string }) =>
+    Promise.resolve(path.startsWith("/recipe-policies/") ? (options?.method === "PATCH" ? { ...p, require_dual_control: false } : p) : page([]));
+
+  it("se consulta sin poder cambiarla", async () => {
+    api.fn.mockImplementation(reply(policy()));
+    render(<RecipeTypes params={params()} />);
+    expect(await screen.findByText(/Control dual de la empresa: exigido \(valor por defecto\)/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Cambiar política/ })).toBeNull();
+  });
+
+  it("el corporativo la cambia con motivo", async () => {
+    auth.caps = { ...FORMULATOR, manage_recipe_policy: true };
+    api.fn.mockImplementation(reply(policy({ capabilities: { edit: true } })));
+    render(<RecipeTypes params={params()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Cambiar política/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("switch", { name: /Exigir control dual/ }));
+    fireEvent.change(within(dialog).getByLabelText(/Motivo del cambio/), { target: { value: "Planta piloto con un solo formulador" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Guardar política" }));
+    await waitFor(() => expect(calls("PATCH")).toEqual([["/recipe-policies/c1/", { method: "PATCH", body: { require_dual_control: false, reason: "Planta piloto con un solo formulador" } }]]));
   });
 });
 

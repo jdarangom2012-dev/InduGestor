@@ -29,13 +29,21 @@ from apps.catalog.views import parse_bool, parse_uuid
 from apps.common.authentication import SessionAuthentication401
 from apps.common.errors import Conflict
 from apps.common.pagination import StandardPagination
+from apps.organization.models import Company
 
 from . import access as perms
 from . import services
 from .access import RecipesAccess, get_access
 from .audit import audit_denied
 from .compare import compare
-from .models import Recipe, RecipeAttachment, RecipeType, RecipeVersion, VersionStatus
+from .models import (
+    Recipe,
+    RecipeAttachment,
+    RecipePolicy,
+    RecipeType,
+    RecipeVersion,
+    VersionStatus,
+)
 from .scaling import FACTOR_PLACES, ScaleError, line_percent, q, scale
 from .serializers import (
     AttachmentSerializer,
@@ -43,6 +51,7 @@ from .serializers import (
     CommentSerializer,
     ComponentsSerializer,
     ParametersSerializer,
+    PolicyWriteSerializer,
     ReasonSerializer,
     RecipeSerializer,
     RecipeTypeSerializer,
@@ -50,6 +59,7 @@ from .serializers import (
     VersionSerializer,
     VersionWriteSerializer,
     attachment_data,
+    policy_data,
 )
 
 PAGE = frozenset({"page", "page_size"})
@@ -256,6 +266,46 @@ class RecipeTypeViewSet(RecipesViewSet):
         return self._set_active(False, perms.MANAGE_TYPES, services.set_type_active)
 
 
+# --- Política de la empresa ---------------------------------------------------------------------
+
+
+class RecipePolicyViewSet(RecipesViewSet):
+    """``/api/v1/recipe-policies/{company_id}/``: la política única de recetas de la empresa.
+
+    La consulta quien ve recetas de la empresa; la cambia solo ``recipes.manage_policy`` con
+    alcance corporativo, con motivo y auditoría. Sin registro guardado rige el valor por defecto.
+    """
+
+    model = RecipePolicy
+
+    def company(self) -> Company:
+        pk = self.kwargs.get("pk", "")
+        try:
+            uuid.UUID(str(pk))
+        except ValueError:
+            raise Http404 from None
+        visible = self.access.visible_companies()
+        if visible is not None and uuid.UUID(str(pk)) not in visible:
+            raise Http404
+        return get_object_or_404(Company, pk=pk)
+
+    def retrieve(self, request: Request, pk: str | None = None) -> Response:
+        company = self.company()
+        policy = services.policy_of(company)
+        return Response(policy_data(policy, self.access.can(perms.MANAGE_POLICY, company.pk)))
+
+    def partial_update(self, request: Request, pk: str | None = None) -> Response:
+        company = self.company()
+        if not self.access.can(perms.MANAGE_POLICY, company.pk):
+            raise services.RecipesDenied(
+                RecipePolicy.entity_type, "update_policy", company_id=company.pk
+            )
+        data = self.parse(PolicyWriteSerializer)
+        reason = str(data.pop("reason"))
+        policy = services.update_policy(request._request, self.access, company, data, reason)
+        return Response(policy_data(policy, True))
+
+
 # --- Recetas ------------------------------------------------------------------------------------
 
 
@@ -433,6 +483,13 @@ class RecipeVersionViewSet(RecipesViewSet):
         version = self._authorized(perms.APPROVE, "approve")
         comment = self.parse(CommentSerializer).get("comment", "")
         return self.respond(services.approve(request._request, self.access, version, comment))
+
+    @action(detail=True, methods=["post"], url_path="return")
+    def return_to_draft(self, request: Request, pk: str | None = None) -> Response:
+        version = self._authorized(perms.APPROVE, "return")
+        return self.respond(
+            services.return_to_draft(request._request, self.access, version, self.reason())
+        )
 
     @action(detail=True, methods=["post"])
     def reject(self, request: Request, pk: str | None = None) -> Response:

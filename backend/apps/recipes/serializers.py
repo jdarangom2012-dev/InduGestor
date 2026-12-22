@@ -124,6 +124,24 @@ class CommentSerializer(StrictMixin, serializers.Serializer[None]):
     comment = ParagraphField(DESCRIPTION_MAX, required=False)
 
 
+class PolicyWriteSerializer(RecipeTextMixin, StrictMixin, serializers.Serializer[None]):
+    require_dual_control = StrictBoolean()
+    reason = serializers.CharField(allow_blank=True)
+
+
+def policy_data(policy: Any, can_edit: bool) -> dict[str, Any]:
+    """Política de la empresa; sin registro guardado, los valores por defecto."""
+    saved = not policy._state.adding
+    return {
+        "company": str(policy.company_id),
+        "require_dual_control": policy.require_dual_control,
+        "is_default": not saved,
+        "updated_at": policy.updated_at if saved else None,
+        "updated_by": user_name(policy.updated_by) if saved else "",
+        "capabilities": {"edit": can_edit},
+    }
+
+
 # --- Tipos de receta ----------------------------------------------------------------------------
 
 
@@ -136,7 +154,6 @@ class RecipeTypeSerializer(StrictMixin, serializers.ModelSerializer[RecipeType])
     sum_rule = serializers.ChoiceField(choices=SumRule.choices, required=False)
     sum_tolerance_percent = QuantityField(digits=PCT_DIGITS, required=False)
     allow_repeated_materials = StrictBoolean(required=False)
-    require_dual_control = StrictBoolean(required=False)
     created_by = serializers.SerializerMethodField()
     updated_by = serializers.SerializerMethodField()
     capabilities = serializers.SerializerMethodField()
@@ -154,7 +171,6 @@ class RecipeTypeSerializer(StrictMixin, serializers.ModelSerializer[RecipeType])
             "sum_rule",
             "sum_tolerance_percent",
             "allow_repeated_materials",
-            "require_dual_control",
             "created_at",
             "updated_at",
             "created_by",
@@ -485,10 +501,10 @@ class VersionDetailSerializer(VersionSerializer):
         return [decision_data(item) for item in rows]
 
     def get_policy(self, obj: RecipeVersion) -> dict[str, Any]:
-        """La copiada al aprobar; antes, la vigente del tipo (puede cambiar hasta aprobar)."""
+        """La copiada al aprobar; antes, la vigente del tipo y de la empresa (puede cambiar)."""
         if obj.policy_snapshot:
             return {**obj.policy_snapshot, "source": "snapshot"}
-        return {**obj.recipe.recipe_type.policy(), "source": "recipe_type"}
+        return {**obj.recipe.recipe_type.policy(), "source": "current"}
 
     def get_total(self, obj: RecipeVersion) -> str | None:
         from .validation import total
@@ -513,6 +529,7 @@ class VersionDetailSerializer(VersionSerializer):
             "edit": draft and access.can(perms.EDIT_DRAFT, company),
             "submit": draft and access.can(perms.SUBMIT, company),
             "approve": review and access.can(perms.APPROVE, company),
+            "return": review and access.can(perms.APPROVE, company),
             "reject": review and access.can(perms.APPROVE, company),
             "obsolete": obj.status == VersionStatus.APPROVED
             and access.can(perms.OBSOLETE, company),

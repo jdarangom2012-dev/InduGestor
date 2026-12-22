@@ -28,7 +28,7 @@ export const NO_CAPS: Capabilities = {
   view_resources: false, manage_equipment_types: false, manage_equipment: false, manage_devices: false, manage_signals: false,
   validate_configuration: false, publish_configuration: false, view_configuration_history: false, view_diagnostics: false,
   view_recipes: false, create_recipes: false, edit_recipe_drafts: false, submit_recipes: false, approve_recipes: false,
-  obsolete_recipes: false, compare_recipes: false, manage_recipe_types: false,
+  obsolete_recipes: false, compare_recipes: false, manage_recipe_types: false, manage_recipe_policy: false,
 };
 
 export const control =

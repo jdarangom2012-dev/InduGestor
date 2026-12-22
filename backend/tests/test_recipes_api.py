@@ -178,10 +178,102 @@ def test_dual_control_blocks_author(ctx: dict[str, Any]) -> None:
     response = post(ctx["corp"], f"recipe-versions/{vid}/approve/")
     assert response.status_code == 403 and response.json()["code"] == "dual_control"
     assert AuditEvent.objects.filter(action="recipes.denied", entity_id=vid).exists()
-    # Sin doble control en la política, el mismo autor aprueba.
-    ctx["kind"].require_dual_control = False
-    ctx["kind"].save()
-    assert post(ctx["corp"], f"recipe-versions/{vid}/approve/").status_code == 200
+    # Sin doble control en la política de la empresa, el mismo autor aprueba.
+    body = {"require_dual_control": False, "reason": REASON}
+    assert patch(ctx["corp"], f"recipe-policies/{ctx['a'].pk}/", body).status_code == 200
+    response = post(ctx["corp"], f"recipe-versions/{vid}/approve/")
+    assert response.status_code == 200
+    assert response.json()["policy"]["require_dual_control"] is False
+
+
+def test_return_to_draft_is_not_final(ctx: dict[str, Any]) -> None:
+    maiz, soya, _ = ctx["mats"]
+    recipe = create_recipe(ctx)
+    vid = new_version(ctx, recipe["id"])["id"]
+    path = f"recipe-versions/{vid}"
+    put(ctx["form"], f"{path}/components/", rows((maiz, "500"), (soya, "500")))
+    assert post(ctx["form"], f"{path}/submit/").status_code == 200
+    detail = get(ctx["appr"], f"{path}/").json()
+    assert detail["capabilities"]["return"] is True
+    # Motivo obligatorio; el formulador no devuelve (no tiene recipes.approve).
+    response = post(ctx["appr"], f"{path}/return/", {"reason": ""})
+    assert response.status_code == 400 and "reason" in response.json()["fields"]
+    assert post(ctx["form"], f"{path}/return/", {"reason": REASON}).status_code == 403
+    response = post(ctx["appr"], f"{path}/return/", {"reason": REASON})
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    assert body["status"] == "draft" and body["version_no"] == 1 and body["content_hash"] == ""
+    assert [d["decision"] for d in body["decisions"]] == ["submit", "return"]
+    decision = ApprovalDecision.objects.get(version_id=vid, decision="return")
+    assert decision.comment == REASON
+    event = AuditEvent.objects.get(action="recipes.version_returned", entity_id=vid)
+    assert event.details["reason"] == REASON
+    # Vuelve a editarse, enviarse y aprobarse con el mismo número.
+    assert (
+        put(ctx["form"], f"{path}/components/", rows((maiz, "600"), (soya, "400"))).status_code
+        == 200
+    )
+    assert post(ctx["form"], f"{path}/submit/").status_code == 200
+    response = post(ctx["appr"], f"{path}/approve/")
+    assert response.status_code == 200 and response.json()["version_no"] == 1
+    # Solo desde «en revisión».
+    response = post(ctx["appr"], f"{path}/return/", {"reason": REASON})
+    assert response.status_code == 409 and response.json()["code"] == "invalid_transition"
+
+
+def test_rejected_stays_final_and_is_cloned(ctx: dict[str, Any]) -> None:
+    maiz, soya, _ = ctx["mats"]
+    recipe = create_recipe(ctx)
+    vid = new_version(ctx, recipe["id"])["id"]
+    put(ctx["form"], f"recipe-versions/{vid}/components/", rows((maiz, "500"), (soya, "500")))
+    post(ctx["form"], f"recipe-versions/{vid}/submit/")
+    post(ctx["appr"], f"recipe-versions/{vid}/reject/", {"reason": REASON})
+    for action in ("return", "submit"):
+        response = post(ctx["appr"], f"recipe-versions/{vid}/{action}/", {"reason": REASON})
+        assert response.status_code in (403, 409), action
+    assert RecipeVersion.objects.get(pk=vid).status == "rejected"
+    response = post(ctx["form"], f"recipe-versions/{vid}/clone/", {})
+    assert response.status_code == 201 and response.json()["status"] == "draft"
+
+
+def test_dual_control_also_blocks_return(ctx: dict[str, Any]) -> None:
+    maiz, soya, _ = ctx["mats"]
+    recipe = create_recipe(ctx)
+    vid = new_version(ctx, recipe["id"])["id"]
+    put(ctx["corp"], f"recipe-versions/{vid}/components/", rows((maiz, "500"), (soya, "500")))
+    post(ctx["form"], f"recipe-versions/{vid}/submit/")
+    response = post(ctx["corp"], f"recipe-versions/{vid}/return/", {"reason": REASON})
+    assert response.status_code == 403 and response.json()["code"] == "dual_control"
+
+
+def test_company_policy(ctx: dict[str, Any]) -> None:
+    path = f"recipe-policies/{ctx['a'].pk}/"
+    # Sin registro: valor por defecto, control dual activo.
+    body = get(ctx["form"], path).json()
+    assert body["require_dual_control"] is True and body["is_default"] is True
+    assert body["capabilities"]["edit"] is False
+    assert get(ctx["corp"], path).json()["capabilities"]["edit"] is True
+    # Solo el corporativo con recipes.manage_policy; con motivo; auditado.
+    change = {"require_dual_control": False, "reason": REASON}
+    assert patch(ctx["form"], path, change).status_code == 403
+    assert patch(ctx["appr"], path, change).status_code == 403
+    assert AuditEvent.objects.filter(action="recipes.denied", entity_type="recipe_policy").exists()
+    response = patch(ctx["corp"], path, {"require_dual_control": False, "reason": ""})
+    assert response.status_code == 400
+    response = patch(ctx["corp"], path, {"require_dual_control": "no", "reason": REASON})
+    assert response.status_code == 400
+    response = patch(ctx["corp"], path, change)
+    assert response.status_code == 200 and response.json()["is_default"] is False
+    event = AuditEvent.objects.get(action="recipes.policy_updated")
+    assert event.details["reason"] == REASON and event.company_id == ctx["a"].pk
+    assert get(ctx["form"], path).json()["require_dual_control"] is False
+    # Otra empresa: inexistente. Planta: la consulta pero no la cambia.
+    assert get(ctx["b"], path).status_code == 404
+    assert get(ctx["sup"], path).status_code == 200
+    assert patch(ctx["sup"], path, change).status_code == 403
+    # El tipo ya no tiene control dual propio.
+    response = patch(ctx["corp"], f"recipe-types/{ctx['kind'].pk}/", {"require_dual_control": True})
+    assert response.status_code == 400
 
 
 def test_effective_overlap_is_rejected(ctx: dict[str, Any]) -> None:

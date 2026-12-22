@@ -173,7 +173,9 @@ class AuditEvent(models.Model):
         RECIPE_ATTACHMENT_REMOVED = "recipes.attachment_removed", "Adjunto de receta eliminado"
         RECIPE_VERSION_SUBMITTED = "recipes.version_submitted", "Versión enviada a revisión"
         RECIPE_VERSION_APPROVED = "recipes.version_approved", "Versión de receta aprobada"
+        RECIPE_VERSION_RETURNED = "recipes.version_returned", "Versión devuelta a borrador"
         RECIPE_VERSION_REJECTED = "recipes.version_rejected", "Versión de receta rechazada"
+        RECIPE_POLICY_UPDATED = "recipes.policy_updated", "Política de recetas modificada"
         RECIPE_VERSION_OBSOLETED = "recipes.version_obsoleted", "Versión de receta obsoleta"
         RECIPES_DENIED = "recipes.denied", "Operación de recetas rechazada"
 

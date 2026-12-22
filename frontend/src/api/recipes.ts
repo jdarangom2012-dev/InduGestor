@@ -37,8 +37,17 @@ export type RecipeType = Audit & {
   sum_rule: SumRule;
   sum_tolerance_percent: string;
   allow_repeated_materials: boolean;
-  require_dual_control: boolean;
   capabilities: { change: boolean };
+};
+
+/** Política única de recetas de la empresa (GET/PATCH /recipe-policies/{empresa}/). */
+export type RecipePolicy = {
+  company: string;
+  require_dual_control: boolean;
+  is_default: boolean;
+  updated_at: string | null;
+  updated_by: string;
+  capabilities: { edit: boolean };
 };
 
 export type VersionRef = { id: string; version_no: number; status: VersionStatus };
@@ -132,7 +141,7 @@ export type Attachment = {
 
 export type Decision = {
   id: string;
-  decision: "submit" | "approve" | "reject" | "obsolete";
+  decision: "submit" | "approve" | "return" | "reject" | "obsolete";
   decision_label: string;
   actor: string;
   comment: string;
@@ -147,7 +156,7 @@ export type Policy = {
   sum_tolerance_percent: string;
   allow_repeated_materials: boolean;
   require_dual_control: boolean;
-  source: "snapshot" | "recipe_type";
+  source: "snapshot" | "current";
 };
 
 export type VersionDetail = Version & {
@@ -158,7 +167,7 @@ export type VersionDetail = Version & {
   attachments: Attachment[];
   decisions: Decision[];
   issues: Issue[];
-  capabilities: { edit: boolean; submit: boolean; approve: boolean; reject: boolean; obsolete: boolean; clone: boolean; compare: boolean };
+  capabilities: { edit: boolean; submit: boolean; approve: boolean; return: boolean; reject: boolean; obsolete: boolean; clone: boolean; compare: boolean };
 };
 
 export type ScaledLine = {

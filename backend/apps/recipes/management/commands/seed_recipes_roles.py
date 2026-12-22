@@ -4,7 +4,9 @@ Crea o actualiza dos roles del sistema, que se asignan con alcance corporativo:
 
 - «Formulador»: crea recetas y versiones, edita borradores, las envía y compara. No aprueba
   (SPRINT-05: «Formulador no aprueba salvo política explícita»).
-- «Aprobador de recetas»: aprueba, rechaza y obsoleta versiones, y compara.
+- «Aprobador de recetas»: aprueba, devuelve a borrador, rechaza y obsoleta versiones, y compara.
+
+Solo el «Administrador corporativo» administra los tipos y la política de la empresa.
 
 El resto de los roles existentes solo consulta. El Operario no recibe nada todavía: consultará
 la versión asociada a su orden cuando existan las órdenes (Sprint 06). Solo agrega permisos:
@@ -39,6 +41,7 @@ ALL = [
     "recipes.approve",
     "recipes.obsolete",
     "recipes.manage_types",
+    "recipes.manage_policy",
 ]
 RECIPES_ROLES: dict[str, list[str]] = {
     "Administrador corporativo": ALL,
@@ -56,7 +59,7 @@ SYSTEM_ROLES = {
     ),
     APPROVER: (
         "recipe-approver",
-        "Revisa, aprueba, rechaza y obsoleta versiones de recetas.",
+        "Revisa, aprueba, devuelve a borrador, rechaza y obsoleta versiones de recetas.",
     ),
 }
 

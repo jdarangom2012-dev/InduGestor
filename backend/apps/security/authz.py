@@ -56,6 +56,7 @@ COMPANY_LEVEL_PERMS = frozenset(
         "recipes.approve",
         "recipes.obsolete",
         "recipes.manage_types",
+        "recipes.manage_policy",
     }
 )
 # Crear empresas no tiene alcance previo: reservado al superusuario.

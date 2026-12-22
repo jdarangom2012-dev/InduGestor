@@ -10,7 +10,13 @@ router.register("recipe-versions", views.RecipeVersionViewSet, basename="recipes
 
 ATTACHMENT = views.AttachmentViewSet
 
+POLICY = views.RecipePolicyViewSet
+
 urlpatterns = [
+    path(
+        "recipe-policies/<str:pk>/",
+        POLICY.as_view({"get": "retrieve", "patch": "partial_update"}),
+    ),
     path("recipe-attachments/<str:pk>/", ATTACHMENT.as_view({"delete": "destroy"})),
     path("recipe-attachments/<str:pk>/download/", ATTACHMENT.as_view({"get": "download"})),
     path(

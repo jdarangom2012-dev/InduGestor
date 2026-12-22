@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Eye, Pencil, Plus } from "lucide-react";
+import { Eye, Pencil, Plus, ShieldCheck } from "lucide-react";
 import { api } from "../../api/client";
-import { SUM_RULES, type Page, type RecipeType, type SumRule } from "../../api/recipes";
+import { SUM_RULES, type Page, type RecipePolicy, type RecipeType, type SumRule } from "../../api/recipes";
 import { formatDateTime } from "../../api/security";
 import { ActiveBadge } from "../../components/data/ActiveBadge";
 import { ApiErrorView } from "../../components/data/ApiErrorView";
@@ -22,7 +22,7 @@ const DEACTIVATE_MESSAGE = "No se podrá asignar a recetas nuevas. Las recetas y
 
 const sumRuleLabel = (rule: SumRule) => SUM_RULES.find(([value]) => value === rule)?.[1] ?? rule;
 
-/** Tipos de receta y su política: regla de suma, materiales repetidos y control dual. */
+/** Tipos de receta y su política (regla de suma, materiales repetidos) y la política de la empresa (control dual). */
 export function RecipeTypes({ params }: { params: URLSearchParams }) {
   const caps = useCaps();
   const company = useCompany(params);
@@ -38,7 +38,6 @@ export function RecipeTypes({ params }: { params: URLSearchParams }) {
     { key: "code", label: "Código", sort: "code", render: (t) => <span className="font-technical">{t.code}</span> },
     { key: "name", label: "Nombre", sort: "name", render: (t) => t.name },
     { key: "sum", label: "Regla de suma", render: (t) => `${sumRuleLabel(t.sum_rule)}${t.sum_rule === "equal_base" ? ` (± ${t.sum_tolerance_percent} %)` : ""}` },
-    { key: "dual", label: "Control dual", render: (t) => (t.require_dual_control ? "Sí" : "No") },
     { key: "status", label: "Estado", sort: "is_active", render: (t) => <ActiveBadge active={t.is_active} /> },
   ];
   const filtered = Boolean(filters.search || filters.is_active);
@@ -50,6 +49,7 @@ export function RecipeTypes({ params }: { params: URLSearchParams }) {
     >
       {notice}
       {!caps.manage_recipe_types && <ReadOnlyNote>La administración de tipos de receta es corporativa. Aquí solo se consultan.</ReadOnlyNote>}
+      {company.id && <CompanyPolicy key={company.id} company={company.id} version={company.version + tick} onSaved={done} />}
       <FilterBar label="Filtrar tipos de receta">
         <CompanySelect value={company.id} companies={company.companies} />
         <SearchField value={filters.search} placeholder="Código o nombre" />
@@ -89,7 +89,7 @@ export function RecipeTypes({ params }: { params: URLSearchParams }) {
 }
 
 type TypeFields = {
-  code: string; name: string; description: string; sum_rule: SumRule; sum_tolerance_percent: string; allow_repeated_materials: boolean; require_dual_control: boolean;
+  code: string; name: string; description: string; sum_rule: SumRule; sum_tolerance_percent: string; allow_repeated_materials: boolean;
 };
 
 function TypeForm({ item, company, onClose, onSaved }: { item: RecipeType | null; company: string; onClose: () => void; onSaved: (t: RecipeType) => void }) {
@@ -100,7 +100,6 @@ function TypeForm({ item, company, onClose, onSaved }: { item: RecipeType | null
     sum_rule: item?.sum_rule ?? "equal_base",
     sum_tolerance_percent: item?.sum_tolerance_percent ?? "0",
     allow_repeated_materials: item?.allow_repeated_materials ?? false,
-    require_dual_control: item?.require_dual_control ?? true,
   });
   const set = (changes: Partial<TypeFields>) => setForm((current) => ({ ...current, ...changes }));
   const submit = async () => {
@@ -128,7 +127,6 @@ function TypeForm({ item, company, onClose, onSaved }: { item: RecipeType | null
             <Field label="Tolerancia de la suma (%)" hint="0 exige que la suma sea exacta." error={fieldError(errors, "sum_tolerance_percent")}>{({ id, invalid, describedBy }) => <TextInput id={id} inputMode="decimal" value={form.sum_tolerance_percent} onChange={(e) => set({ sum_tolerance_percent: e.target.value })} invalid={invalid} disabled={form.sum_rule === "none"} aria-describedby={describedBy} />}</Field>
             <div className="sm:col-span-6 space-y-3">
               <Switch label="Permitir materiales repetidos" description="Un material puede aparecer en varias líneas si se distinguen por fase o secuencia." checked={form.allow_repeated_materials} onChange={(value) => set({ allow_repeated_materials: value })} />
-              <Switch label="Exigir control dual" description="Quien crea, modifica o envía una versión no puede aprobarla ni rechazarla." checked={form.require_dual_control} onChange={(value) => set({ require_dual_control: value })} />
             </div>
           </FormSection>
         </>
@@ -154,7 +152,6 @@ function TypeDetail({ id, version, onClose }: { id: string; version: number; onC
                 ["Regla de suma", sumRuleLabel(t.sum_rule)],
                 ["Tolerancia de la suma", `${t.sum_tolerance_percent} %`],
                 ["Materiales repetidos", t.allow_repeated_materials ? "Permitidos" : "No permitidos"],
-                ["Control dual", t.require_dual_control ? "Exigido" : "No exigido"],
                 ["Modificado", `${formatDateTime(t.updated_at)} · ${t.updated_by || "—"}`],
               ]}
             />
@@ -162,5 +159,48 @@ function TypeDetail({ id, version, onClose }: { id: string; version: number; onC
         )}
       </div>
     </Modal>
+  );
+}
+
+/** Política única de la empresa: el control dual vale para todos sus tipos de receta. */
+function CompanyPolicy({ company, version, onSaved }: { company: string; version: number; onSaved: (message: string) => void }) {
+  const policy = useApi<RecipePolicy>(`/recipe-policies/${company}/`, version);
+  const [editing, setEditing] = useState(false);
+  const p = policy.data;
+  if (policy.error) return <ApiErrorView error={policy.error} onRetry={policy.reload} compact />;
+  if (!p) return null;
+  return (
+    <section aria-label="Política de la empresa" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
+      <div className="flex items-start gap-3">
+        <ShieldCheck size={18} className="mt-0.5 text-muted" aria-hidden="true" />
+        <div>
+          <p className="text-sm font-medium">Control dual de la empresa: {p.require_dual_control ? "exigido" : "no exigido"}{p.is_default ? " (valor por defecto)" : ""}</p>
+          <p className="text-xs text-muted">Quien crea, modifica o envía una versión no puede aprobarla, devolverla ni rechazarla. Vale para todos los tipos de receta.{p.updated_at ? ` Modificado ${formatDateTime(p.updated_at)} · ${p.updated_by || "—"}.` : ""}</p>
+        </div>
+      </div>
+      {p.capabilities.edit && <Button type="button" variant="secondary" onClick={() => setEditing(true)}><Pencil size={15} aria-hidden="true" />Cambiar política</Button>}
+      {editing && <PolicyForm policy={p} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onSaved("Política de la empresa guardada."); }} />}
+    </section>
+  );
+}
+
+function PolicyForm({ policy, onClose, onSaved }: { policy: RecipePolicy; onClose: () => void; onSaved: () => void }) {
+  const [dual, setDual] = useState(policy.require_dual_control);
+  const [reason, setReason] = useState("");
+  const submit = async () => {
+    await api<RecipePolicy>(`/recipe-policies/${policy.company}/`, { method: "PATCH", body: { require_dual_control: dual, reason } });
+    onSaved();
+  };
+  return (
+    <RecordForm title="Política de recetas de la empresa" description="Se aplica al aprobar, devolver o rechazar y se copia en cada versión al aprobarla." submitLabel="Guardar política" onClose={onClose} onSubmit={submit}>
+      {(errors) => (
+        <FormSection title="Control dual">
+          <div className="sm:col-span-6">
+            <Switch label="Exigir control dual" description="Quien crea, modifica o envía una versión no puede aprobarla, devolverla ni rechazarla." checked={dual} onChange={setDual} />
+          </div>
+          <Field label="Motivo del cambio" required span={6} error={fieldError(errors, "reason")}>{({ id, invalid, describedBy }) => <TextArea id={id} value={reason} onChange={(e) => setReason(e.target.value)} invalid={invalid} maxLength={500} aria-describedby={describedBy} />}</Field>
+        </FormSection>
+      )}
+    </RecordForm>
   );
 }

@@ -24,7 +24,8 @@ def test_roles_seed_is_explicit_and_idempotent() -> None:
     assert perms("Administrador corporativo") == set()
     for _ in range(2):
         call_command("seed_recipes_roles", verbosity=0)
-    assert len(perms("Administrador corporativo")) == 8
+    admin = perms("Administrador corporativo")
+    assert len(admin) == 9 and "manage_policy" in admin  # solo el corporativo la administra
     assert perms("Formulador") == {"view", "compare", "create", "edit_draft", "submit"}
     assert perms("Aprobador de recetas") == {"view", "compare", "approve", "obsolete"}
     assert perms("Supervisor") == {"view"}

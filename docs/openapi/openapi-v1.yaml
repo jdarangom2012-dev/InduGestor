@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: InduGestor MES API
-  version: 0.6.0
+  version: 0.6.1
   description: |
     API v1 del servidor central Django. Toda API funcional vive bajo `/api/v1/`.
 
@@ -21,10 +21,11 @@ info:
     lógicos, señales lógicas y configuración de planta versionada. Es información estática: no hay
     conexión con equipos, direcciones, valores actuales ni escrituras, y publicar no sincroniza
     nada. Los campos no reconocidos del cuerpo y de la consulta responden 400.
-    Desde el Sprint 05, recetas (`/recipe-types/`, `/recipes/`, `/recipe-versions/`): versiones con
-    flujo borrador → en revisión → aprobada | rechazada y aprobada → obsoleta, hash canónico SHA-256
-    al aprobar, contenido inmutable fuera del borrador (garantizado también por PostgreSQL),
-    escalado proporcional con línea de balance explícita y comparador.
+    Desde el Sprint 05, recetas (`/recipe-types/`, `/recipes/`, `/recipe-versions/`,
+    `/recipe-policies/`): versiones con flujo borrador → en revisión → aprobada | rechazada,
+    en revisión → borrador (devolución) y aprobada → obsoleta, hash canónico SHA-256 al aprobar,
+    contenido inmutable fuera del borrador (garantizado también por PostgreSQL), control dual como
+    política única por empresa, escalado proporcional con línea de balance explícita y comparador.
 
     Autenticación (Sprint 02): sesión de Django con cookie HttpOnly y CSRF (`X-CSRFToken` en
     escrituras). Sin JWT ni tokens en el cliente. Sin sesión: 401 en toda la API; sin permiso: 403.
@@ -6475,6 +6476,57 @@ paths:
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
         "404": { "$ref": "#/components/responses/NotFound" }
+  /recipe-policies/{id}/:
+    get:
+      operationId: get_recipe_policy
+      tags: [Tipos de receta]
+      summary: Política de recetas de la empresa
+      description: "Política única por empresa: hoy, el control dual. Sin política guardada rige el valor por defecto (control dual activo, `is_default: true`). La consulta quien ve recetas de la empresa; otra empresa responde 404."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador de la empresa."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Política vigente."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipePolicy" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_recipe_policy
+      tags: [Tipos de receta]
+      summary: Cambiar la política de recetas de la empresa
+      description: "`recipes.manage_policy` con alcance corporativo. Motivo obligatorio; se audita como `recipes.policy_updated`. Se aplica al aprobar, devolver o rechazar, y se copia en la versión al aprobarla (las aprobadas no cambian). Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador de la empresa."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipePolicyUpdate" }
+      responses:
+        "200":
+          description: "Política guardada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipePolicy" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
   /recipe-types/:
     get:
       operationId: list_recipe_types
@@ -7074,7 +7126,7 @@ paths:
       operationId: add_recipe_attachment
       tags: [Versiones de receta]
       summary: Agregar un adjunto
-      description: "`recipes.edit_draft`. Multipart. PDF, PNG, JPG, TXT o CSV de hasta 10 MB; se verifica el contenido. Los vinculantes entran en el hash por su SHA-256. Requiere la cabecera `X-CSRFToken`."
+      description: "`recipes.edit_draft`. Multipart. PDF, PNG, JPG, TXT o CSV de hasta 10 MB cada uno, hasta 20 por versión y 50 MB en total (409 `too_many_attachments` o `attachments_too_large`); se verifica el contenido. Los vinculantes entran en el hash por su SHA-256. Requiere la cabecera `X-CSRFToken`."
       parameters:
         - name: id
           in: path
@@ -7176,6 +7228,36 @@ paths:
         content:
           application/json:
             schema: { "$ref": "#/components/schemas/RecipeComment" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeVersionDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-versions/{id}/return/:
+    post:
+      operationId: return_recipe_version
+      tags: [Versiones de receta]
+      summary: Devolver a borrador
+      description: "`recipes.approve` con control dual. Solo desde «en revisión». La versión vuelve a borrador con el mismo número y contenido para corregirla y enviarla de nuevo; queda la decisión `return` con el motivo (mínimo 10 caracteres) y la auditoría `recipes.version_returned`. A diferencia del rechazo, no es final. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeReason" }
       responses:
         "200":
           description: "Resultado."
@@ -9231,7 +9313,6 @@ components:
         sum_rule: { type: string, enum: [equal_base, none], default: equal_base, description: "equal_base: la suma de componentes (en la unidad base) debe igualar la cantidad base dentro de la tolerancia." }
         sum_tolerance_percent: { type: string, default: "0", description: "Porcentaje de la cantidad base (texto decimal). 0 exige suma exacta." }
         allow_repeated_materials: { type: boolean, default: false, description: "Un material en varias líneas distinguibles por fase o secuencia." }
-        require_dual_control: { type: boolean, default: true, description: "Quien crea, edita o envía no aprueba ni rechaza." }
     RecipeTypeUpdate:
       type: object
       additionalProperties: false
@@ -9241,7 +9322,6 @@ components:
         sum_rule: { type: string, enum: [equal_base, none] }
         sum_tolerance_percent: { type: string }
         allow_repeated_materials: { type: boolean }
-        require_dual_control: { type: boolean }
     RecipeType:
       type: object
       properties:
@@ -9255,12 +9335,27 @@ components:
         sum_rule: { type: string, enum: [equal_base, none] }
         sum_tolerance_percent: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
         allow_repeated_materials: { type: boolean }
-        require_dual_control: { type: boolean }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         created_by: { type: string }
         updated_by: { type: string }
         capabilities: { type: object, properties: { change: { type: boolean } } }
+    RecipePolicyUpdate:
+      type: object
+      additionalProperties: false
+      required: [require_dual_control, reason]
+      properties:
+        require_dual_control: { type: boolean, description: "Quien crea, edita o envía una versión no la aprueba, devuelve ni rechaza." }
+        reason: { type: string, minLength: 10, maxLength: 500 }
+    RecipePolicy:
+      type: object
+      properties:
+        company: { type: string, format: uuid }
+        require_dual_control: { type: boolean }
+        is_default: { type: boolean, description: "true: la empresa no tiene política guardada y rige el valor por defecto (control dual activo)." }
+        updated_at: { type: [string, 'null'], format: date-time }
+        updated_by: { type: string }
+        capabilities: { type: object, properties: { edit: { type: boolean } } }
     RecipeWrite:
       type: object
       additionalProperties: false
@@ -9364,14 +9459,20 @@ components:
         - { "$ref": "#/components/schemas/RecipeVersion" }
         - type: object
           properties:
-            policy: { type: object, description: "sum_rule, sum_tolerance_percent, allow_repeated_materials, require_dual_control y source (snapshot o recipe_type)." }
+            policy: { type: object, description: "sum_rule, sum_tolerance_percent y allow_repeated_materials del tipo, require_dual_control de la empresa, y source: snapshot (copiada al aprobar) o current (vigente)." }
             total: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
             components: { type: array, items: { "$ref": "#/components/schemas/RecipeComponent" } }
             parameters: { type: array, items: { "$ref": "#/components/schemas/RecipeParameter" } }
             attachments: { type: array, items: { "$ref": "#/components/schemas/RecipeAttachment" } }
-            decisions: { type: array, items: { type: object } }
+            decisions:
+              type: array
+              items:
+                type: object
+                properties:
+                  decision: { type: string, enum: [submit, approve, return, reject, obsolete] }
+                  comment: { type: string, description: "Motivo obligatorio en return, reject y obsolete." }
             issues: { type: array, items: { "$ref": "#/components/schemas/RecipeIssue" } }
-            capabilities: { type: object, additionalProperties: { type: boolean } }
+            capabilities: { type: object, additionalProperties: { type: boolean }, description: "edit, submit, approve, return, reject, obsolete, clone y compare." }
     RecipeComponentRow:
       type: object
       additionalProperties: false

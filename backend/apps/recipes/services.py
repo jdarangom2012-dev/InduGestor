@@ -12,7 +12,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
-from django.db.models import Max, Model
+from django.db.models import Max, Model, Sum
 from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -27,6 +27,7 @@ from .audit import audit, snapshot
 from .hashing import content_hash, fixed
 from .models import (
     ATTACHMENT_MAX_BYTES,
+    ATTACHMENTS_TOTAL_MAX_BYTES,
     HASH_SCHEMA,
     MAX_ATTACHMENTS,
     ApprovalDecision,
@@ -35,6 +36,7 @@ from .models import (
     Recipe,
     RecipeAttachment,
     RecipeComponent,
+    RecipePolicy,
     RecipeType,
     RecipeVersion,
     VersionStatus,
@@ -92,7 +94,9 @@ CONSTRAINTS: dict[str, tuple[str, str]] = {
 
 TRANSITIONS: dict[str, frozenset[str]] = {
     VersionStatus.DRAFT: frozenset({VersionStatus.IN_REVIEW}),
-    VersionStatus.IN_REVIEW: frozenset({VersionStatus.APPROVED, VersionStatus.REJECTED}),
+    VersionStatus.IN_REVIEW: frozenset(
+        {VersionStatus.APPROVED, VersionStatus.DRAFT, VersionStatus.REJECTED}
+    ),
     VersionStatus.APPROVED: frozenset({VersionStatus.OBSOLETE}),
     VersionStatus.REJECTED: frozenset(),
     VersionStatus.OBSOLETE: frozenset(),
@@ -215,7 +219,6 @@ TYPE_FIELDS = (
     "sum_rule",
     "sum_tolerance_percent",
     "allow_repeated_materials",
-    "require_dual_control",
 )
 
 
@@ -381,6 +384,9 @@ def clone_version(
         recipe = _locked(source.recipe)
         if not recipe.is_active:
             raise Conflict("La receta está inactiva.", code="inactive_recipe")
+        # Bloquea y recarga la fuente: una edición en curso (que bloquea la versión, también por
+        # el disparador de los hijos) termina antes de copiar, y se copia lo confirmado.
+        source = _locked(source)
         version = RecipeVersion(
             company_id=recipe.company_id,
             recipe=recipe,
@@ -687,6 +693,13 @@ def add_attachment(
             raise Conflict(
                 f"La versión ya tiene {MAX_ATTACHMENTS} adjuntos.", code="too_many_attachments"
             )
+        used = version.attachments.aggregate(total=Sum("size"))["total"] or 0
+        if used + len(content) > ATTACHMENTS_TOTAL_MAX_BYTES:
+            raise Conflict(
+                "Los adjuntos de la versión superarían "
+                f"{ATTACHMENTS_TOTAL_MAX_BYTES // (1024 * 1024)} MB en total.",
+                code="attachments_too_large",
+            )
         item = RecipeAttachment(
             company_id=version.company_id,
             version=version,
@@ -792,7 +805,7 @@ def submit(
 
 
 def _dual_control(access: RecipesAccess, version: RecipeVersion, op: str) -> None:
-    if not version.recipe.recipe_type.require_dual_control:
+    if not RecipePolicy.dual_control_for(version.company_id):
         return
     user = access.user
     authors = {str(version.created_by_id), str(version.submitted_by_id), *version.editor_ids}
@@ -803,8 +816,8 @@ def _dual_control(access: RecipesAccess, version: RecipeVersion, op: str) -> Non
             version,
             code="dual_control",
             message=(
-                "Doble control activo: quien creó, editó o envió la versión no puede aprobarla ni "
-                "rechazarla."
+                "Doble control activo: quien creó, editó o envió la versión no puede aprobarla, "
+                "devolverla ni rechazarla."
             ),
         )
 
@@ -832,6 +845,25 @@ def approve(
         _save(version)
         _decision(request, version, DecisionType.APPROVE, comment)
         audit(request, Action.RECIPE_VERSION_APPROVED, version, before=before, comment=comment)
+    return version
+
+
+def return_to_draft(
+    request: HttpRequest, access: RecipesAccess, version: RecipeVersion, reason: str
+) -> RecipeVersion:
+    """Devuelve una versión en revisión a borrador para corregirla (no es final, a diferencia
+    del rechazo). Conserva número y contenido; la decisión ``return`` registra el motivo."""
+    _require(access, perms.APPROVE, version, "return")
+    with transaction.atomic():
+        version = _locked(version)
+        _transition(version, VersionStatus.DRAFT)
+        _dual_control(access, version, "return")
+        before = snapshot(version)
+        version.status = VersionStatus.DRAFT
+        version.updated_by = request.user  # type: ignore[assignment]
+        _save(version)
+        _decision(request, version, DecisionType.RETURN, reason)
+        audit(request, Action.RECIPE_VERSION_RETURNED, version, before=before, reason=reason)
     return version
 
 
@@ -870,6 +902,36 @@ def obsolete(
     return version
 
 
+# --- Política de la empresa ---------------------------------------------------------------------
+
+
+def policy_of(company: Company) -> RecipePolicy:
+    """La política guardada o, si no existe, una sin guardar con los valores por defecto."""
+    found = RecipePolicy.objects.filter(company=company).first()
+    return found or RecipePolicy(company=company)
+
+
+def update_policy(
+    request: HttpRequest,
+    access: RecipesAccess,
+    company: Company,
+    data: dict[str, Any],
+    reason: str,
+) -> RecipePolicy:
+    _require(access, perms.MANAGE_POLICY, None, "update_policy", company.pk)
+    with transaction.atomic():
+        obj = RecipePolicy.objects.select_for_update().filter(company=company).first()
+        if obj is None:
+            obj = RecipePolicy(company=company, created_by=request.user)
+        before = {} if obj._state.adding else snapshot(obj)
+        if "require_dual_control" in data:
+            obj.require_dual_control = data["require_dual_control"]
+        obj.updated_by = request.user
+        _save(obj)
+        audit(request, Action.RECIPE_POLICY_UPDATED, obj, before=before, reason=reason)
+    return obj
+
+
 # --- Consultas ----------------------------------------------------------------------------------
 
 
@@ -903,13 +965,16 @@ __all__ = [
     "create_version",
     "eligible_versions",
     "obsolete",
+    "policy_of",
     "reject",
     "remove_attachment",
     "replace_components",
     "replace_parameters",
+    "return_to_draft",
     "set_recipe_active",
     "set_type_active",
     "submit",
+    "update_policy",
     "update_recipe",
     "update_type",
     "update_version",
