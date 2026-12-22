@@ -223,15 +223,21 @@
 
 ## 7. Comandos y resultados
 
-Ejecución local en Windows con PostgreSQL 16 (Docker):
+Ejecución final tras la revisión 1, local en Windows con PostgreSQL 16 (Docker), desde bases vacías (`--create-db`, que aplica todas las migraciones desde cero):
 
-- `pytest` completo, repartido en 6 bases: 587 aprobadas, 3 omitidas y 5 fallos en pruebas antiguas. Los 5 se corrigieron:
-  - `test_settings.py`: producción ahora exige `IMPORT_FILES_KEY`, y la prueba la incluye. Hay una prueba nueva que exige la clave.
-  - Migraciones de recetas y de velocidad de rotación: al revertir recetas también se revierten órdenes e importación. El ayudante `migrate()` ahora toma el último nodo aplicado de cada app.
-  - Las 23 pruebas de esos archivos pasan tras el cambio.
+- `pytest` completo, repartido en 6 bases: **667 aprobadas, 3 omitidas y 0 fallos**.
+  - En la primera pasada falló `test_concurrent_confirmations_do_not_duplicate_orders`. Esperaba que la segunda confirmación fallara por la clave única. Con los bloqueos de maestros, la segunda espera antes de buscar la orden, ve las órdenes idénticas ya creadas y las omite. Sigue sin duplicar órdenes. Se ajustó la prueba y pasa.
+  - Las mismas cifras en la CI (job Backend).
+- Migraciones:
+  - Desde una base vacía: cubierto por `--create-db`.
+  - Desde el esquema de `main` con datos: `test_composite_relations_apply_over_existing_data`.
+  - Reversión: `test_migrations_orders.py`, que revierte y vuelve a aplicar.
 - `ruff check` y `ruff format --check`: sin observaciones. `makemigrations --check`: sin cambios. `check_secrets.py`: sin secretos.
+- OpenAPI 0.7.1: 226 rutas y referencias sin romper.
 - Frontend: `tsc` limpio, Vitest 107/107 en 11 archivos, `npm run build` correcto.
-- E2E en Chrome real: 19/19, incluidas las 3 nuevas de `orders.spec.ts`.
+- E2E en Chrome real: 19/19.
+  - En la primera pasada falló un inicio de sesión de `recipes.spec.ts`: la aplicación conservaba la sesión anterior. Se corrigió como en `orders.spec.ts`, con una recarga completa antes de iniciar sesión, y las 3 pruebas de recetas pasan.
+- Contenedores: verificados por el job «Contenedores» de la CI.
 
 ## 8. Riesgos y deuda
 
@@ -239,3 +245,14 @@ Ejecución local en Windows con PostgreSQL 16 (Docker):
 - La clave derivada de `SECRET_KEY` fuera de producción implica que rotar `SECRET_KEY` deja ilegibles los originales de desarrollo.
 - **Deuda antes del primer despliegue productivo**: un llavero de claves por `key_id` (cada original guarda el identificador de su clave) y un procedimiento de rotación que vuelva a cifrar o conserve las claves anteriores. Hoy, cambiar `IMPORT_FILES_KEY` deja ilegibles los originales guardados. Los lotes y órdenes no se pierden; solo se pierde la descarga del original.
 - La transmisión, los acuses y la base o esquema de intercambio con el SCADA quedan para el sprint del adaptador. El contrato y la bandeja de salida no deberían cambiar.
+- `LOGIN_THROTTLE_RATE` se sube solo en las E2E. En producción conserva 20/min.
+
+## 9. Revisión 1 de Codex
+
+| Hallazgo | Corrección | Prueba |
+|---|---|---|
+| Revalidación concurrente incompleta al confirmar | Bloqueo `FOR UPDATE` en orden fijo de planta, áreas, líneas, unidades, productos y materiales; se revalidan actividad, empresa, planta y dimensión; se usan los identificadores de la vista previa | `test_imports_confirm_locks.py` (9) |
+| Faltan relaciones compuestas | `orders.0003` y `imports.0003`: 14 FK compuestas por empresa, planta, perfil o lote y 2 disparadores | `test_orders_imports_relations.py` (57) y `test_composite_relations_apply_over_existing_data` |
+| Análisis síncrono sin control de concurrencia | Cupos por empresa con `pg_try_advisory_xact_lock` (409 `import_in_progress` sin espera), límite por usuario (429), lectura del archivo fuera de la transacción | `test_imports_upload_limits.py` (4) |
+| `IMPORT_FILES_KEY` validada tarde | Validación al arrancar (Base64 y 32 bytes); consecuencias de cambiarla y deuda de rotación documentadas | `test_clave_de_importacion_invalida_impide_arrancar` |
+| Informe con fallos | Sección 7 con la ejecución final sin fallos | — |
