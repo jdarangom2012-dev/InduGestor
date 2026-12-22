@@ -149,6 +149,33 @@ class AuditEvent(models.Model):
             "Configuración de planta publicada",
         )
         ASSETS_DENIED = "assets.denied", "Operación de recursos rechazada"
+        # Sprint 05: recetas, versiones y aprobación.
+        RECIPE_TYPE_CREATED = "recipes.type_created", "Tipo de receta creado"
+        RECIPE_TYPE_UPDATED = "recipes.type_updated", "Tipo de receta modificado"
+        RECIPE_TYPE_ACTIVATED = "recipes.type_activated", "Tipo de receta activado"
+        RECIPE_TYPE_DEACTIVATED = "recipes.type_deactivated", "Tipo de receta desactivado"
+        RECIPE_CREATED = "recipes.recipe_created", "Receta creada"
+        RECIPE_UPDATED = "recipes.recipe_updated", "Receta modificada"
+        RECIPE_ACTIVATED = "recipes.recipe_activated", "Receta activada"
+        RECIPE_DEACTIVATED = "recipes.recipe_deactivated", "Receta desactivada"
+        RECIPE_VERSION_CREATED = "recipes.version_created", "Versión de receta creada"
+        RECIPE_VERSION_CLONED = "recipes.version_cloned", "Versión de receta clonada"
+        RECIPE_VERSION_UPDATED = "recipes.version_updated", "Versión de receta modificada"
+        RECIPE_COMPONENTS_REPLACED = (
+            "recipes.components_replaced",
+            "Componentes de receta reemplazados",
+        )
+        RECIPE_PARAMETERS_REPLACED = (
+            "recipes.parameters_replaced",
+            "Parámetros de proceso reemplazados",
+        )
+        RECIPE_ATTACHMENT_ADDED = "recipes.attachment_added", "Adjunto de receta cargado"
+        RECIPE_ATTACHMENT_REMOVED = "recipes.attachment_removed", "Adjunto de receta eliminado"
+        RECIPE_VERSION_SUBMITTED = "recipes.version_submitted", "Versión enviada a revisión"
+        RECIPE_VERSION_APPROVED = "recipes.version_approved", "Versión de receta aprobada"
+        RECIPE_VERSION_REJECTED = "recipes.version_rejected", "Versión de receta rechazada"
+        RECIPE_VERSION_OBSOLETED = "recipes.version_obsoleted", "Versión de receta obsoleta"
+        RECIPES_DENIED = "recipes.denied", "Operación de recetas rechazada"
 
     class Outcome(models.TextChoices):
         SUCCESS = "success", "Éxito"

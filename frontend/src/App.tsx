@@ -23,6 +23,11 @@ import { EquipmentPage } from "./pages/assets/Equipment";
 import { EquipmentTypes } from "./pages/assets/EquipmentTypes";
 import { Nodes } from "./pages/assets/Nodes";
 import { Signals } from "./pages/assets/Signals";
+import { Compare } from "./pages/recipes/Compare";
+import { EligibleVersions } from "./pages/recipes/Eligible";
+import { RecipeTypes } from "./pages/recipes/RecipeTypes";
+import { Recipes } from "./pages/recipes/Recipes";
+import { VersionPage } from "./pages/recipes/Version";
 import { MasterList } from "./pages/organization/MasterList";
 import { OrgTree } from "./pages/organization/OrgTree";
 import type { EntityKey } from "./pages/organization/entities";
@@ -57,6 +62,8 @@ const titles: Record<Route, string> = {
   "/recursos/equipos": "Equipos", "/recursos/tipos": "Tipos de equipo", "/recursos/nodos": "Nodos edge",
   "/recursos/dispositivos": "Dispositivos lógicos", "/recursos/senales": "Señales lógicas", "/recursos/asociaciones": "Asociaciones",
   "/recursos/configuracion": "Configuración de planta", "/recursos/diagnostico": "Diagnóstico de configuración",
+  "/recetas": "Recetas", "/recetas/tipos": "Tipos de receta", "/recetas/version": "Versión de receta", "/recetas/comparar": "Comparar versiones",
+  "/recetas/elegibles": "Versiones elegibles",
 };
 
 const masters: Partial<Record<Route, EntityKey>> = {
@@ -95,6 +102,11 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/recursos/asociaciones") return <Associations params={params} />;
   if (route === "/recursos/configuracion") return <Configuration params={params} />;
   if (route === "/recursos/diagnostico") return <Diagnostics params={params} />;
+  if (route === "/recetas") return <Recipes params={params} />;
+  if (route === "/recetas/tipos") return <RecipeTypes params={params} />;
+  if (route === "/recetas/version") return <VersionPage params={params} />;
+  if (route === "/recetas/comparar") return <Compare params={params} />;
+  if (route === "/recetas/elegibles") return <EligibleVersions params={params} />;
   return <Placeholder title={titles[route]} />;
 }
 

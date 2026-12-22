@@ -56,6 +56,8 @@ python manage.py seed_catalog_roles     # permisos de catálogo para los roles b
 python manage.py seed_catalog_demo      # opcional, tras el anterior: catálogo de demostración
 python manage.py seed_assets_roles      # permisos de recursos industriales y rol «Ingeniero de automatización»
 python manage.py seed_assets_demo       # opcional, tras los anteriores: recursos de demostración
+python manage.py seed_recipes_roles     # permisos de recetas y roles «Formulador» y «Aprobador de recetas»
+python manage.py seed_recipes_demo      # opcional, tras el catálogo de demostración: recetas de demostración
 python manage.py runserver
 
 # En otra terminal
@@ -118,6 +120,13 @@ Las contraseñas se toman de `DEMO_USER_PASSWORD` o se generan y se muestran una
 - `python manage.py seed_assets_demo` (requiere `seed_organization_demo`; se niega en producción) crea tipos, equipos, un nodo, un dispositivo y señales ficticias en DEMO-A, y un equipo en DEMO-B para probar el aislamiento. Crea los usuarios `ingenieria.a` y `operario.a`, ambos Operario en la Planta Norte, con la contraseña de `DEMO_USER_PASSWORD` o una generada que se muestra una sola vez. No publica ninguna versión.
 - Pantallas: menú Maestros › Recursos industriales (`/#/recursos/...`). API: `/api/v1/assets/` (ver OpenAPI).
 - Publicar una configuración guarda una versión inmutable. No conecta, sincroniza ni activa dispositivos.
+
+## Recetas (Sprint 05)
+
+- `python manage.py seed_recipes_roles` crea los roles del sistema «Formulador» (crea, edita borradores y envía) y «Aprobador de recetas» (aprueba, rechaza y obsoleta), y agrega sin quitar nada la consulta a los roles base. El Operario no recibe permisos de recetas hasta las órdenes (Sprint 06).
+- `python manage.py seed_recipes_demo` (requiere `seed_organization_demo` y `seed_catalog_demo`; se niega en producción) crea en DEMO-A los tipos «MEZCLA» y «PREMEZCLA», la receta `REC-MASA` con una versión 1 de 1.000 kg en borrador, y los usuarios `formulador.a` y `aprobador.a` con alcance corporativo, con la contraseña de `DEMO_USER_PASSWORD` o una generada que se muestra una sola vez. No aprueba nada.
+- Una versión fuera de borrador no cambia: lo garantizan la API (409 `version_not_draft`) y disparadores de PostgreSQL, incluso con SQL directo. Para cambiar una versión aprobada o rechazada se clona.
+- Pantallas: menú Maestros › Recetas (`/#/recetas`). API: `/api/v1/recipe-types/`, `/api/v1/recipes/`, `/api/v1/recipe-versions/` y `/api/v1/catalog/products/{id}/eligible-recipe-versions/` (ver OpenAPI).
 
 ## Endpoints técnicos
 

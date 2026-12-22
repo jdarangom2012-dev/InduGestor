@@ -47,7 +47,7 @@ try {
   admin(DROP, `CREATE DATABASE ${DATABASE}`);
   manage(["migrate", "--noinput"]);
   manage(["createsuperuser", "--noinput", "--username", env.E2E_USERNAME, "--email", "e2e@example.invalid"], { DJANGO_SUPERUSER_PASSWORD: env.E2E_PASSWORD });
-  for (const seed of ["seed_organization_demo", "seed_catalog_demo", "seed_assets_demo"]) manage([seed], { DEMO_USER_PASSWORD: env.E2E_DEMO_PASSWORD });
+  for (const seed of ["seed_organization_demo", "seed_catalog_demo", "seed_assets_demo", "seed_recipes_demo"]) manage([seed], { DEMO_USER_PASSWORD: env.E2E_DEMO_PASSWORD });
   code = run(process.execPath, [PLAYWRIGHT, "test", ...process.argv.slice(2)], { cwd: FRONTEND, env });
 } catch (error) {
   console.error(`[e2e] ${error.message}`);

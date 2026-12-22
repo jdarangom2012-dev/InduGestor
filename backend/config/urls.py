@@ -11,6 +11,8 @@ urlpatterns = [
     path("api/v1/me/", include((me_urlpatterns, "me"))),
     path("api/v1/security/", include("apps.security.urls")),
     path("api/v1/audit/", include("apps.audit.urls")),
+    # Sprint 05: antes del catálogo para resolver /catalog/products/{id}/eligible-recipe-versions/.
+    path("api/v1/", include("apps.recipes.urls")),
     path("api/v1/catalog/", include("apps.catalog.urls")),
     path("api/v1/assets/", include("apps.assets.urls")),
 ]
