@@ -130,7 +130,7 @@ No implementar elementos fuera de alcance “por conveniencia”. Registrar prop
 
 ---
 
-## Ampliación propuesta del 2026-12-22 (pendiente de aprobación)
+## Ampliación del 2026-12-22 (aprobada para iniciar el Sprint 05)
 
 Esta sección amplía el contrato anterior sin reemplazarlo: todo lo escrito arriba sigue vigente. Donde una regla de arriba se precisa, se indica el texto vigente y el propuesto. Nada de esta ampliación se implementa hasta que Juan y Codex la aprueben.
 
@@ -150,6 +150,12 @@ Aprobado con cambios. Estas decisiones prevalecen sobre cualquier texto de esta 
 6. P6, P10 y P11 quedan decididas (A6).
 7. El rendimiento esperado no altera automáticamente la suma de componentes.
 8. Una versión aprobada permanece inmutable; obsoletarla solo cambia su estado mediante una transición controlada y auditada.
+
+Revisión final (2026-12-22, commit `add456d`), sin bloqueantes:
+
+9. La vigencia (`effective_from`, `effective_to`) se excluye del `content_hash`: es información de elegibilidad y control, no contenido productivo. Sigue siendo inmutable después de aprobarse.
+10. `RecipeOutput`, grupos de sustitución y políticas de sustitutos y coproductos salen del modelo implementable del Sprint 05 (P2 y P3) y quedan solo en el backlog (A7).
+11. Todas las decisiones de A6 quedan cerradas antes de implementar.
 
 ### A1. Lo que revelan AORD/AMAT para las recetas
 
@@ -175,7 +181,7 @@ Se agregan (sin quitar nada de arriba):
 
 - **Mandato:** no implementar órdenes ni importadores; el análisis de AORD/AMAT es entrada de diseño del Sprint 06.
 - **Objetivo:** dejar un contrato estable que las órdenes del Sprint 06 puedan referenciar y copiar.
-- **Dependencias:** materiales, productos, unidades y conversiones del Sprint 03; preguntas P1 a P7 de A6 respondidas en la Sesión 1.
+- **Dependencias:** materiales, productos, unidades y conversiones del Sprint 03; todas las decisiones de A6 cerradas en la Sesión 1, antes de implementar.
 - **Historias:**
   - Como formulador, repito un material en varias líneas cuando la política lo permite y las líneas se distinguen.
   - Como planificador, escalo una versión aprobada a la cantidad que necesito y veo el resultado exacto.
@@ -215,11 +221,10 @@ Se conserva el modelo mínimo de arriba y se precisan los campos. Lo marcado «s
 
 | Entidad | Campos | Reglas |
 | --- | --- | --- |
-| `RecipeType` (nueva) | empresa, código, nombre y política: regla y tolerancia de suma, materiales repetidos y, según decisión, sustitutos, coproductos y merma | La versión guarda copia de la política al aprobarse |
+| `RecipeType` (nueva) | empresa, código, nombre y política: regla y tolerancia de suma, materiales repetidos y merma según P4 | La versión guarda copia de la política al aprobarse |
 | `Recipe` | empresa, código, producto, nombre, tipo de receta, activo | Código único por empresa; producto de la misma empresa; baja lógica |
-| `RecipeVersion` | receta, número, estado (`draft`, `in_review`, `approved`, `rejected`, `obsolete`), cantidad base y unidad, rendimiento esperado (informativo, no altera la suma), vigencia, copia de política, hash de contenido, creada, enviada y aprobada por | Número único por receta; solo `draft` se edita; `approved` inmutable por trigger en PostgreSQL salvo la transición controlada a `obsolete` |
-| `RecipeComponent` | versión, número de línea, secuencia, fase, material, cantidad proporcional a la cantidad base, unidad, `tolerance_mode` (`percentage`/`absolute`), tolerancia inferior y superior, opcional, `is_balance` (línea de balance), grupo de sustitución según decisión | Línea única por versión; cantidad > 0; material activo de la misma empresa; tolerancias ≥ 0 y coherentes con su modo (porcentaje ≤ 100); como máximo una línea de balance por versión (índice único parcial); repetidos según política con restricción parcial |
-| `RecipeOutput` (según decisión) | versión, producto o material, cantidad, unidad, tipo (`main`, `coproduct`, `byproduct`) | Una sola salida principal |
+| `RecipeVersion` | receta, número, estado (`draft`, `in_review`, `approved`, `rejected`, `obsolete`), cantidad base y unidad, rendimiento esperado (informativo, no altera la suma), vigencia (`effective_from`, `effective_to`; inmutable al aprobar, fuera del hash), copia de política, hash de contenido, creada, enviada y aprobada por | Número único por receta; solo `draft` se edita; `approved` inmutable por trigger en PostgreSQL salvo la transición controlada a `obsolete` |
+| `RecipeComponent` | versión, número de línea, secuencia, fase, material, cantidad proporcional a la cantidad base, unidad, `tolerance_mode` (`percentage`/`absolute`), tolerancia inferior y superior, opcional, `is_balance` (línea de balance) | Línea única por versión; cantidad > 0; material activo de la misma empresa; tolerancias ≥ 0 y coherentes con su modo (porcentaje ≤ 100); como máximo una línea de balance por versión (índice único parcial); repetidos según política con restricción parcial |
 | `ProcessParameter`, `ApprovalDecision`, adjuntos | sin cambios | |
 
 **Receta maestra frente a componentes planificados.** La receta maestra es la especificación aprobada de un producto y se crea y aprueba en InduGestor. Los componentes planificados son la lista que lleva una orden concreta (Sprint 06): pueden salir de escalar una versión o venir de un ERP, se guardan como snapshot dentro de la orden y pueden diferir de la receta. Convertir una lista recibida en receta, si se quisiera, sería una acción manual con su propio flujo de aprobación.
@@ -259,24 +264,24 @@ Incluye todos los datos productivos:
 | Esquema | `hash_schema` (empieza en `1`) |
 | Receta | código de la receta; producto (UUID y código); tipo de receta (código) |
 | Política | copia completa de la política del tipo de receta guardada en la versión |
-| Versión | cantidad base, unidad base (código), rendimiento esperado, vigencia (desde y hasta) |
-| Componentes | ordenados por número de línea: número de línea, secuencia, fase, material (UUID y código), cantidad, unidad (código), `tolerance_mode`, tolerancia inferior y superior, opcional, `is_balance` y, si se aprueba, grupo de sustitución |
+| Versión | cantidad base, unidad base (código), rendimiento esperado |
+| Componentes | ordenados por número de línea: número de línea, secuencia, fase, material (UUID y código), cantidad, unidad (código), `tolerance_mode`, tolerancia inferior y superior, opcional e `is_balance` |
 | Parámetros de proceso | ordenados por código: código, tipo de equipo (código o `null`), objetivo, mínimo, máximo, unidad (código) |
 | Adjuntos vinculantes | solo los marcados como vinculantes, ordenados por su SHA-256: SHA-256 del archivo y tipo de documento |
 
-Excluye: identificadores de la versión y de sus filas, número de versión, estado, actores (creó, envió, aprobó, obsoletó), fechas técnicas (`created_at`, `updated_at`, envío, aprobación, obsolescencia), auditoría, adjuntos no vinculantes y el propio hash.
+Excluye: identificadores de la versión y de sus filas, número de versión, estado, actores (creó, envió, aprobó, obsoletó), fechas técnicas (`created_at`, `updated_at`, envío, aprobación, obsolescencia), vigencia (`effective_from`, `effective_to`), auditoría, adjuntos no vinculantes y el propio hash.
 
-La vigencia se incluye porque decide cuándo la especificación es elegible; si Codex prefiere tratarla como dato de control, se mueve a las exclusiones antes de implementar.
+La vigencia se excluye porque es información de elegibilidad y control, no contenido productivo. Aun así es inmutable después de aprobar: cambiarla exige una versión nueva.
 
 ### A6. Preguntas con respuesta recomendada
 
-Se responden en la Sesión 1, antes de codificar. P1 a P7 cambian el modelo.
+Todas las decisiones de A6 quedan cerradas en la Sesión 1, antes de implementar. Las que afectan el modelo son P1, P4 a P7, P10 y P11; P2 y P3 quedan fuera del sprint y pasan al backlog (A7).
 
 | # | Tema | Pregunta | Respuesta recomendada |
 | --- | --- | --- | --- |
 | P1 | Materiales repetidos | ¿Una versión puede tener el mismo material en varias líneas? ¿Solo con distinta fase o posición, o por otro dato? | Permitido por política del tipo de receta, distinguido por fase o número de línea; nunca dos líneas idénticas; sin atributos externos en la receta |
-| P2 | Sustitutos | ¿Una línea puede tener materiales alternativos? ¿Con prioridad, con proporción propia, y quién decide el cambio en planta? | Fuera del Sprint 05; si se aprueba, grupo de sustitución con prioridad y equivalencia 1:1 |
-| P3 | Coproductos | ¿Una receta produce más de un producto o subproducto? ¿Cómo se reparte la cantidad? | Fuera del Sprint 05; una salida principal |
+| P2 | Sustitutos | ¿Una línea puede tener materiales alternativos? ¿Con prioridad, con proporción propia, y quién decide el cambio en planta? | **Decidido:** fuera del Sprint 05; backlog (A7) |
+| P3 | Coproductos | ¿Una receta produce más de un producto o subproducto? ¿Cómo se reparte la cantidad? | **Decidido:** fuera del Sprint 05; una sola salida (el producto de la receta); coproductos al backlog (A7) |
 | P4 | Mermas | ¿La merma se declara por línea, por versión o como rendimiento esperado? ¿Se suma a la cantidad a pesar? | Rendimiento esperado por versión, informativo (no altera la suma); sin merma por línea |
 | P5 | Porcentajes | ¿Se formula en porcentajes que suman 100 %, en cantidades para una base, o ambos según el tipo de receta? | Cantidades proporcionales para una base; porcentaje calculado solo para mostrar (alineado con la decisión 2) |
 | P6 | Cantidades fijas | ¿Hay líneas que no escalan? ¿Por lote completo o por bachada? | **Decidido:** aplazadas hasta que exista el reparto en bachadas; el Sprint 05 solo admite cantidades proporcionales |
@@ -290,3 +295,12 @@ Se responden en la Sesión 1, antes de codificar. P1 a P7 cambian el modelo.
 | P14 | Doble control | ¿El aprobador puede ser quien creó la versión? ¿Se configura por empresa? | No por defecto; configurable por empresa |
 | P15 | Vigencia | ¿Puede haber dos versiones aprobadas vigentes del mismo producto (por planta o línea)? | Una por receta y fecha; varias recetas del mismo producto permitidas |
 | P16 | Diferencias con el ERP | Si una orden trae componentes distintos de la receta, ¿se avisa, se bloquea la liberación o manda el ERP? | Se decide en el Sprint 06; el Sprint 05 solo entrega el comparador |
+
+### A7. Backlog (fuera del Sprint 05)
+
+No forman parte del modelo implementable; se conservan para una decisión futura:
+
+- **Sustitutos (P2):** materiales alternativos por línea con prioridad y equivalencia (propuesta inicial 1:1), con regla de quién decide el cambio en planta.
+- **Coproductos y subproductos (P3):** `RecipeOutput` por versión (producto o material, cantidad, unidad, tipo `main`/`coproduct`/`byproduct`, una sola salida principal) y reparto de la cantidad.
+- **Políticas** del tipo de receta para sustitutos y coproductos.
+- **Cantidades fijas (P6):** cuando exista el reparto en bachadas.
