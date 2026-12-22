@@ -9,6 +9,7 @@ Decisión arquitectónica del 2026-12-22:
 - **Sprint 05:** Recetas, formulaciones y versionamiento (ver la ampliación en `docs/sprints/SPRINT-05.md`).
 - **Sprint 06:** órdenes de producción, creación manual, consecutivos configurables e importación **manual** mediante perfiles TXT, CSV, JSON y XML.
 - **Sprint 15:** conectores ERP automáticos (API, SFTP, carpetas vigiladas) y operación programada.
+- **Fuentes externas e integración con SCADA:** ver [ADR-0004](../ADR/0004-postgresql-unica-base-transaccional.md). El Sprint 15 reutiliza el pipeline de staging de este diseño para API, ODBC, SFTP o middleware; el conector solo obtiene los datos.
 
 Una orden del Sprint 06 referenciará una versión inmutable de receta del Sprint 05 y guardará como snapshot los componentes recibidos, aunque difieran de la receta. Los componentes de AMAT son los componentes planificados de cada orden, no una receta maestra.
 
@@ -218,11 +219,11 @@ Se agrega al Sprint 06 vigente, sin quitar su contenido:
 - **API:** `/api/v1/import-profiles/` CRUD con versiones, prueba, aprobación y retiro; `/api/v1/code-mappings/`; `POST /api/v1/imports/` (multipart), consulta de órdenes y mensajes del lote, `confirm`, `cancel`, `report.csv`.
 - **Reglas:** las de la sección 5.
 - **Pruebas:** lectura de cada formato con codificaciones y separadores distintos; cabecera y detalle separados y archivo único; huérfanos; cada transformación y validación; vista previa sin escrituras; confirmación atómica y parcial con rollback; duplicados de archivo, orden y línea; reproceso idempotente; concurrencia de confirmaciones y del consecutivo; aislamiento, permisos y auditoría; un caso con la forma de AORD/AMAT con datos ficticios y otro CSV o JSON de una segunda empresa ficticia.
-- **Fuera de alcance:** conectores automáticos (Sprint 15); crear o modificar recetas desde una importación; envío al PLC.
+- **Fuera de alcance:** conectores automáticos (Sprint 15), drivers ODBC y código de SQL Server u otros motores externos; crear o modificar recetas desde una importación; envío al PLC.
 
 ## 9. Integracion posterior con SCADA existente
 
-Este diseño tambien cubre plantas en las que un SCADA como InTouch ya se comunica con el PLC. La ruta conceptual es:
+Este diseño tambien cubre plantas en las que un SCADA como InTouch ya se comunica con el PLC; la decision esta en [ADR-0004](../ADR/0004-postgresql-unica-base-transaccional.md). La ruta conceptual es:
 
 ```text
 ERP -> perfil/conector -> InduGestor MES -> outbox canonica -> adaptador SCADA -> SCADA -> PLC

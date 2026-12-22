@@ -10,6 +10,8 @@ Crear, importar, validar y liberar órdenes de producción trazables por planta,
 
 ## Decisiones arquitectonicas cerradas
 
+Registradas en [ADR-0004](../ADR/0004-postgresql-unica-base-transaccional.md); aqui se aplican al alcance del sprint.
+
 - PostgreSQL es la fuente de verdad de InduGestor. SQL Server, Oracle o una base del SCADA son sistemas externos y se atienden mediante adaptadores.
 - Hay tres modos de origen: `manual`, `file_import` y, en un sprint posterior, `erp_connector`. TXT, CSV, JSON y XML se resuelven con perfiles declarativos versionados, no con codigo especifico por cliente.
 - Hay dos destinos de ejecucion mutuamente excluyentes por planta y linea: `existing_scada` y `hmi_lite`. Una orden no se envia por ambos.
