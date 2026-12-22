@@ -31,7 +31,14 @@ function openConnections() {
   return Number(match[1]);
 }
 
+/** Las pruebas crean empresas, plantas, tipos y versiones que no se pueden borrar: nunca en la base de desarrollo. */
+function requireDisposableDatabase() {
+  if (process.env.CI || process.env.POSTGRES_DB?.endsWith("_e2e")) return;
+  throw new Error("Las pruebas E2E solo corren en una base desechable. Usa `npm run e2e:local`.");
+}
+
 export default async function globalSetup() {
+  requireDisposableDatabase();
   const before = openConnections();
   console.log(`[e2e] Conexiones de PostgreSQL al empezar: ${before}`);
   return async () => {

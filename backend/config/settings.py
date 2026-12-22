@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "apps.organization",
     "apps.security",
     "apps.catalog",
+    "apps.assets",
 ]
 
 MIDDLEWARE = [

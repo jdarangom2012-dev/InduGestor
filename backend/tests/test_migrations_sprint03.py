@@ -77,8 +77,8 @@ def test_upgrade_from_sprint02_keeps_data_and_roles() -> None:
         apps = migrate(final)
         # Unidades y dimensiones iniciales.
         unit_model = apps.get_model("catalog", "UnitOfMeasure")
-        assert unit_model.objects.count() == 15
-        assert unit_model.objects.filter(is_base=True).count() == 6
+        assert unit_model.objects.count() == 17
+        assert unit_model.objects.filter(is_base=True).count() == 7
         # Los roles existentes no cambian: los permisos se asignan con seed_catalog_roles.
         assert {row for row in role_perms(apps) if not str(row[1]).startswith("view_catalog")} >= (
             seeded["perms"]
@@ -134,6 +134,6 @@ def test_catalog_migrations_are_reversible() -> None:
             assert cursor.fetchone() is None
         # Y se vuelve a aplicar sin errores.
         apps = migrate(final)
-        assert apps.get_model("catalog", "UnitOfMeasure").objects.count() == 15
+        assert apps.get_model("catalog", "UnitOfMeasure").objects.count() == 17
     finally:
         migrate(final)
