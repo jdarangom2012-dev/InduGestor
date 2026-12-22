@@ -96,11 +96,11 @@ Interpretaciones propias, para revisar:
 
 | Comando | Resultado |
 | --- | --- |
-| `pytest` (suite completa, 6 bases con `--create-db`) | 537 correctas, 3 omitidas; la única falla (reversión de `catalog.0005`) se corrigió con la dependencia de `recipes.0001` y las 12 pruebas de migración pasan |
+| `pytest` (suite completa, 6 bases con `--create-db`) | 529 correctas, 3 omitidas, 0 fallas; incluye las 12 pruebas de migración (también la de reversión de recetas) |
 | `ruff check .` y `ruff format --check .` | Sin errores |
 | `python manage.py makemigrations --check --dry-run` | Sin cambios |
-| `npm run typecheck`, `npm test`, `npm run build` | Sin errores; Vitest 97/97 |
-| `npm run e2e` (todas las especificaciones, base desechable) | 17/17, incluidas las 3 de recetas |
+| `npm run typecheck`, `npm test`, `npm run build` | Sin errores; Vitest 94/94 |
+| `npm run e2e` (todas las especificaciones, base desechable) | 16/16, incluidas las 3 de recetas |
 | `python scripts/check_secrets.py` | Sin secretos |
 | Contrato OpenAPI (`test_openapi.py` y referencias) | Correcto, 0.6.0 |
 
