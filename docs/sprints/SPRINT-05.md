@@ -138,6 +138,19 @@ Esta sección amplía el contrato anterior sin reemplazarlo: todo lo escrito arr
 
 **Origen.** Dos archivos reales de un ERP de un cliente piloto (cabeceras de órdenes `AORD` y sus componentes `AMAT`) se analizaron solo por su estructura. El análisis está en `docs/design/SPRINT-06-IMPORTACION-ERP.md`. Los archivos reales no se guardan en Git.
 
+### A0. Decisiones de la revisión arquitectónica (2026-12-22, commit `5360065`)
+
+Aprobado con cambios. Estas decisiones prevalecen sobre cualquier texto de esta ampliación que diga otra cosa:
+
+1. `RecipeComponent` no tiene atributos externos ni de origen. Los atributos externos pertenecen solo a los componentes de la orden del Sprint 06.
+2. El Sprint 05 soporta únicamente cantidades proporcionales para una cantidad base. El porcentaje de cada línea se calcula solo para mostrarlo. Las cantidades fijas se aplazan hasta que exista el reparto en bachadas.
+3. Las diferencias de redondeo no se envían automáticamente a ninguna línea. Una versión puede marcar una línea de balance opcional y explícita; sin ella, un residuo fuera de tolerancia bloquea el escalado.
+4. Cada línea tiene `tolerance_mode` (`percentage` o `absolute`) con límite inferior y superior.
+5. El hash de contenido tiene un contenido canónico definido exactamente en A5.1.
+6. P6, P10 y P11 quedan decididas (A6).
+7. El rendimiento esperado no altera automáticamente la suma de componentes.
+8. Una versión aprobada permanece inmutable; obsoletarla solo cambia su estado mediante una transición controlada y auditada.
+
 ### A1. Lo que revelan AORD/AMAT para las recetas
 
 Los archivos muestran órdenes con su lista de componentes, no recetas. De ellos solo se toman requisitos de forma; ninguna línea de AMAT se convierte en receta maestra.
@@ -151,7 +164,7 @@ Los archivos muestran órdenes con su lista de componentes, no recetas. De ellos
 | 5 | Material repetido | En 6 órdenes la misma posición y el mismo material se repiten con lotes distintos | Una línea se identifica por su número de línea, no por el material; la repetición se permite según política |
 | 6 | Receta maestra frente a componentes planificados | AMAT es por orden y no indica de qué receta salió | Dos conceptos separados: la receta (Sprint 05) y los componentes planificados de la orden (Sprint 06) |
 | 7 | Snapshot en la orden | La lista por orden puede diferir de otra del mismo producto | La versión expone un contrato estable y un hash para que la orden copie y compare |
-| 8 | No inventar campos | Siete campos sin significado demostrado | La receta no tiene campos para ellos; si se confirman, se agregan con su significado |
+| 8 | No inventar campos | Siete campos sin significado demostrado | La receta no tiene campos para ellos ni atributos externos; los datos externos viven solo en la orden del Sprint 06 |
 | 9 | No inventar fechas | Ningún campo es una fecha | La vigencia de la receta es interna; `received_at` e `imported_at` serán metadatos internos del Sprint 06, no fechas del ERP |
 
 Observación, no regla: en las 26 órdenes los componentes suman exactamente la cantidad de la orden, sin merma visible. Es compatible con fórmulas al 100 %, pero no prueba cómo formula este cliente ni otros; por eso mermas, porcentajes y cantidades fijas quedan como preguntas.
@@ -167,19 +180,22 @@ Se agregan (sin quitar nada de arriba):
   - Como formulador, repito un material en varias líneas cuando la política lo permite y las líneas se distinguen.
   - Como planificador, escalo una versión aprobada a la cantidad que necesito y veo el resultado exacto.
   - Como auditor, identifico la especificación usada por su número y su hash de contenido.
-- **Pantallas:** tipos de receta con su política; cantidad base, número de línea, fase y modo de cantidad en el editor; vista de escalado (cantidad pedida, factor, líneas, suma y redondeo); hash visible en la versión aprobada; comparador por línea y por material.
+- **Pantallas:** tipos de receta con su política; cantidad base, número de línea, fase, tolerancias con su modo y línea de balance en el editor; porcentaje de cada línea calculado y solo de lectura; vista de escalado (cantidad pedida, factor, líneas, suma, residuo de redondeo y bloqueo si está fuera de tolerancia); hash visible en la versión aprobada; comparador por línea y por material.
 - **API:** `/api/v1/recipe-types/` CRUD; `GET /recipe-versions/{id}/` con `content_hash`; `GET /recipe-versions/{id}/scale/?quantity=&uom=`.
 - **Reglas:**
   - Una línea se identifica por (versión, número de línea), nunca por el material.
   - Material repetido solo si la política del tipo de receta lo permite y las líneas se distinguen; dos líneas idénticas se rechazan siempre.
   - La inmutabilidad de una versión aprobada también la garantiza PostgreSQL.
-  - El escalado es determinista, en el servidor, con `Decimal`; el redondeo no rompe la regla de suma.
-  - El hash de contenido se calcula al aprobar sobre una representación canónica y no cambia.
+  - Solo cantidades proporcionales para la cantidad base; el porcentaje por línea es un valor calculado, no almacenado como dato de entrada.
+  - El escalado es determinista, en el servidor, con `Decimal`. El residuo de redondeo se asigna solo a la línea de balance si la versión la tiene; sin ella, un residuo fuera de la tolerancia de suma bloquea el escalado con un error explícito (`rounding_residual_out_of_tolerance`).
+  - El rendimiento esperado es informativo: no altera la cantidad base, las líneas ni la regla de suma.
+  - El hash de contenido se calcula al aprobar sobre el contenido canónico de A5.1 y no cambia.
+  - Una versión aprobada es inmutable; obsoletarla solo cambia su estado mediante la transición `approved → obsolete`, con permiso, motivo y auditoría. El trigger de PostgreSQL permite únicamente ese cambio de estado y sus campos de control.
   - Ninguna importación crea ni modifica recetas; los componentes recibidos de un ERP pertenecen a la orden (Sprint 06).
   - La receta no guarda lotes, órdenes ni fechas externas.
 - **Permisos:** `recipes.manage_types`.
-- **Pruebas:** inmutabilidad también directamente en la base; escalado por modo y redondeo que conserva la suma; materiales repetidos permitidos y rechazados según política; hash estable; aislamiento por empresa.
-- **Demostración:** escalar la receta de 1.000 kg a 4.000 kg y comprobar líneas, suma y redondeo; incluir un material en dos líneas distinguidas y comprobar que dos líneas idénticas se rechazan; intentar editar la versión aprobada directamente en la base.
+- **Pruebas:** inmutabilidad también directamente en la base; escalado proporcional; residuo asignado a la línea de balance; bloqueo por residuo fuera de tolerancia sin línea de balance; tolerancias porcentuales y absolutas; hash idéntico con el mismo contenido canónico y distinto ante cualquier cambio productivo; obsolescencia como única modificación permitida a una aprobada; materiales repetidos permitidos y rechazados según política; hash estable; aislamiento por empresa.
+- **Demostración:** escalar la receta de 1.000 kg a 4.000 kg y comprobar líneas, suma y redondeo; escalar a una cantidad que deje residuo con y sin línea de balance; incluir un material en dos líneas distinguidas y comprobar que dos líneas idénticas se rechazan; intentar editar la versión aprobada directamente en la base.
 - **Fuera de alcance:** órdenes, consecutivos e importación por perfiles (Sprint 06); conectores ERP automáticos (Sprint 15); lotes de insumos y consumos.
 - **Criterio de terminado:** documentar el contrato de snapshot para el Sprint 06.
 
@@ -199,38 +215,58 @@ Se conserva el modelo mínimo de arriba y se precisan los campos. Lo marcado «s
 
 | Entidad | Campos | Reglas |
 | --- | --- | --- |
-| `RecipeType` (nueva) | empresa, código, nombre y política: regla y tolerancia de suma, materiales repetidos, modos de cantidad permitidos y, según decisión, sustitutos, coproductos y merma | La versión guarda copia de la política al aprobarse |
+| `RecipeType` (nueva) | empresa, código, nombre y política: regla y tolerancia de suma, materiales repetidos y, según decisión, sustitutos, coproductos y merma | La versión guarda copia de la política al aprobarse |
 | `Recipe` | empresa, código, producto, nombre, tipo de receta, activo | Código único por empresa; producto de la misma empresa; baja lógica |
-| `RecipeVersion` | receta, número, estado (`draft`, `in_review`, `approved`, `rejected`, `obsolete`), cantidad base y unidad, rendimiento esperado, vigencia, copia de política, hash de contenido, creada, enviada y aprobada por | Número único por receta; solo `draft` se edita; `approved` inmutable por trigger en PostgreSQL |
-| `RecipeComponent` | versión, número de línea, secuencia, fase, material, cantidad, unidad, modo de cantidad, tolerancia inferior y superior, opcional, `source_attributes` (texto sin interpretar), grupo de sustitución según decisión | Línea única por versión; cantidad > 0; material activo de la misma empresa; tolerancias coherentes; repetidos según política con restricción parcial |
+| `RecipeVersion` | receta, número, estado (`draft`, `in_review`, `approved`, `rejected`, `obsolete`), cantidad base y unidad, rendimiento esperado (informativo, no altera la suma), vigencia, copia de política, hash de contenido, creada, enviada y aprobada por | Número único por receta; solo `draft` se edita; `approved` inmutable por trigger en PostgreSQL salvo la transición controlada a `obsolete` |
+| `RecipeComponent` | versión, número de línea, secuencia, fase, material, cantidad proporcional a la cantidad base, unidad, `tolerance_mode` (`percentage`/`absolute`), tolerancia inferior y superior, opcional, `is_balance` (línea de balance), grupo de sustitución según decisión | Línea única por versión; cantidad > 0; material activo de la misma empresa; tolerancias ≥ 0 y coherentes con su modo (porcentaje ≤ 100); como máximo una línea de balance por versión (índice único parcial); repetidos según política con restricción parcial |
 | `RecipeOutput` (según decisión) | versión, producto o material, cantidad, unidad, tipo (`main`, `coproduct`, `byproduct`) | Una sola salida principal |
 | `ProcessParameter`, `ApprovalDecision`, adjuntos | sin cambios | |
 
 **Receta maestra frente a componentes planificados.** La receta maestra es la especificación aprobada de un producto y se crea y aprueba en InduGestor. Los componentes planificados son la lista que lleva una orden concreta (Sprint 06): pueden salir de escalar una versión o venir de un ERP, se guardan como snapshot dentro de la orden y pueden diferir de la receta. Convertir una lista recibida en receta, si se quisiera, sería una acción manual con su propio flujo de aprobación.
 
-### A4. Escalado y cantidades (propuesta para discutir)
+### A4. Escalado y cantidades
 
-| Modo | Qué guarda la línea | Al escalar |
-| --- | --- | --- |
-| Proporcional | cantidad para la cantidad base | se multiplica por el factor |
-| Fija | cantidad por lote completo | no cambia |
-| Porcentaje | fracción de la cantidad base | se aplica a la cantidad pedida |
+Solo existe el modo proporcional: cada línea guarda su cantidad para la cantidad base de la versión. El porcentaje de cada línea (cantidad de la línea / cantidad base) se calcula para mostrarlo y no se guarda como dato de entrada. Las cantidades fijas se aplazan hasta que exista el reparto en bachadas.
 
 Factor = cantidad pedida / cantidad base, ambas en la unidad de la versión. Cantidad de la línea = cantidad base de la línea × factor.
 
-Ejemplo ficticio: versión de 1.000 kg con tres líneas proporcionales de 600, 350 y 50 kg; escalada a 4.000 kg da 2.400, 1.400 y 200 kg.
+Ejemplo ficticio: versión de 1.000 kg con tres líneas de 600, 350 y 50 kg; escalada a 4.000 kg da 2.400, 1.400 y 200 kg.
 
-- Propuesta: `Decimal` con 6 decimales internos; se muestra con la precisión de la unidad del Sprint 03.
+- Propuesta: `Decimal` con 6 decimales internos; cada línea se redondea a la precisión de su unidad del Sprint 03.
 - La conversión de unidades se hace antes de escalar y falla si no existe.
-- Si la política exige suma exacta, la diferencia de redondeo va a una línea definida por la política (P10), nunca al azar.
-- Las tolerancias porcentuales escalan con la línea; las absolutas no (P11).
+- **Residuo de redondeo:** diferencia entre la cantidad pedida y la suma de las líneas redondeadas.
+  - Con línea de balance (`is_balance`, opcional, explícita, máximo una por versión): el residuo se suma o resta a esa línea. Si con ello la línea queda ≤ 0 o fuera de su tolerancia, el escalado se bloquea.
+  - Sin línea de balance: si el residuo está dentro de la tolerancia de suma de la política, el resultado se entrega con el residuo informado; si está fuera, el escalado se bloquea con `rounding_residual_out_of_tolerance`.
+  - Nunca se asigna el residuo a otra línea de forma automática.
+- **Tolerancias por línea:** `tolerance_mode` = `percentage` (límites como porcentaje de la cantidad de la línea; escalan con ella) o `absolute` (límites en la unidad de la línea; no escalan). Límite inferior y superior independientes, ambos ≥ 0.
+- **Rendimiento esperado:** es informativo. No altera la cantidad base, las líneas ni la regla de suma.
 - Escalar no modifica la versión: devuelve un resultado calculado.
 
 ### A5. Contrato de snapshot para el Sprint 06
 
-- Identificador y número de la versión, y su hash de contenido (SHA-256 de la representación canónica de cabecera, líneas y política).
-- Por línea: número de línea, material (id y código), cantidad escalada, unidad, modo, tolerancias, fase y atributos de origen.
-- La orden guardará además sus componentes planificados (escalados o recibidos del ERP). Si difieren de la versión, la diferencia se calcula comparando ambos snapshots por línea y material. Qué hacer con la diferencia se decide en el Sprint 06.
+- Identificador y número de la versión, y su hash de contenido (A5.1).
+- Por línea: número de línea, material (id y código), cantidad escalada, unidad, tolerancias con su modo, fase, opcional y si es la línea de balance.
+- La orden guardará además sus componentes planificados (escalados o recibidos del ERP), con los atributos externos que correspondan. Si difieren de la versión, la diferencia se calcula comparando ambos snapshots por línea y material. Qué hacer con la diferencia se decide en el Sprint 06.
+
+#### A5.1. Contenido canónico del hash
+
+`content_hash` = SHA-256, en hexadecimal minúsculo, de un documento JSON canónico codificado en UTF-8: claves ordenadas, sin espacios, claves con valor nulo escritas como `null` (nunca omitidas), decimales como texto normalizado sin exponente con la escala fija de su campo, UUID en minúsculas y listas en el orden indicado. Se calcula al aprobar y se guarda; nunca se recalcula sobre otra versión del esquema sin cambiar `hash_schema`.
+
+Incluye todos los datos productivos:
+
+| Bloque | Contenido |
+| --- | --- |
+| Esquema | `hash_schema` (empieza en `1`) |
+| Receta | código de la receta; producto (UUID y código); tipo de receta (código) |
+| Política | copia completa de la política del tipo de receta guardada en la versión |
+| Versión | cantidad base, unidad base (código), rendimiento esperado, vigencia (desde y hasta) |
+| Componentes | ordenados por número de línea: número de línea, secuencia, fase, material (UUID y código), cantidad, unidad (código), `tolerance_mode`, tolerancia inferior y superior, opcional, `is_balance` y, si se aprueba, grupo de sustitución |
+| Parámetros de proceso | ordenados por código: código, tipo de equipo (código o `null`), objetivo, mínimo, máximo, unidad (código) |
+| Adjuntos vinculantes | solo los marcados como vinculantes, ordenados por su SHA-256: SHA-256 del archivo y tipo de documento |
+
+Excluye: identificadores de la versión y de sus filas, número de versión, estado, actores (creó, envió, aprobó, obsoletó), fechas técnicas (`created_at`, `updated_at`, envío, aprobación, obsolescencia), auditoría, adjuntos no vinculantes y el propio hash.
+
+La vigencia se incluye porque decide cuándo la especificación es elegible; si Codex prefiere tratarla como dato de control, se mueve a las exclusiones antes de implementar.
 
 ### A6. Preguntas con respuesta recomendada
 
@@ -238,17 +274,17 @@ Se responden en la Sesión 1, antes de codificar. P1 a P7 cambian el modelo.
 
 | # | Tema | Pregunta | Respuesta recomendada |
 | --- | --- | --- | --- |
-| P1 | Materiales repetidos | ¿Una versión puede tener el mismo material en varias líneas? ¿Solo con distinta fase o posición, o también por un atributo de origen? | Permitido por política del tipo de receta, distinguido por fase o posición; nunca dos líneas idénticas |
+| P1 | Materiales repetidos | ¿Una versión puede tener el mismo material en varias líneas? ¿Solo con distinta fase o posición, o por otro dato? | Permitido por política del tipo de receta, distinguido por fase o número de línea; nunca dos líneas idénticas; sin atributos externos en la receta |
 | P2 | Sustitutos | ¿Una línea puede tener materiales alternativos? ¿Con prioridad, con proporción propia, y quién decide el cambio en planta? | Fuera del Sprint 05; si se aprueba, grupo de sustitución con prioridad y equivalencia 1:1 |
 | P3 | Coproductos | ¿Una receta produce más de un producto o subproducto? ¿Cómo se reparte la cantidad? | Fuera del Sprint 05; una salida principal |
-| P4 | Mermas | ¿La merma se declara por línea, por versión o como rendimiento esperado? ¿Se suma a la cantidad a pesar? | Rendimiento esperado por versión; sin merma por línea |
-| P5 | Porcentajes | ¿Se formula en porcentajes que suman 100 %, en cantidades para una base, o ambos según el tipo de receta? | Cantidades para una base; porcentaje calculado y mostrado |
-| P6 | Cantidades fijas | ¿Hay líneas que no escalan? ¿Por lote completo o por bachada? | Modo fijo por lote completo |
+| P4 | Mermas | ¿La merma se declara por línea, por versión o como rendimiento esperado? ¿Se suma a la cantidad a pesar? | Rendimiento esperado por versión, informativo (no altera la suma); sin merma por línea |
+| P5 | Porcentajes | ¿Se formula en porcentajes que suman 100 %, en cantidades para una base, o ambos según el tipo de receta? | Cantidades proporcionales para una base; porcentaje calculado solo para mostrar (alineado con la decisión 2) |
+| P6 | Cantidades fijas | ¿Hay líneas que no escalan? ¿Por lote completo o por bachada? | **Decidido:** aplazadas hasta que exista el reparto en bachadas; el Sprint 05 solo admite cantidades proporcionales |
 | P7 | Bachada | ¿La receta define el tamaño de bachada y la orden se reparte en bachadas, o solo cantidad total? | Cantidad base = una bachada nominal; el reparto es del Sprint 06–07 |
 | P8 | Suma | ¿Los componentes deben sumar la cantidad base? ¿Con qué tolerancia y en qué tipos de receta? | Según el tipo; tolerancia 0 en mezclas |
 | P9 | Escalado | ¿Hay cantidad mínima y máxima para escalar? ¿Múltiplos obligatorios? | Mínimo y máximo opcionales por versión; sin múltiplos |
-| P10 | Redondeo | ¿A qué precisión se redondea cada unidad? ¿A qué línea va la diferencia? | Precisión de la unidad del Sprint 03; diferencia a la línea de mayor cantidad |
-| P11 | Tolerancias | ¿Porcentuales, absolutas o ambas? ¿Simétricas? ¿Por línea o por material? | Por línea, inferior y superior, porcentuales |
+| P10 | Redondeo | ¿A qué precisión se redondea cada unidad? ¿A qué línea va la diferencia? | **Decidido:** precisión de la unidad del Sprint 03; el residuo va solo a una línea de balance opcional y explícita; sin ella, un residuo fuera de tolerancia bloquea el escalado |
+| P11 | Tolerancias | ¿Porcentuales, absolutas o ambas? ¿Simétricas? ¿Por línea o por material? | **Decidido:** por línea, `tolerance_mode` `percentage` o `absolute`, con límite inferior y superior independientes |
 | P12 | Unidades | ¿Una línea puede estar en otra unidad que la versión? | Sí, si existe conversión en el Sprint 03 |
 | P13 | Opcionales | ¿Qué significa una línea opcional en planta y quién la omite? | Se omite con motivo registrado en la ejecución (Sprint 07) |
 | P14 | Doble control | ¿El aprobador puede ser quien creó la versión? ¿Se configura por empresa? | No por defecto; configurable por empresa |

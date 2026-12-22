@@ -72,8 +72,8 @@ UUID público, UTC, `Decimal`, empresa y planta en cada fila, FK compuestas y re
 
 | Entidad | Campos principales | Reglas en PostgreSQL |
 | --- | --- | --- |
-| `ProductionOrder` | empresa, planta, `order_no` interno, `origin` (`manual`/`import`), sistema, número y tipo externos, producto, versión de receta, cantidad y unidad, bachadas previstas (opcional), estado, lote de importación, hash de contenido, `received_at`, `imported_at` | Número interno único por empresa; externo único por empresa y sistema; cantidad > 0 |
-| `ProductionOrderComponent` | orden, posición externa, secuencia, material, código y descripción externos tal como llegaron, cantidad, unidad, referencia de lote externa, fila de origen | Cantidad > 0; varias líneas por posición permitidas |
+| `ProductionOrder` | empresa, planta, `order_no` interno, `origin` (`manual`/`import`), sistema, número y tipo externos, producto, versión de receta, cantidad y unidad, estado, lote de importación, hash de contenido, `received_at`, `imported_at` | Número interno único por empresa; externo único por empresa y sistema; cantidad > 0 |
+| `ProductionOrderComponent` | orden, posición externa, secuencia, material, código y descripción externos tal como llegaron, cantidad, unidad, fila de origen | Cantidad > 0; varias líneas por posición permitidas |
 | `OrderNumberSequence` | empresa, planta (opcional), prefijo, relleno, siguiente valor, reinicio (nunca o anual) | Bloqueo de fila; sin duplicados bajo concurrencia; ejemplo `OPM-00001` |
 
 Si es obligatorio enlazar la versión de receta al importar o solo al liberar es una pregunta abierta (sección 6).
@@ -83,7 +83,7 @@ Si es obligatorio enlazar la versión de receta al importar o solo al liberar es
 | Entidad | Campos principales | Para qué |
 | --- | --- | --- |
 | `ImportBatch` | empresa, planta, versión de perfil, modo, estado, conteos, cargado y confirmado por, fechas, `correlation_id` | Una corrida de la carga a la confirmación |
-| `ImportFile` | lote, papel (`header`, `detail`, `single`), nombre original, tamaño, SHA-256, codificación, contenido original | Conservar el archivo tal cual; detectar repetidos |
+| `ImportFile` | lote, papel (`header`, `detail`, `single`), nombre original, tamaño, SHA-256, codificación, referencia al almacenamiento del original | Conservar el archivo tal cual; detectar repetidos |
 | `StagedOrder` | lote, número externo, datos normalizados, hash, estado, comparación (`new`, `unchanged`, `changed`, `conflict`), orden destino | Vista previa por orden |
 | `StagedOrderLine` | orden en staging, archivo y línea de origen, datos crudos y normalizados, hash, estado | Cada componente con su origen exacto |
 | `ImportMessage` | lote, archivo, línea, orden, severidad, código, campo, mensaje | Reporte de aceptados, advertencias y rechazos |
@@ -128,9 +128,8 @@ Un perfil es declarativo: no ejecuta código, expresiones libres ni consultas. C
 | Material | AMAT 5 | equivalencia de material |
 | Cantidad del componente | AMAT 8 | recortar, decimal |
 | Unidad del componente | AMAT 9 | equivalencia de unidad |
-| Referencia de lote externa | AMAT 11 | recortar; solo informativa |
 
-Los campos no demostrados se guardan en los datos crudos de la línea y no se mapean hasta confirmarlos.
+Los campos no demostrados (incluidos AORD 11 y AMAT 11) permanecen **únicamente en staging**, en los datos crudos de la línea. No pasan a la orden ni a sus componentes hasta que se confirme su significado y se apruebe una versión de perfil que los mapee.
 
 ## 5. Flujo de importación y estados
 
@@ -163,7 +162,19 @@ stateDiagram-v2
 
 **Seguridad y auditoría:** perfiles por empresa; lotes por empresa y planta dentro del alcance (`RoleAssignment`); fuera de alcance 404, referencia ajena 400 neutral. Permisos propuestos: `imports.view`, `imports.upload`, `imports.confirm`, `import_profiles.manage`, `import_profiles.approve`, `orders.create_manual`. Auditoría de carga, análisis, confirmación, cancelación, vencimiento y cambios de perfil con hash, versión, conteos y `correlation_id`, sin contenido de archivos. Límites de tamaño, líneas y tiempo por perfil; fórmulas de hoja de cálculo neutralizadas en el CSV. La importación no libera órdenes ni envía nada al PLC.
 
-## 6. Preguntas funcionales pendientes
+## 6. Requisitos pendientes de seguridad y almacenamiento
+
+Añadidos en la revisión arquitectónica del 2026-12-22. Se detallan antes de implementar el Sprint 06:
+
+- **XML seguro:** sin entidades externas (XXE), sin DTD, sin expansión de entidades ni inclusiones; parser endurecido.
+- **Límites:** tamaño máximo de archivo, número de líneas o nodos, profundidad máxima de anidación en JSON y XML, longitud de campo y tiempo de análisis, por perfil y con un tope global.
+- **Expresiones regulares seguras:** motor sin retroceso catastrófico o con tiempo máximo, longitud de patrón limitada y validación al guardar el perfil.
+- **XPath restringido:** solo rutas de ubicación sobre el documento (sin funciones, variables ni ejes arbitrarios); lo mismo para rutas JSON.
+- **Almacenamiento abstraído:** los originales se guardan a través de una interfaz de almacenamiento (base de datos, disco o almacenamiento de objetos) intercambiable sin cambiar el modelo; el lote guarda la referencia y el SHA-256.
+- **Cifrado y retención:** originales cifrados en reposo, con política de retención configurable por empresa y eliminación auditada al vencer.
+- **Campos desconocidos solo en staging:** ver sección 4.
+
+## 7. Preguntas funcionales pendientes
 
 **Relación con la receta**
 
@@ -198,12 +209,12 @@ stateDiagram-v2
 23. ¿El ERP puede enviar UTF-8 o ISO-8859-1 con tildes?
 24. ¿Las unidades siempre llegan en kg, o pueden venir otras?
 
-## 7. Propuesta de ampliación de `docs/sprints/SPRINT-06.md`
+## 8. Propuesta de ampliación de `docs/sprints/SPRINT-06.md`
 
 Se agrega al Sprint 06 vigente, sin quitar su contenido:
 
 - **Alcance:** creación manual con consecutivo configurable; importación manual por perfiles TXT/CSV/JSON/XML con staging, vista previa y confirmación; conservación del archivo original, hash y versión de perfil.
-- **Modelo:** las entidades de las secciones 3 y 4; `ProductionOrder` referencia una versión de receta del Sprint 05 y guarda el snapshot de componentes.
+- **Modelo:** las entidades de las secciones 3 y 4 y los requisitos de la sección 6; `ProductionOrder` referencia una versión de receta del Sprint 05 y guarda el snapshot de componentes.
 - **API:** `/api/v1/import-profiles/` CRUD con versiones, prueba, aprobación y retiro; `/api/v1/code-mappings/`; `POST /api/v1/imports/` (multipart), consulta de órdenes y mensajes del lote, `confirm`, `cancel`, `report.csv`.
 - **Reglas:** las de la sección 5.
 - **Pruebas:** lectura de cada formato con codificaciones y separadores distintos; cabecera y detalle separados y archivo único; huérfanos; cada transformación y validación; vista previa sin escrituras; confirmación atómica y parcial con rollback; duplicados de archivo, orden y línea; reproceso idempotente; concurrencia de confirmaciones y del consecutivo; aislamiento, permisos y auditoría; un caso con la forma de AORD/AMAT con datos ficticios y otro CSV o JSON de una segunda empresa ficticia.
