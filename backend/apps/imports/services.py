@@ -386,7 +386,11 @@ def update_policy(
     from apps.orders.audit import snapshot
 
     with transaction.atomic():
-        policy = ImportPolicy.objects.select_for_update().filter(company_id=company_id).first()
+        policy = (
+            ImportPolicy.objects.select_for_update(of=("self",))
+            .filter(company_id=company_id)
+            .first()
+        )
         policy = policy or ImportPolicy(company_id=company_id, created_by=request.user)
         before = snapshot(policy)
         for name, value in changes.items():
@@ -685,7 +689,7 @@ def _confirm_one(
     data = staged.data
     now = timezone.now()
     current = (
-        ProductionOrder.objects.select_for_update()
+        ProductionOrder.objects.select_for_update(of=("self",))
         .filter(
             company_id=batch.company_id,
             source_system=batch.source_system,
@@ -874,7 +878,7 @@ def purge_expired_files(now: datetime | None = None) -> int:
         :1000
     ]:
         with transaction.atomic():
-            item = StoredFile.objects.select_for_update().get(pk=stored.pk)
+            item = StoredFile.objects.select_for_update(of=("self",)).get(pk=stored.pk)
             if item.purged_at is not None:
                 continue
             storage.purge(item)

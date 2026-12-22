@@ -20,6 +20,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied
 
+from apps.assets.configuration import decimal_text
 from apps.audit.models import AuditEvent
 from apps.catalog.models import Material, Product, UnitOfMeasure
 from apps.common.correlation import get_correlation_id
@@ -337,9 +338,9 @@ def compute_deviation(order: ProductionOrder) -> list[dict[str, Any]]:
                 {
                     "material": str(material_id),
                     "material_code": material.code,
-                    "expected": fixed(want),
-                    "received": fixed(have),
-                    "difference": fixed(have - want),
+                    "expected": decimal_text(want),
+                    "received": decimal_text(have),
+                    "difference": decimal_text(have - want),
                     "uom": material.base_uom.code,
                 }
             )
@@ -691,7 +692,9 @@ def release(request: HttpRequest, access: OrdersAccess, order: ProductionOrder) 
 
 def _cancel_outbox(request: HttpRequest, order: ProductionOrder, reason: str) -> int:
     pending = list(
-        ExecutionOutbox.objects.select_for_update().filter(order=order, status=OutboxStatus.PENDING)
+        ExecutionOutbox.objects.select_for_update(of=("self",)).filter(
+            order=order, status=OutboxStatus.PENDING
+        )
     )
     for message in pending:
         message.status = OutboxStatus.CANCELLED
@@ -1118,8 +1121,9 @@ def activate_sequence(
     with transaction.atomic():
         numbering.lock_company(sequence.company_id)
         list(
-            OrderNumberSequence.objects.select_for_update()
+            OrderNumberSequence.objects.select_for_update(of=("self",))
             .filter(company_id=sequence.company_id, status=SequenceStatus.ACTIVE)
+            .order_by("pk")
             .values_list("pk", flat=True)
         )
         sequence = _locked(sequence)
@@ -1168,8 +1172,9 @@ def retire_sequence(
     with transaction.atomic():
         numbering.lock_company(sequence.company_id)
         list(
-            OrderNumberSequence.objects.select_for_update()
+            OrderNumberSequence.objects.select_for_update(of=("self",))
             .filter(company_id=sequence.company_id, status=SequenceStatus.ACTIVE)
+            .order_by("pk")
             .values_list("pk", flat=True)
         )
         sequence = _locked(sequence)

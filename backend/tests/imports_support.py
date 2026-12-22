@@ -101,3 +101,28 @@ def sample() -> tuple[list[str], list[str]]:
 
 
 __all__ = ["Decimal"]
+
+
+def approved_profile(
+    company: Any, definition: dict[str, Any], code: str = "PERF", system: str = SYSTEM
+) -> Any:
+    """Perfil con su versión 1 aprobada, creado directamente (sin API)."""
+    from django.utils import timezone
+
+    from apps.imports.definition import validate
+    from apps.imports.models import ImportProfile, ImportProfileVersion
+
+    from .conftest import make_user
+
+    validate(definition)
+    profile = ImportProfile.objects.create(
+        company=company, code=code, name=code, source_system=system
+    )
+    version = ImportProfileVersion.objects.create(
+        company=company, profile=profile, version_no=1, definition=definition
+    )
+    version.status = "approved"
+    version.approved_by = make_user(f"apr-{code.lower()}")
+    version.approved_at = timezone.now()
+    version.save()
+    return version

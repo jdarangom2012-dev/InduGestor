@@ -65,7 +65,7 @@ def issue_number(plant: Plant) -> tuple[str, OrderNumberSequence]:
         found = effective_sequence(plant)
         if found is None:
             raise Conflict(NO_SEQUENCE[1], code=NO_SEQUENCE[0])
-        sequence = OrderNumberSequence.objects.select_for_update().get(pk=found.pk)
+        sequence = OrderNumberSequence.objects.select_for_update(of=("self",)).get(pk=found.pk)
         if sequence.status != SequenceStatus.ACTIVE or (
             sequence.scope == SequenceScope.COMPANY and _has_own(plant)
         ):
