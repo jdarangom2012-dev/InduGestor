@@ -1,6 +1,6 @@
 # Sprint 05: entrega de Claude
 
-Recetas, fórmulas y control de versiones. Rama `claude/sprint-05-recetas`, creada sobre la rama del PR 8 (cambiar rol, que a su vez parte del PR 7 del Sprint 04) más la documentación aprobada del Sprint 05 (`6cae3e4`). El PR apunta a `main`; mientras los PR 7 y 8 no se fusionen, su diff incluye también esos cambios.
+Recetas, fórmulas y control de versiones. Rama `claude/sprint-05-recetas-main`, creada desde `main` (`4473439`, que ya incluye el Sprint 04 y la documentación aprobada del Sprint 05). Solo contiene el trabajo de recetas; no depende del PR 8 (cambiar rol), que se trata por separado.
 
 **Declaraciones.**
 
@@ -106,7 +106,6 @@ Interpretaciones propias, para revisar:
 
 ## 8. Riesgos y deuda
 
-- El diff del PR incluye los PR 7 y 8 hasta que se fusionen.
 - Adjuntos en la base: aceptable con 20 por versión y 10 MB; migrar a almacenamiento abstraído en el Sprint 06.
 - Sin pantalla de historial de auditoría por receta (la auditoría queda registrada y se consulta en Seguridad › Auditoría).
 - El rendimiento con recetas de 500 líneas no se midió con carga.
