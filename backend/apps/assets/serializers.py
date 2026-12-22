@@ -352,6 +352,14 @@ class EquipmentSerializer(AssetSerializer):
     model = LineField(120, required=False)
     serial_number = LineField(120, required=False)
     asset_tag = LineField(80, required=False)
+    cycle_capacity = serializers.DecimalField(
+        max_digits=DECIMAL_DIGITS,
+        decimal_places=DECIMAL_PLACES,
+        min_value=Decimal("0.000001"),
+        allow_null=True,
+        required=False,
+    )
+    cycle_capacity_uom = Visible(UnitOfMeasure, allow_null=True, required=False)
     plant_detail = serializers.SerializerMethodField()
     area_detail = serializers.SerializerMethodField()
     line_detail = serializers.SerializerMethodField()
@@ -386,6 +394,8 @@ class EquipmentSerializer(AssetSerializer):
             "serial_number",
             "asset_tag",
             "installation_date",
+            "cycle_capacity",
+            "cycle_capacity_uom",
             *COMMON,
         ]
         read_only_fields = READ_ONLY
@@ -395,6 +405,16 @@ class EquipmentSerializer(AssetSerializer):
         if self.instance is None:
             fields["replaced_by"].read_only = True
         return fields
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        attrs = super().validate(attrs)
+        capacity = attrs.get("cycle_capacity", getattr(self.instance, "cycle_capacity", None))
+        unit = attrs.get("cycle_capacity_uom", getattr(self.instance, "cycle_capacity_uom", None))
+        if (capacity is None) != (unit is None):
+            raise serializers.ValidationError(
+                {"cycle_capacity": ["Indica la capacidad por ciclo junto con su unidad."]}
+            )
+        return attrs
 
     def get_plant_detail(self, obj: Equipment) -> dict[str, Any] | None:
         return ref(obj.plant)

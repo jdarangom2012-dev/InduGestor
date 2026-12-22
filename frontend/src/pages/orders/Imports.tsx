@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Ban, CheckCheck, Download, Eye, RefreshCw, Upload } from "lucide-react";
 import { api } from "../../api/client";
 import { downloadFile } from "../../api/catalog";
 import {
-  BATCH_STATUS_LABEL, COMPARISON_LABEL, uploadImport,
-  type Batch, type BatchDetail, type BatchStatus, type ImportMessage, type Page, type Profile, type ProfileVersion, type StagedOrder,
+  BATCH_STATUS_LABEL, COMPARISON_LABEL, clearPendingUpload, readPendingUpload, reconcileUpload, uploadImport,
+  type UploadProgress, type Batch, type BatchDetail, type BatchStatus, type ImportMessage, type Page, type Profile, type ProfileVersion, type StagedOrder,
 } from "../../api/orders";
 import { formatDateTime } from "../../api/security";
 import { Alert } from "../../components/Alert";
@@ -29,6 +29,22 @@ export function Imports({ params }: { params: URLSearchParams }) {
   const caps = useCaps();
   const plant = usePlant(params);
   const [wizard, setWizard] = useState(false);
+  const [lost, setLost] = useState(false);
+  // Una recarga durante la carga pierde la respuesta: se busca el lote en el servidor.
+  useEffect(() => {
+    const pending = readPendingUpload();
+    if (!pending || !caps.view_imports) return;
+    let active = true;
+    reconcileUpload(pending)
+      .then((found) => {
+        if (!active) return;
+        clearPendingUpload();
+        if (found) window.location.hash = href("/ordenes/importaciones/lote", { id: found.id });
+        else setLost(true);
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [caps.view_imports]);
   const status = params.get("estado") ?? "";
   const paging = listParams(params, "");
   const list = useApi<Page<Batch>>(caps.view_imports && plant.id ? buildQuery("/imports/", { plant: plant.id, status }, paging) : null, plant.version);
@@ -47,6 +63,7 @@ export function Imports({ params }: { params: URLSearchParams }) {
       description="Carga archivos del ERP con un perfil aprobado. El análisis no escribe órdenes: revisa la vista previa y confirma. Sin conexión directa a SAP ni a otras bases."
       actions={caps.upload_imports && plant.id && <Button type="button" onClick={() => setWizard(true)}><Upload size={17} aria-hidden="true" />Cargar archivos</Button>}
     >
+      {lost && <div className="mb-4"><Alert tone="danger">La carga anterior se interrumpió antes de que el servidor la registrara. Puedes volver a cargarla: la protección de duplicados evita crear órdenes dos veces.</Alert></div>}
       <FilterBar label="Filtrar lotes">
         <PlantSelect value={plant.id} plants={plant.plants} />
         <FilterSelect label="Estado" param="estado" value={status} options={STATUS_OPTIONS} />
@@ -75,6 +92,7 @@ export function UploadWizard({ plant, company, reprocess, onClose, onDone }: {
   const version = useApi<ProfileVersion>(versionId ? `/import-profile-versions/${versionId}/` : null);
   const [files, setFiles] = useState<Record<string, File>>({});
   const [reason, setReason] = useState("");
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
   const split = version.data?.layout === "header_detail";
   const slots: [string, string][] = split ? [["header_file", "Archivo de cabeceras"], ["detail_file", "Archivo de detalle"]] : [["file", "Archivo"]];
   return (
@@ -86,11 +104,16 @@ export function UploadWizard({ plant, company, reprocess, onClose, onDone }: {
       onSubmit={async () => {
         const fields: Record<string, string> = { plant, profile_version: versionId, duplicate_reason: reason };
         if (reprocess) fields.reprocess_of = reprocess.id;
-        onDone(await uploadImport(fields, files));
+        try {
+          onDone(await uploadImport(fields, files, setProgress));
+        } finally {
+          setProgress(null);
+        }
       }}
     >
       {(errors) => (
         <FormSection title="Perfil y archivos">
+          {progress && <UploadSteps progress={progress} />}
           <Field label="Perfil" required span={6} error={fieldError(errors, "profile_version")}>{({ id, invalid }) => (
             <Select id={id} value={versionId} onChange={(e) => { setVersionId(e.target.value); setFiles({}); }} invalid={invalid}>
               <option value="">Elige un perfil aprobado</option>
@@ -111,6 +134,46 @@ export function UploadWizard({ plant, company, reprocess, onClose, onDone }: {
         </FormSection>
       )}
     </RecordForm>
+  );
+}
+
+/**
+ * Progreso de la carga: porcentaje real solo durante la transferencia; después, pasos sin porcentaje
+ * porque el servidor analiza sin publicar avance.
+ */
+export function UploadSteps({ progress }: { progress: UploadProgress }) {
+  const uploading = progress.phase === "upload";
+  const steps: [string, "done" | "active" | "todo"][] = [
+    ["Subiendo", uploading ? "active" : "done"],
+    ["Validando", uploading ? "todo" : "active"],
+    ["Analizando", uploading ? "todo" : "active"],
+  ];
+  return (
+    <div role="status" aria-live="polite" className="sm:col-span-6 rounded-xl border border-line bg-subtle px-4 py-3">
+      <ol className="flex flex-wrap gap-4 text-sm">
+        {steps.map(([label, state]) => (
+          <li key={label} className={`flex items-center gap-2 font-medium ${state === "todo" ? "text-muted" : "text-fg"}`}>
+            <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${state === "done" ? "bg-success" : state === "active" ? "animate-pulse bg-accent" : "bg-line-strong"}`} />
+            {label}{state === "done" ? " ✓" : ""}
+          </li>
+        ))}
+      </ol>
+      {uploading ? (
+        <div className="mt-3">
+          <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Subida de archivos" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}>
+            <div className="h-full bg-accent transition-[width]" style={{ width: `${progress.percent}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-muted">{progress.percent} % transferido</p>
+        </div>
+      ) : (
+        <div className="mt-3">
+          <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Validando y analizando" aria-busy="true">
+            <div className="ig-indeterminate h-full w-1/3 bg-accent" />
+          </div>
+          <p className="mt-1 text-xs text-muted">Archivo recibido. El servidor valida y analiza; puede tardar unos segundos.</p>
+        </div>
+      )}
+    </div>
   );
 }
 

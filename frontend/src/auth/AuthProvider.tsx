@@ -56,6 +56,12 @@ export type Capabilities = {
   approve_import_profiles: boolean;
   manage_code_mappings: boolean;
   manage_import_policy: boolean;
+  // Ejecución manual y terminal (Sprint 07)
+  view_execution: boolean;
+  operate_line: boolean;
+  supervise_execution: boolean;
+  manage_execution_reasons: boolean;
+  manage_execution_policy: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */

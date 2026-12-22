@@ -1,5 +1,6 @@
 /** Órdenes de producción e importación (API v1; ver docs/openapi/openapi-v1.yaml). */
-import { API_BASE, ApiError, toApiError } from "./client";
+import { API_BASE, ApiError, api, toApiError } from "./client";
+import type { Page } from "./catalog";
 
 export type { Page } from "./catalog";
 
@@ -156,22 +157,81 @@ function readCookie(name: string) {
   return document.cookie.split("; ").find((row) => row.startsWith(`${name}=`))?.split("=")[1];
 }
 
-/** Carga los archivos (multipart). El servidor analiza y deja el lote en vista previa; nada se escribe en órdenes. */
-export async function uploadImport(fields: Record<string, string>, files: Record<string, File>): Promise<BatchDetail> {
+export type UploadProgress = { phase: "upload"; percent: number } | { phase: "analyze" };
+
+/** Carga pendiente guardada antes de enviar: permite reconciliar si una recarga pierde la respuesta. */
+export type PendingUpload = { plant: string; startedAt: string; files: { name: string; size: number; sha256: string | null }[] };
+const PENDING_KEY = "indugestor:pending-order-import";
+
+export const readPendingUpload = (): PendingUpload | null => {
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_KEY);
+    return raw ? (JSON.parse(raw) as PendingUpload) : null;
+  } catch {
+    return null;
+  }
+};
+export const clearPendingUpload = () => window.sessionStorage.removeItem(PENDING_KEY);
+
+/** SHA-256 en el navegador (solo en contexto seguro); sin él se reconcilia por nombre y tamaño. */
+async function sha256(file: File): Promise<string | null> {
+  if (!window.crypto?.subtle || typeof file.arrayBuffer !== "function") return null;
+  const digest = await window.crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Carga los archivos (multipart). El porcentaje es real solo mientras se transfieren los bytes;
+ * después el servidor analiza de forma síncrona sin publicar avance («analyze»).
+ * Nada se escribe en órdenes: el lote queda en vista previa.
+ */
+export async function uploadImport(
+  fields: Record<string, string>, files: Record<string, File>, onProgress?: (progress: UploadProgress) => void,
+): Promise<BatchDetail> {
   if (!readCookie("csrftoken")) await fetch(`${API_BASE}/auth/csrf/`, { credentials: "include" });
   const form = new FormData();
   for (const [key, value] of Object.entries(fields)) if (value) form.append(key, value);
   for (const [key, file] of Object.entries(files)) form.append(key, file);
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE}/imports/`, {
-      method: "POST", body: form, credentials: "include",
-      headers: { Accept: "application/json", "X-CSRFToken": readCookie("csrftoken") ?? "" },
-    });
-  } catch {
-    throw new ApiError(0, "No se pudo conectar con el servidor.", "network");
-  }
-  const body: unknown = await response.json().catch(() => ({}));
-  if (!response.ok) throw toApiError(response.status, body, response.headers.get("X-Request-ID"));
+  const pending: PendingUpload = {
+    plant: fields.plant ?? "",
+    startedAt: new Date().toISOString(),
+    files: await Promise.all(Object.values(files).map(async (f) => ({ name: f.name, size: f.size, sha256: await sha256(f).catch(() => null) }))),
+  };
+  try { window.sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending)); } catch { /* sin almacenamiento: no se reconcilia */ }
+  const { status, body, requestId } = await new Promise<{ status: number; body: unknown; requestId: string | null }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE}/imports/`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("Accept", "application/json");
+    xhr.setRequestHeader("X-CSRFToken", readCookie("csrftoken") ?? "");
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress?.({ phase: "upload", percent: Math.min(100, Math.round((event.loaded / event.total) * 100)) });
+    };
+    xhr.upload.onload = () => onProgress?.({ phase: "analyze" });
+    xhr.onload = () => {
+      let data: unknown = {};
+      try { data = JSON.parse(xhr.responseText || "{}"); } catch { data = {}; }
+      resolve({ status: xhr.status, body: data, requestId: xhr.getResponseHeader("X-Request-ID") });
+    };
+    xhr.onerror = () => reject(new ApiError(0, "No se pudo conectar con el servidor.", "network"));
+    xhr.send(form);
+  });
+  clearPendingUpload();
+  if (status < 200 || status >= 300) throw toApiError(status, body, requestId);
   return body as BatchDetail;
+}
+
+/**
+ * Tras una recarga durante la carga: busca entre los lotes recientes de la planta uno con los mismos
+ * archivos creado después del inicio. null: no existe (se puede reintentar sin duplicar órdenes).
+ */
+export async function reconcileUpload(pending: PendingUpload): Promise<BatchDetail | null> {
+  const since = new Date(pending.startedAt).getTime() - 60_000;
+  const list = await api<Page<Batch>>(`/imports/?plant=${pending.plant}&page_size=20`);
+  for (const candidate of list.results.filter((b) => new Date(b.created_at).getTime() >= since).slice(0, 5)) {
+    const detail = await api<BatchDetail>(`/imports/${candidate.id}/`);
+    const same = pending.files.every((f) => detail.files.some((d) => (f.sha256 ? d.sha256 === f.sha256 : d.original_name === f.name && d.size === f.size)));
+    if (same && detail.files.length === pending.files.length) return detail;
+  }
+  return null;
 }

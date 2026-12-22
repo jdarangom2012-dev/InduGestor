@@ -210,6 +210,21 @@ class AuditEvent(models.Model):
         IMPORT_POLICY_UPDATED = "imports.policy_updated", "Política de importación modificada"
         IMPORT_FILE_PURGED = "imports.file_purged", "Original de importación eliminado al vencer"
         IMPORTS_DENIED = "imports.denied", "Operación de importación rechazada"
+        # Sprint 07: ejecución manual, lotes y terminal de planta.
+        RUN_STARTED = "execution.run_started", "Ejecución iniciada"
+        RUN_PAUSED = "execution.run_paused", "Ejecución pausada"
+        RUN_RESUMED = "execution.run_resumed", "Ejecución reanudada"
+        RUN_DECLARED = "execution.quantity_declared", "Cantidades declaradas"
+        RUN_CORRECTED = "execution.declaration_corrected", "Declaración corregida"
+        RUN_COMPLETED = "execution.run_completed", "Ejecución terminada"
+        RUN_ABORTED = "execution.run_aborted", "Ejecución abortada"
+        RUN_OPERATORS_CHANGED = "execution.operators_changed", "Operadores de ejecución modificados"
+        RUN_HANDOVER = "execution.handover_completed", "Relevo de turno confirmado"
+        EXECUTION_CONFIG_CHANGED = (
+            "execution.config_changed",
+            "Configuración de ejecución modificada",
+        )
+        EXECUTION_DENIED = "execution.denied", "Operación de ejecución rechazada"
 
     class Outcome(models.TextChoices):
         SUCCESS = "success", "Éxito"

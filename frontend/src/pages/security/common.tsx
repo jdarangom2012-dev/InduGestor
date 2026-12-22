@@ -33,6 +33,7 @@ export const NO_CAPS: Capabilities = {
   reschedule_orders: false, split_orders: false, manage_order_sequences: false, manage_planning: false,
   view_imports: false, upload_imports: false, confirm_imports: false, view_import_profiles: false, manage_import_profiles: false,
   approve_import_profiles: false, manage_code_mappings: false, manage_import_policy: false,
+  view_execution: false, operate_line: false, supervise_execution: false, manage_execution_reasons: false, manage_execution_policy: false,
 };
 
 export const control =

@@ -120,6 +120,11 @@ CONSTRAINTS: dict[str, tuple[str, str]] = {
         "invalid_reference",
         "La secuencia de otra planta no numera esta orden.",
     ),
+    # Sprint 07: disparador de la ejecución sobre los destinos.
+    "exe_route_active_run": (
+        "active_run",
+        "La línea tiene una ejecución abierta; el destino de ejecución no cambia.",
+    ),
 }
 
 
@@ -1232,6 +1237,15 @@ def _require_planning(access: OrdersAccess, plant: Plant, op: str, obj: Any = No
         )
 
 
+def _check_active_runs(route: ExecutionRoute, old_line: UUID | None, *, adding: bool) -> None:
+    """Sprint 07: con una ejecución abierta en la línea afectada, el destino no cambia
+    (también lo impide PostgreSQL)."""
+    from apps.execution.services import check_route_change
+
+    lines = [route.line_id] if adding else [old_line, route.line_id]
+    check_route_change(route.plant_id, *dict.fromkeys(lines))
+
+
 def save_route(
     request: HttpRequest,
     access: OrdersAccess,
@@ -1241,9 +1255,11 @@ def save_route(
     _require_planning(access, route.plant, "save", route)
     with transaction.atomic():
         before = snapshot(route) if route.pk and not route._state.adding else {}
+        old_line = route.line_id if not route._state.adding else None
         for name, value in changes.items():
             setattr(route, name, value)
         check_line(route.line, route.plant)
+        _check_active_runs(route, old_line, adding=route._state.adding)
         route.updated_by = request.user  # type: ignore[assignment]
         if route._state.adding:
             route.created_by = request.user  # type: ignore[assignment]
@@ -1255,6 +1271,7 @@ def save_route(
 def delete_route(request: HttpRequest, access: OrdersAccess, route: ExecutionRoute) -> None:
     _require_planning(access, route.plant, "delete", route)
     with transaction.atomic():
+        _check_active_runs(route, route.line_id, adding=False)
         audit(request, Action.PLANNING_CHANGED, route, changes={"deleted": True})
         route.delete()
 

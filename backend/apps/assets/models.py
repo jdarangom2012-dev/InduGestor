@@ -334,6 +334,22 @@ class Equipment(NamedAsset):
     serial_number = models.CharField("número de serie", max_length=120, blank=True)
     asset_tag = models.CharField("placa de activo", max_length=80, blank=True)
     installation_date = models.DateField("fecha de instalación", null=True, blank=True)
+    # Sprint 07 (ADR-0005): capacidad nominal por ciclo de un equipo de proceso por lotes.
+    cycle_capacity = models.DecimalField(
+        "capacidad por ciclo",
+        max_digits=DECIMAL_DIGITS,
+        decimal_places=DECIMAL_PLACES,
+        null=True,
+        blank=True,
+    )
+    cycle_capacity_uom = models.ForeignKey(
+        UnitOfMeasure,
+        verbose_name="unidad de la capacidad por ciclo",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
 
     class Meta:
         verbose_name = "equipo"
@@ -368,6 +384,11 @@ class Equipment(NamedAsset):
                 condition=Q(replaced_by__isnull=True)
                 | (Q(lifecycle_status="retired") & ~Q(replaced_by=F("id"))),
                 name="ast_eq_replaced_only_retired",
+            ),
+            models.CheckConstraint(
+                condition=Q(cycle_capacity__isnull=True, cycle_capacity_uom__isnull=True)
+                | Q(cycle_capacity__gt=0, cycle_capacity_uom__isnull=False),
+                name="ast_eq_cycle_capacity",
             ),
         ]
         indexes = [

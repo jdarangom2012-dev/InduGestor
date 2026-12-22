@@ -12,7 +12,8 @@ export type Route =
   | "/catalogos/materiales" | "/catalogos/productos" | "/catalogos/importaciones" | "/catalogos/busqueda"
   | "/recursos/equipos" | "/recursos/tipos" | "/recursos/nodos" | "/recursos/dispositivos" | "/recursos/senales" | "/recursos/asociaciones" | "/recursos/configuracion" | "/recursos/diagnostico"
   | "/recetas" | "/recetas/tipos" | "/recetas/version" | "/recetas/comparar" | "/recetas/elegibles"
-  | "/ordenes/detalle" | "/ordenes/cola" | "/ordenes/conflictos" | "/ordenes/importaciones" | "/ordenes/importaciones/lote" | "/ordenes/perfiles" | "/ordenes/equivalencias" | "/ordenes/secuencias";
+  | "/ordenes/detalle" | "/ordenes/cola" | "/ordenes/conflictos" | "/ordenes/importaciones" | "/ordenes/importaciones/lote" | "/ordenes/perfiles" | "/ordenes/equivalencias" | "/ordenes/secuencias"
+  | "/produccion/ejecucion" | "/produccion/lotes";
 const known: Route[] = [
   "/", "/produccion", "/ordenes", "/ordenes/nueva", "/materiales", "/calidad", "/personal", "/configuracion",
   "/sistema", "/cambiar-clave", "/login", "/recuperar", "/restablecer",
@@ -26,6 +27,7 @@ const known: Route[] = [
   "/recursos/equipos", "/recursos/tipos", "/recursos/nodos", "/recursos/dispositivos", "/recursos/senales", "/recursos/asociaciones", "/recursos/configuracion", "/recursos/diagnostico",
   "/recetas", "/recetas/tipos", "/recetas/version", "/recetas/comparar", "/recetas/elegibles",
   "/ordenes/detalle", "/ordenes/cola", "/ordenes/conflictos", "/ordenes/importaciones", "/ordenes/importaciones/lote", "/ordenes/perfiles", "/ordenes/equivalencias", "/ordenes/secuencias",
+  "/produccion/ejecucion", "/produccion/lotes",
 ];
 export const publicRoutes: Route[] = ["/login", "/recuperar", "/restablecer", "/activar"];
 

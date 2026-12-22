@@ -44,6 +44,7 @@ class UserSerializer(serializers.ModelSerializer[User]):
         """Qué pantallas de seguridad mostrar. La autorización real se repite en cada vista."""
         from apps.assets.access import AssetsAccess
         from apps.catalog.access import CatalogAccess
+        from apps.execution.access import ExecutionAccess
         from apps.imports.access import ImportsAccess
         from apps.orders.access import OrdersAccess
         from apps.recipes.access import RecipesAccess
@@ -67,6 +68,8 @@ class UserSerializer(serializers.ModelSerializer[User]):
             # Órdenes e importación (Sprint 06).
             **OrdersAccess.for_user(user).capabilities(),
             **ImportsAccess.for_user(user).capabilities(),
+            # Ejecución manual y terminal (Sprint 07).
+            **ExecutionAccess.for_user(user).user_capabilities(),
         }
 
 

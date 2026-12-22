@@ -516,6 +516,8 @@ EQUIPMENT_FIELDS = (
     "serial_number",
     "asset_tag",
     "installation_date",
+    "cycle_capacity",
+    "cycle_capacity_uom",
 )
 
 
