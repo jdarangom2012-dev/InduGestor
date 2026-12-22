@@ -44,6 +44,7 @@ class UserSerializer(serializers.ModelSerializer[User]):
         """Qué pantallas de seguridad mostrar. La autorización real se repite en cada vista."""
         from apps.assets.access import AssetsAccess
         from apps.catalog.access import CatalogAccess
+        from apps.recipes.access import RecipesAccess
         from apps.security import authz as rules
 
         authz = rules.Authorization.for_user(user)
@@ -59,6 +60,8 @@ class UserSerializer(serializers.ModelSerializer[User]):
             **CatalogAccess.for_user(user).capabilities(),
             # Recursos industriales (Sprint 04).
             **AssetsAccess.for_user(user).capabilities(),
+            # Recetas (Sprint 05).
+            **RecipesAccess.for_user(user).capabilities(),
         }
 
 

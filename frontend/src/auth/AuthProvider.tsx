@@ -27,6 +27,16 @@ export type Capabilities = {
   publish_configuration: boolean;
   view_configuration_history: boolean;
   view_diagnostics: boolean;
+  // Recetas (Sprint 05)
+  view_recipes: boolean;
+  create_recipes: boolean;
+  edit_recipe_drafts: boolean;
+  submit_recipes: boolean;
+  approve_recipes: boolean;
+  obsolete_recipes: boolean;
+  compare_recipes: boolean;
+  manage_recipe_types: boolean;
+  manage_recipe_policy: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */
