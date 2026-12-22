@@ -16,6 +16,8 @@ const REASON = "Falta ajustar la proporción de azúcar";
 const state = { recipe: "", v1: "", v2: "" };
 
 async function login(page: Page, username: string) {
+  // Recarga completa: con solo cambiar el hash la aplicación conserva la sesión anterior.
+  await page.goto("about:blank");
   await page.goto("/#/login");
   await page.getByLabel("Usuario o correo").fill(username);
   await page.getByLabel("Contraseña", { exact: true }).fill(PASSWORD);
