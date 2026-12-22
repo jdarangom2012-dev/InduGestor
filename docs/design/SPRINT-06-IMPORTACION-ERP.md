@@ -9,6 +9,7 @@ Decisión arquitectónica del 2026-12-22:
 - **Sprint 05:** Recetas, formulaciones y versionamiento (ver la ampliación en `docs/sprints/SPRINT-05.md`).
 - **Sprint 06:** órdenes de producción, creación manual, consecutivos configurables e importación **manual** mediante perfiles TXT, CSV, JSON y XML.
 - **Sprint 15:** conectores ERP automáticos (API, SFTP, carpetas vigiladas) y operación programada.
+- **Fuentes externas e integración con SCADA:** ver [ADR-0004](../ADR/0004-postgresql-unica-base-transaccional.md). El Sprint 15 reutiliza el pipeline de staging de este diseño para API, ODBC, SFTP o middleware; el conector solo obtiene los datos.
 
 Una orden del Sprint 06 referenciará una versión inmutable de receta del Sprint 05 y guardará como snapshot los componentes recibidos, aunque difieran de la receta. Los componentes de AMAT son los componentes planificados de cada orden, no una receta maestra.
 
@@ -72,11 +73,11 @@ UUID público, UTC, `Decimal`, empresa y planta en cada fila, FK compuestas y re
 
 | Entidad | Campos principales | Reglas en PostgreSQL |
 | --- | --- | --- |
-| `ProductionOrder` | empresa, planta, `order_no` interno, `origin` (`manual`/`import`), sistema, número y tipo externos, producto, versión de receta, cantidad y unidad, estado, lote de importación, hash de contenido, `received_at`, `imported_at` | Número interno único por empresa; externo único por empresa y sistema; cantidad > 0 |
+| `ProductionOrder` | empresa, planta, `order_no` interno, `origin` (`manual`/`import`), sistema, número y tipo externos, producto, versión de receta, cantidad y unidad, estado, lote de importación, hash de contenido, `received_at`, `imported_at` | Número interno único por empresa + planta + `order_no` (el UUID público es el identificador global); externo único por empresa y sistema; cantidad > 0 |
 | `ProductionOrderComponent` | orden, posición externa, secuencia, material, código y descripción externos tal como llegaron, cantidad, unidad, fila de origen | Cantidad > 0; varias líneas por posición permitidas |
-| `OrderNumberSequence` | empresa, planta (opcional), prefijo, relleno, siguiente valor, reinicio (nunca o anual) | Bloqueo de fila; sin duplicados bajo concurrencia; ejemplo `OPM-00001` |
+| `OrderNumberSequence` | empresa, alcance (`plant` con planta, o `company` sin planta), prefijo, relleno, siguiente valor, reinicio (nunca o anual) | Una sola secuencia efectiva por planta (la suya o la corporativa, nunca ambas); alcance, prefijo, relleno y reinicio inmutables tras emitir el primer número; bloqueo de fila; sin duplicados bajo concurrencia; ejemplo `OPM-00001` |
 
-Si es obligatorio enlazar la versión de receta al importar o solo al liberar es una pregunta abierta (sección 6).
+La versión de receta puede faltar en borrador y es obligatoria al liberar (sección 7.1).
 
 ### 3.2 Importación
 
@@ -158,9 +159,11 @@ stateDiagram-v2
 
 **Duplicados e idempotencia:** archivo por SHA-256 en la empresa; orden por empresa + sistema + número externo (único en PostgreSQL), omitida si su hash coincide; línea idéntica por hash (la misma posición con otro lote es válida). Confirmar dos veces da el mismo resultado. Reprocesar crea un lote nuevo enlazado al anterior. Dos confirmaciones simultáneas del mismo número externo terminan en una creada y otra en conflicto.
 
-**Órdenes manuales:** se crean en pantalla con número de `OrderNumberSequence` dentro de la transacción (`OPM-00001`, `OPM-00002`…); prefijo, relleno y reinicio configurables. Comparten modelo y reglas con las importadas.
+**Órdenes manuales:** se crean en pantalla con número de `OrderNumberSequence` dentro de la transacción (`OPM-00001`, `OPM-00002`…); prefijo, relleno y reinicio configurables. Con secuencias por planta el mismo número puede repetirse en otra planta de la empresa; la unicidad es empresa + planta + `order_no`.
 
-**Seguridad y auditoría:** perfiles por empresa; lotes por empresa y planta dentro del alcance (`RoleAssignment`); fuera de alcance 404, referencia ajena 400 neutral. Permisos propuestos: `imports.view`, `imports.upload`, `imports.confirm`, `import_profiles.manage`, `import_profiles.approve`, `orders.create_manual`. Auditoría de carga, análisis, confirmación, cancelación, vencimiento y cambios de perfil con hash, versión, conteos y `correlation_id`, sin contenido de archivos. Límites de tamaño, líneas y tiempo por perfil; fórmulas de hoja de cálculo neutralizadas en el CSV. La importación no libera órdenes ni envía nada al PLC.
+**Cambio de secuencia:** activar, reemplazar o pasar de planta a corporativa (o al contrario) es una operación transaccional y auditada con motivo. Bloquea las secuencias y plantas afectadas, comprueba que los próximos números no colisionen con órdenes existentes (si colisionan responde `409` y pide otro prefijo, otro siguiente valor u otra configuración) y deja exactamente una secuencia efectiva por planta aunque haya dos activaciones concurrentes. Una secuencia que ya emitió números no cambia alcance, prefijo, relleno ni reinicio: se retira y se clona o se crea otra. Retirar no altera ni renumera órdenes históricas. Comparten modelo y reglas con las importadas.
+
+**Seguridad y auditoría:** perfiles por empresa; lotes por empresa y planta dentro del alcance (`RoleAssignment`); fuera de alcance 404, referencia ajena 400 neutral. Permisos: los de [SPRINT-06.md](../sprints/SPRINT-06.md) (`imports.*`, `import_profiles.*`, `code_mappings.manage`, `order_sequences.manage`, `orders.*`). Auditoría de carga, análisis, confirmación, cancelación, vencimiento y cambios de perfil con hash, versión, conteos y `correlation_id`, sin contenido de archivos. Límites de tamaño, líneas y tiempo por perfil; fórmulas de hoja de cálculo neutralizadas en el CSV. La importación no libera órdenes ni envía nada al PLC.
 
 ## 6. Requisitos pendientes de seguridad y almacenamiento
 
@@ -174,40 +177,54 @@ Añadidos en la revisión arquitectónica del 2026-12-22. Se detallan antes de i
 - **Cifrado y retención:** originales cifrados en reposo, con política de retención configurable por empresa y eliminación auditada al vencer.
 - **Campos desconocidos solo en staging:** ver sección 4.
 
-## 7. Preguntas funcionales pendientes
+## 7. Decisiones cerradas y datos por cliente
 
-**Relación con la receta**
+### 7.1 Decisiones cerradas para implementar
 
-1. ¿Una orden importada debe enlazar una versión publicada de receta al importarse, o puede quedar sin ella hasta liberarse?
-2. Si los componentes recibidos difieren de la receta enlazada, ¿se avisa, se bloquea la liberación o manda el ERP?
-3. ¿Quién resuelve esa diferencia y queda registrada como desviación?
+Son las aprobadas en [SPRINT-06.md](../sprints/SPRINT-06.md); si difieren, manda ese documento.
 
-**Significado de campos (confirmar con el cliente o con quien administre el ERP)**
+| Tema | Decisión |
+| --- | --- |
+| Receta al importar y al liberar | Una orden importada puede quedar en borrador sin receta. Antes de liberar debe enlazar una versión aprobada y vigente; solo esa puede liberarse. |
+| Diferencias contra la receta | Los componentes importados mandan para el snapshot de la orden. Si difieren de la receta se muestra una desviación que exige resolución con motivo; por defecto bloquea la liberación hasta que un planificador autorizado la acepte. Nunca modifica la receta. |
+| Maestros inexistentes | Producto, material, unidad, planta o código sin equivalencia producen error. La importación no crea maestros. |
+| Suma de componentes frente a cantidad | La tolerancia procede del perfil; por defecto es cero y el incumplimiento es error. |
+| Modo de confirmación | Atómico por defecto. El modo parcial solo se habilita de forma explícita en una versión aprobada del perfil. |
+| Quién confirma | Quien carga puede confirmar si tiene ambos permisos. El control dual de importación es una política de empresa configurable, desactivada por defecto. |
+| Fechas | Las ausentes dejan la orden sin programar; deben completarse antes de pasar a `planned`. |
+| Consecutivo manual | Secuencia transaccional; una sola efectiva por planta; cambios de secuencia sin colisión (`409`), auditados y sin renumerar históricos; valor inicial recomendado: alcance por planta, `OPM-`, relleno 5, sin reinicio, sin año salvo configuración. Número interno único por empresa + planta + `order_no`; UUID público como identificador global; secuencia de alcance empresa opcional para numeración corporativa. |
+| Reenvíos | Una importación nunca modifica una orden liberada, iniciada, terminada o cancelada; ese reenvío es conflicto. Los borradores se comparan como nueva, sin cambios, cambiada o en conflicto (sección 5). |
+| Idempotencia | Confirmar es idempotente y dos confirmaciones concurrentes no duplican la orden. |
+| Archivo repetido | Lo detecta el SHA-256 y lo resuelve la política de la versión del perfil. |
+| Originales | Se conservan con SHA-256, cifrados en reposo y con retención configurable por empresa; los límites globales no los supera ningún perfil. |
+| Campos sin significado confirmado | Quedan solo en staging (sección 4). |
+| Integración de ejecución | Outbox en `pending` o `cancelled`; “Pendiente de integración; no transmitida” (sección 9). |
 
-4. AORD 2 y AMAT 2 (C1): ¿clase de orden? ¿Llegarán otras clases?
-5. AORD 4 (C2): ¿centro o planta? ¿Un archivo trae siempre una sola planta?
-6. AORD 9 y AMAT 10 (C3): ¿almacén de consumo o de entrega?
-7. AORD 10: ¿qué documento o lote es?
-8. AORD 11: ¿número de bachadas? ¿De dónde sale el tamaño de bachada?
-9. AORD 12: ¿siempre el producto, o puede ser otra fórmula?
-10. AORD 13: ¿qué es?
-11. AMAT 7 (C4): ¿operación o fase? ¿Puede haber varias por orden?
-12. AMAT 11: ¿lote del insumo? ¿El MES debe consumir ese lote o es informativo? ¿Qué significa el valor genérico de «varios»?
-13. Nombre de archivo: ¿se confirma la composición del sufijo? ¿Llegan siempre los dos archivos juntos?
+### 7.2 Datos pendientes de confirmar con cada cliente o perfil
 
-**Reglas de negocio**
+Son valores de configuración de un perfil, no reglas del producto. Ninguno bloquea el diseño genérico ni se convierte en regla fija para un cliente: con el piloto (AORD/AMAT) se confirman al aprobar su versión de perfil.
 
-14. Sin fechas en el archivo: ¿de dónde salen las fechas planificadas?
-15. ¿El ERP reenvía una orden con el mismo número cuando cambia? ¿Llegan anulaciones?
-16. Producto o material inexistente: ¿se rechaza la orden o se permite crearlo desde la vista previa con otro permiso?
-17. ¿La suma de componentes debe ser igual a la cantidad? ¿Tolerancia? ¿Error o advertencia?
-18. ¿Modo predeterminado atómico o parcial? ¿Lo decide el perfil o quien confirma?
-19. Archivo repetido: ¿se bloquea siempre o se permite con motivo?
-20. ¿Quién confirma: el mismo que carga u otra persona?
-21. ¿Cuánto se conservan los archivos originales y qué tamaño máximo se acepta?
-22. Consecutivo manual: ¿por empresa o por planta? ¿Reinicio anual? ¿Prefijo por planta?
-23. ¿El ERP puede enviar UTF-8 o ISO-8859-1 con tildes?
-24. ¿Las unidades siempre llegan en kg, o pueden venir otras?
+**Significado de campos del piloto** (con el cliente o quien administre su ERP)
+
+1. AORD 2 y AMAT 2 (C1): ¿clase de orden? ¿Llegarán otras clases?
+2. AORD 4 (C2): ¿centro o planta? ¿Un archivo trae siempre una sola planta?
+3. AORD 9 y AMAT 10 (C3): ¿almacén de consumo o de entrega?
+4. AORD 10: ¿qué documento o lote es?
+5. AORD 11: ¿número de bachadas? ¿De dónde sale el tamaño de bachada?
+6. AORD 12: ¿siempre el producto, o puede ser otra fórmula?
+7. AORD 13: ¿qué es?
+8. AMAT 7 (C4): ¿operación o fase? ¿Puede haber varias por orden?
+9. AMAT 11: ¿lote del insumo? ¿Informativo o de consumo obligatorio? ¿Qué significa el valor genérico de «varios»?
+
+**Configuración de cada perfil**
+
+10. Nombre de archivo: composición del sufijo y si los dos archivos llegan siempre juntos.
+11. Codificación (UTF-8, ISO-8859-1 u otra) y tildes.
+12. Unidades admitidas y sus equivalencias.
+13. Tamaño máximo de archivo y de filas, dentro de los límites globales.
+14. Retención de originales de la empresa.
+15. Política de archivo repetido (bloquear o permitir con motivo).
+16. Si el ERP reenvía órdenes cambiadas con el mismo número o envía anulaciones, y cómo se identifican en el archivo.
 
 ## 8. Propuesta de ampliación de `docs/sprints/SPRINT-06.md`
 
@@ -217,5 +234,28 @@ Se agrega al Sprint 06 vigente, sin quitar su contenido:
 - **Modelo:** las entidades de las secciones 3 y 4 y los requisitos de la sección 6; `ProductionOrder` referencia una versión de receta del Sprint 05 y guarda el snapshot de componentes.
 - **API:** `/api/v1/import-profiles/` CRUD con versiones, prueba, aprobación y retiro; `/api/v1/code-mappings/`; `POST /api/v1/imports/` (multipart), consulta de órdenes y mensajes del lote, `confirm`, `cancel`, `report.csv`.
 - **Reglas:** las de la sección 5.
-- **Pruebas:** lectura de cada formato con codificaciones y separadores distintos; cabecera y detalle separados y archivo único; huérfanos; cada transformación y validación; vista previa sin escrituras; confirmación atómica y parcial con rollback; duplicados de archivo, orden y línea; reproceso idempotente; concurrencia de confirmaciones y del consecutivo; aislamiento, permisos y auditoría; un caso con la forma de AORD/AMAT con datos ficticios y otro CSV o JSON de una segunda empresa ficticia.
-- **Fuera de alcance:** conectores automáticos (Sprint 15); crear o modificar recetas desde una importación; envío al PLC.
+- **Pruebas:** lectura de cada formato con codificaciones y separadores distintos; cabecera y detalle separados y archivo único; huérfanos; cada transformación y validación; vista previa sin escrituras; confirmación atómica y parcial con rollback; duplicados de archivo, orden y línea; reproceso idempotente; concurrencia de confirmaciones y del consecutivo; mismo `order_no` en dos plantas (válido) y en la misma planta (rechazado por PostgreSQL); secuencia de alcance empresa sin repetidos entre plantas; cambio de secuencia sin colisión; `409` por colisión del nuevo espacio de numeración; inmutabilidad de una secuencia usada; números históricos conservados; dos activaciones concurrentes con una sola secuencia efectiva; aislamiento, permisos y auditoría; un caso con la forma de AORD/AMAT con datos ficticios y otro CSV o JSON de una segunda empresa ficticia.
+- **Fuera de alcance:** conectores automáticos (Sprint 15), drivers ODBC y código de SQL Server u otros motores externos; crear o modificar recetas desde una importación; envío al PLC.
+
+## 9. Integracion posterior con SCADA existente
+
+Este diseño tambien cubre plantas en las que un SCADA como InTouch ya se comunica con el PLC; la decision esta en [ADR-0004](../ADR/0004-postgresql-unica-base-transaccional.md). La ruta conceptual es:
+
+```text
+ERP -> perfil/conector -> InduGestor MES -> outbox canonica -> adaptador SCADA -> SCADA -> PLC
+ERP <- resultados MES  <- inbox validada  <- adaptador SCADA <- SCADA <- PLC
+```
+
+Reglas obligatorias:
+
+- InduGestor normaliza el formato de cada ERP antes de crear la orden. El contrato hacia ejecucion no depende de AORD/AMAT ni de la estructura particular del ERP.
+- Por planta o linea se configura un solo propietario de ejecucion: SCADA existente o HMI Lite.
+- Si InTouch requiere SQL Server, el adaptador replica mensajes hacia una base o esquema de integracion dedicado. PostgreSQL continua siendo la fuente de verdad.
+- Las vistas pueden facilitar compatibilidad de lectura, pero las entregas, acuses y resultados usan registros persistentes con identificador, estado y version; una vista por si sola no garantiza entrega ni trazabilidad.
+- El SCADA no recibe credenciales de la base principal ni nombres de tablas internas y no cambia directamente el estado de la orden.
+- El adaptador valida los acuses y eventos antes de incorporarlos mediante servicios de aplicacion. Todo ingreso es idempotente, auditable y queda correlacionado con la orden y el mensaje publicado.
+- Un fallo o desconexion conserva mensajes pendientes y permite reintentar. No se marca una orden como recibida, iniciada o terminada por tiempo transcurrido.
+- Los datos minimos del mensaje canonico son: version de contrato, message_id, correlation_id, empresa, planta, linea, orden interna y externa, producto, cantidad/unidad, receta y hash, componentes snapshot, prioridad y fechas planificadas.
+- Los datos minimos de respuesta son: message_id original, event_id, tipo de evento, fecha UTC del origen, resultado, codigo/mensaje de error y, cuando aplique, cantidades producidas/consumidas y lotes.
+
+En el Sprint 06 se implementa y prueba la creacion transaccional de la outbox y la visualizacion del mensaje canonico. Antes de transmitirse, el mensaje solo puede estar `pending` o `cancelled`, y la interfaz muestra “Pendiente de integración; no transmitida”. Los estados `published`, `acknowledged` y `rejected`, los reintentos y los resultados pertenecen al sprint que implemente el adaptador SCADA/HMI Lite. No se implementan la conexion a InTouch, la base SQL Server de intercambio, la lectura de eventos del SCADA ni la comunicacion con el PLC. Esos trabajos deben reutilizar el contrato sin modificar el modelo central de ordenes.
