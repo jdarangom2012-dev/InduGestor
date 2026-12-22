@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: InduGestor MES API
-  version: 0.7.0
+  version: 0.7.1
   description: |
     API v1 del servidor central Django. Toda API funcional vive bajo `/api/v1/`.
 
@@ -9003,7 +9003,7 @@ paths:
       operationId: upload_import_batch
       tags: [Importación de órdenes]
       summary: Cargar archivos
-      description: "`imports.upload` en la planta. Perfil con versión aprobada y activa. Un archivo (`file`) o cabecera y detalle (`header_file`, `detail_file`) según el perfil, emparejados por su nombre. Rechaza binarios, tamaño y filas por encima del límite (413/400). El original se guarda cifrado (AES-256-GCM) con su SHA-256. El análisis es síncrono y no escribe órdenes: deja el lote en `preview` o `with_errors`. Archivo ya importado: 409 `duplicate_file` salvo reproceso (`reprocess_of`) o perfil que permita recargar con motivo. Requiere la cabecera `X-CSRFToken`."
+      description: "`imports.upload` en la planta. Perfil con versión aprobada y activa. Un archivo (`file`) o cabecera y detalle (`header_file`, `detail_file`) según el perfil, emparejados por su nombre. Rechaza binarios, tamaño y filas por encima del límite (413/400). El original se guarda cifrado (AES-256-GCM) con su SHA-256. El análisis es síncrono y no escribe órdenes: deja el lote en `preview` o `with_errors`. Archivo ya importado: 409 `duplicate_file` salvo reproceso (`reprocess_of`) o perfil que permita recargar con motivo. Hay `ORDER_IMPORT_MAX_CONCURRENT` análisis simultáneos por empresa: sin cupo responde 409 `import_in_progress` al instante. Límite por usuario `import_upload` (429). Requiere la cabecera `X-CSRFToken`."
       requestBody:
         required: true
         content:
@@ -9023,6 +9023,7 @@ paths:
         "409": { "$ref": "#/components/responses/Conflict" }
         "413": { "$ref": "#/components/responses/PayloadTooLarge" }
         "415": { "$ref": "#/components/responses/UnsupportedMediaType" }
+        "429": { "$ref": "#/components/responses/TooManyRequests" }
   /imports/{id}/:
     get:
       operationId: get_import_batch

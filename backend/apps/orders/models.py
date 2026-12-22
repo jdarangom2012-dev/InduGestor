@@ -211,6 +211,7 @@ class OrderNumberSequence(OrdersModel):
         default_permissions = ()
         permissions = PERMISSIONS
         constraints = [
+            models.UniqueConstraint(fields=["id", "company"], name="ord_seq_id_company_uniq"),
             models.UniqueConstraint(
                 fields=["plant"],
                 condition=Q(status="active", scope="plant"),
@@ -442,6 +443,7 @@ class ProductionOrder(OrdersModel):
                 name="ord_external_uniq",
             ),
             models.UniqueConstraint(fields=["id", "company"], name="ord_order_id_company_uniq"),
+            models.UniqueConstraint(fields=["id", "plant"], name="ord_order_id_plant_uniq"),
             models.CheckConstraint(
                 condition=Q(order_no__regex=r"^[A-Za-z0-9][A-Za-z0-9_./-]{0,39}$"),
                 name="ord_order_no_valid",

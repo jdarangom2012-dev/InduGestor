@@ -116,6 +116,10 @@ CONSTRAINTS: dict[str, tuple[str, str]] = {
     ),
     "ord_route_plant_uniq": ("duplicate_route", "La planta ya tiene un destino de ejecución."),
     "ord_route_line_uniq": ("duplicate_route", "La línea ya tiene un destino de ejecución."),
+    "ord_order_sequence_plant": (
+        "invalid_reference",
+        "La secuencia de otra planta no numera esta orden.",
+    ),
 }
 
 

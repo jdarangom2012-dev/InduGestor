@@ -21,6 +21,8 @@ const env = {
   POSTGRES_CONN_MAX_AGE: "0",
   E2E_PYTHON: PYTHON,
   E2E_API_PORT: process.env.E2E_API_PORT || "8020",
+  // Igual que la CI: las E2E abren decenas de sesiones por minuto desde la misma IP.
+  LOGIN_THROTTLE_RATE: "300/min",
   E2E_WEB_PORT: process.env.E2E_WEB_PORT || "5180",
   E2E_USERNAME: "e2e",
   E2E_PASSWORD: secret(),

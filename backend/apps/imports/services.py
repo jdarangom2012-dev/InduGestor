@@ -8,14 +8,18 @@
 - La importación no libera órdenes, no crea maestros ni recetas y no envía nada al PLC.
 """
 
+import hashlib
 import re
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Max, Model
 from django.http import HttpRequest
 from django.utils import timezone
@@ -29,7 +33,7 @@ from apps.orders import numbering
 from apps.orders import services as orders
 from apps.orders.audit import audit as orders_audit
 from apps.orders.models import Origin, ProductionOrder, RequirementSource
-from apps.organization.models import Plant, ProductionLine
+from apps.organization.models import Area, Plant, ProductionLine
 
 from . import access as perms
 from . import definition as schema
@@ -90,6 +94,7 @@ CONSTRAINTS: dict[str, tuple[str, str]] = {
     ),
     "imp_pver_transition": ("invalid_transition", "La transición de la versión no es válida."),
     "imp_map_uniq": ("duplicate_mapping", "Ya existe esa equivalencia para el sistema."),
+    "imp_map_target_company": ("invalid_reference", "El destino de la equivalencia no es válido."),
 }
 
 
@@ -440,6 +445,36 @@ def _pairing(definition: dict[str, Any], header: str, detail: str) -> None:
         )
 
 
+# Espacio de los bloqueos consultivos de PostgreSQL para análisis de importación («IMPT»).
+_ANALYSIS_LOCK_SPACE = 0x494D5054
+
+
+def _analysis_slot_key(company_id: UUID, slot: int) -> int:
+    digest = hashlib.sha256(f"{company_id}:{slot}".encode()).digest()
+    return int.from_bytes(digest[:4], "big", signed=True)
+
+
+def acquire_analysis_slot(company_id: UUID) -> int:
+    """Toma un cupo de análisis de la empresa sin esperar, o responde 409 ``import_in_progress``.
+
+    Bloqueo consultivo de transacción (``pg_try_advisory_xact_lock``): no espera a nadie y se
+    libera solo al terminar la transacción, también si el análisis falla. Hay
+    ``ORDER_IMPORT_MAX_CONCURRENT`` cupos por empresa; cada empresa tiene los suyos.
+    """
+    with connection.cursor() as cursor:
+        for slot in range(settings.ORDER_IMPORT_MAX_CONCURRENT):
+            cursor.execute(
+                "SELECT pg_try_advisory_xact_lock(%s, %s)",
+                [_ANALYSIS_LOCK_SPACE, _analysis_slot_key(company_id, slot)],
+            )
+            if cursor.fetchone()[0]:
+                return slot
+    raise Conflict(
+        "Ya hay otros análisis de importación en curso en la empresa. Inténtalo en un momento.",
+        code="import_in_progress",
+    )
+
+
 def upload(
     request: HttpRequest,
     access: ImportsAccess,
@@ -516,7 +551,9 @@ def upload(
         "header_file": FileRole.HEADER,
         "detail_file": FileRole.DETAIL,
     }
+    # Los archivos ya se leyeron y validaron fuera de la transacción: aquí solo se analiza.
     with transaction.atomic():
+        acquire_analysis_slot(company_id)
         batch = ImportBatch.objects.create(
             company_id=company_id,
             plant=plant,
@@ -622,45 +659,104 @@ def _parse_moment(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
 
-def _revalidate(staged: StagedOrder, batch: ImportBatch) -> str:
-    """Comprueba de nuevo los maestros al confirmar. Devuelve el motivo del rechazo o ''."""
+@dataclass
+class _Masters:
+    """Maestros del lote, bloqueados hasta el final de la confirmación."""
+
+    plant: Plant | None
+    lines: dict[str, ProductionLine]
+    units: dict[str, UnitOfMeasure]
+    products: dict[str, Product]
+    materials: dict[str, Material]
+
+
+def _confirmable(staged: StagedOrder) -> bool:
+    return staged.status != StagedStatus.INVALID and staged.comparison in (
+        Comparison.NEW,
+        Comparison.CHANGED,
+    )
+
+
+def _lock_masters(batch: ImportBatch, staged_orders: list[StagedOrder]) -> _Masters:
+    """Bloquea (``FOR UPDATE``) los maestros que el lote usa, en un orden fijo.
+
+    Orden: planta → áreas → líneas → unidades → productos → materiales, y dentro de cada grupo
+    por clave. Es el mismo sentido que usa la organización (la planta antes que sus líneas); el
+    catálogo bloquea una sola fila por operación, así que no hay ciclos posibles. Mientras dure la
+    confirmación nadie puede desactivar ni cambiar esos maestros; una desactivación ya confirmada
+    se ve al leerlos aquí. Se usan los identificadores resueltos en la vista previa: las
+    equivalencias o códigos alternos que cambien después no se vuelven a aplicar.
+    """
+    data = [s.data for s in staged_orders if _confirmable(s) and s.data]
+    line_ids = sorted({d["line"]["id"] for d in data if d.get("line")})
+    unit_ids = sorted(
+        {d["uom"]["id"] for d in data} | {ln["uom"]["id"] for d in data for ln in d["lines"]}
+    )
+    product_ids = sorted({d["product"]["id"] for d in data})
+    material_ids = sorted({ln["material"]["id"] for d in data for ln in d["lines"]})
+
+    def lock[T: Model](model: type[T], ids: Iterable[Any], *related: str) -> dict[str, T]:
+        rows = model._default_manager.select_for_update(of=("self",)).filter(pk__in=list(ids))
+        if related:
+            rows = rows.select_related(*related)
+        return {str(row.pk): row for row in rows.order_by("pk")}
+
+    plant = (
+        Plant.objects.select_for_update(of=("self",))
+        .filter(pk=batch.plant_id, company_id=batch.company_id)
+        .first()
+    )
+    areas = ProductionLine.objects.filter(pk__in=line_ids).values_list("area_id", flat=True)
+    lock(Area, sorted(set(areas)))
+    lines = lock(ProductionLine, line_ids, "area")
+    units = lock(UnitOfMeasure, unit_ids)
+    products = lock(Product, product_ids, "base_uom")
+    materials = lock(Material, material_ids, "base_uom")
+    return _Masters(plant, lines, units, products, materials)
+
+
+def _revalidate(staged: StagedOrder, batch: ImportBatch, masters: _Masters) -> str:
+    """Comprueba sobre los maestros bloqueados. Devuelve el motivo del rechazo o ''."""
     data = staged.data
-    if not Product.objects.filter(
-        pk=data["product"]["id"], company_id=batch.company_id, is_active=True
-    ).exists():
+    company_id = batch.company_id
+    plant = masters.plant
+    if plant is None or not plant.is_active:
+        return "La planta del lote ya no está activa."
+    product = masters.products.get(data["product"]["id"])
+    if product is None or product.company_id != company_id or not product.is_active:
         return "El producto ya no está activo."
-    material_ids = {line["material"]["id"] for line in data["lines"]}
-    active = Material.objects.filter(
-        pk__in=material_ids, company_id=batch.company_id, is_active=True
-    ).count()
-    if active != len(material_ids):
-        return "Un material de la orden ya no está activo."
-    if (
-        data.get("line")
-        and not ProductionLine.objects.filter(
-            pk=data["line"]["id"], plant_id=batch.plant_id, is_active=True
-        ).exists()
-    ):
-        return "La línea ya no está activa en la planta."
+    uom = masters.units.get(data["uom"]["id"])
+    if uom is None or not uom.is_active or uom.dimension_id != product.base_uom.dimension_id:
+        return "La unidad de la orden ya no está activa o no es compatible con el producto."
+    for row in data["lines"]:
+        material = masters.materials.get(row["material"]["id"])
+        if material is None or material.company_id != company_id or not material.is_active:
+            return "Un material de la orden ya no está activo."
+        unit = masters.units.get(row["uom"]["id"])
+        if (
+            unit is None
+            or not unit.is_active
+            or unit.dimension_id != material.base_uom.dimension_id
+        ):
+            return "La unidad de un material ya no está activa o no es compatible."
+    if data.get("line"):
+        line = masters.lines.get(data["line"]["id"])
+        if (
+            line is None
+            or line.plant_id != plant.pk
+            or not line.is_active
+            or not line.area.is_active
+        ):
+            return "La línea ya no está activa en la planta."
     return ""
 
 
-def _requirements(data: dict[str, Any]) -> list[orders.RequirementRow]:
-    materials = {
-        str(m.pk): m
-        for m in Material.objects.select_related("base_uom").filter(
-            pk__in={line["material"]["id"] for line in data["lines"]}
-        )
-    }
-    units = {
-        str(u.pk): u
-        for u in UnitOfMeasure.objects.filter(pk__in={line["uom"]["id"] for line in data["lines"]})
-    }
+def _requirements(data: dict[str, Any], masters: _Masters) -> list[orders.RequirementRow]:
     return [
         orders.RequirementRow(
-            materials[line["material"]["id"]],
+            masters.materials[line["material"]["id"]],
             Decimal(line["quantity"]),
-            units[line["uom"]["id"]],
+            masters.units[line["uom"]["id"]],
             line.get("position", ""),
             line.get("external_code", ""),
             line.get("description", ""),
@@ -683,7 +779,7 @@ def _apply(order: ProductionOrder, data: dict[str, Any]) -> None:
 
 
 def _confirm_one(
-    request: HttpRequest, batch: ImportBatch, staged: StagedOrder
+    request: HttpRequest, batch: ImportBatch, staged: StagedOrder, masters: _Masters
 ) -> tuple[str, str, ProductionOrder | None]:
     """Crea o actualiza una orden. Devuelve (resultado, mensaje, orden)."""
     data = staged.data
@@ -710,7 +806,7 @@ def _confirm_one(
             return StagedResult.REJECTED, "La orden existente cambió después del análisis.", None
         if current.status != "draft" or current.updated_at != staged.target_updated_at:
             return StagedResult.REJECTED, "La orden existente cambió después del análisis.", None
-    reason = _revalidate(staged, batch)
+    reason = _revalidate(staged, batch, masters)
     if reason:
         return StagedResult.REJECTED, reason, None
     if staged.comparison == Comparison.NEW:
@@ -732,7 +828,7 @@ def _confirm_one(
         )
         _apply(order, data)
         order.save()
-        orders.replace_requirements(order, _requirements(data), RequirementSource.IMPORT)
+        orders.replace_requirements(order, _requirements(data, masters), RequirementSource.IMPORT)
         orders.record_history(request, order, "imported", "", batch=str(batch.pk))
         orders_audit(request, Action.ORDER_CREATED, order, before={}, import_batch=str(batch.pk))
         return StagedResult.CREATED, "", order
@@ -745,7 +841,7 @@ def _confirm_one(
     current.import_batch_id = batch.pk
     current.imported_at = now
     current.updated_by = request.user  # type: ignore[assignment]
-    orders.replace_requirements(current, _requirements(data), RequirementSource.IMPORT)
+    orders.replace_requirements(current, _requirements(data, masters), RequirementSource.IMPORT)
     orders.refresh_content(current)
     current.save()
     orders.record_history(request, current, "reimported", current.status, batch=str(batch.pk))
@@ -773,6 +869,7 @@ def confirm(request: HttpRequest, access: ImportsAccess, batch: ImportBatch) -> 
                 code="dual_control_required",
             )
         staged_orders = list(batch.orders.order_by("source_row", "external_no"))
+        masters = _lock_masters(batch, staged_orders)
         atomic = batch.mode == "atomic"
         results: dict[str, int] = {r: 0 for r in ("created", "updated", "skipped", "rejected")}
         messages: list[ImportMessage] = []
@@ -794,7 +891,7 @@ def confirm(request: HttpRequest, access: ImportsAccess, batch: ImportBatch) -> 
                         continue
                     try:
                         with transaction.atomic():
-                            result, message, order = _confirm_one(request, batch, staged)
+                            result, message, order = _confirm_one(request, batch, staged, masters)
                             if result == StagedResult.REJECTED:
                                 raise _Rollback(message)
                     except _Rollback as error:

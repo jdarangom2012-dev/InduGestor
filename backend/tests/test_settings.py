@@ -73,6 +73,17 @@ def test_produccion_exige_clave_de_importacion() -> None:
     assert "IMPORT_FILES_KEY" in result.stderr
 
 
+@pytest.mark.parametrize(
+    "key",
+    ["no-es-base64!", base64.b64encode(b"corta").decode(), base64.b64encode(b"x" * 33).decode()],
+)
+def test_clave_de_importacion_invalida_impide_arrancar(key: str) -> None:
+    for environment in ("production", "development"):
+        result = load_settings(IMPORT_FILES_KEY=key, APP_ENV=environment)
+        assert result.returncode != 0
+        assert "IMPORT_FILES_KEY" in result.stderr
+
+
 def test_entorno_desconocido_se_rechaza() -> None:
     result = load_settings(APP_ENV="demo")
     assert result.returncode != 0

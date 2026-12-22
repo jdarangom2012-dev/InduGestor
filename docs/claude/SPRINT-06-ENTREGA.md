@@ -84,6 +84,12 @@
 | Modo parcial; líneas duplicadas y la misma posición en otro lote | `test_partial_mode_imports_valid_orders`, `test_duplicate_lines_and_same_position_other_lot` |
 | Reenvío cambiado actualiza un borrador y es conflicto si ya está planeada | `test_changed_resend_updates_draft_and_conflicts_when_planned` |
 | Confirmaciones concurrentes sin duplicar órdenes | `test_concurrent_confirmations_do_not_duplicate_orders` |
+| Confirmación con maestros bloqueados: una desactivación espera o se ve, en los dos órdenes | `test_deactivation_waits_for_running_confirmation`, `test_confirmation_waits_and_sees_committed_deactivation` (producto, material, unidad, línea) |
+| Se confirman los códigos resueltos en la vista previa | `test_confirmation_uses_codes_resolved_in_preview` |
+| Relaciones entre empresas o lotes rechazadas por PostgreSQL (create, bulk_create, update, SQL) | `test_postgresql_rejects_foreign_relations` (57 casos) |
+| Las 0003 se aplican sobre datos creados con el esquema de `main` | `test_composite_relations_apply_over_existing_data` |
+| Cupos de análisis por empresa (409 sin espera, aislamiento, liberación tras error) y frecuencia por usuario (429) | `test_imports_upload_limits.py` |
+| Clave de importación inválida impide arrancar | `test_clave_de_importacion_invalida_impide_arrancar` |
 | Cifrado de originales | `test_originals_are_encrypted` |
 | Aislamiento y permisos (operario 403, empresa B 400/404) | `test_scope_and_permissions`, `test_pairing_and_permissions`, `test_json_profile_of_another_company` |
 | Seeds idempotentes; la demostración se importa de punta a punta | `test_demo_is_idempotent_and_imports_end_to_end`, `test_demo_requires_previous_seeds_and_is_blocked_in_production` |
@@ -112,7 +118,13 @@
    - Al enlazarla se calcula la desviación, pero sus componentes no se reemplazan.
 6. **Hash de contenido de la orden**: excluye la fila de origen, así un reenvío idéntico desde otra fila es «sin cambios».
 7. **Duplicado de archivo**: el SHA-256 se compara solo con lotes en vista previa o completados. Un lote con errores, cancelado o vencido no bloquea.
-8. **Análisis síncrono** dentro de los límites del perfil y de `ORDER_IMPORT_MAX_*`. No hay worker en este sprint.
+8. **Análisis síncrono** dentro de los límites del perfil y de `ORDER_IMPORT_MAX_*`. No hay worker en este sprint. Control de concurrencia (revisión 1):
+   - **Cupos por empresa**: `ORDER_IMPORT_MAX_CONCURRENT`, 2 por omisión. Cada análisis toma un bloqueo consultivo de transacción con `pg_try_advisory_xact_lock`, que no espera.
+   - **Sin cupo**: responde 409 `import_in_progress` al instante.
+   - **Liberación**: el cupo se libera al terminar la transacción, también si el análisis falla.
+   - **Aislamiento**: los cupos de una empresa no afectan a otra.
+   - **Frecuencia por usuario**: `import_upload`, 10/min (`IMPORT_UPLOAD_THROTTLE_RATE`). Al superarla responde 429; consultar no cuenta.
+   - **Fuera de la transacción**: los archivos se leen, se validan y se les calcula el SHA-256 antes de abrirla, así que durante la lectura no hay bloqueos ni conexión ocupada.
 9. **Rutas del perfil**:
    - En XML son relativas a la raíz, y `@atributo` lee un atributo.
    - Por omisión, producto y material se resuelven con los códigos alternos del catálogo. Unidad, planta, línea y tipo de orden se resuelven con equivalencias.
@@ -120,7 +132,8 @@
    - Una fila es un registro; no se admiten campos entre comillas con saltos de línea.
 10. **Control dual de importación** (política de la empresa, desactivado por omisión): quien cargó y confirma recibe 409 `dual_control_required`.
 11. **Clave de cifrado**:
-    - `IMPORT_FILES_KEY` es obligatoria en producción.
+    - `IMPORT_FILES_KEY` es obligatoria en producción. Se valida al arrancar: una clave que no esté en Base64 o que no tenga 32 bytes impide iniciar en cualquier entorno.
+    - Cambiar la clave deja ilegibles los originales ya guardados. Ver la deuda en la sección 8.
     - En desarrollo y pruebas se deriva de `SECRET_KEY`.
     - El AAD liga cada archivo a su empresa y su hash.
 12. **Seed `seed_orders_demo`** (solo fuera de producción):
@@ -128,13 +141,23 @@
     - Crea el usuario `planificador.a`, con contraseña de `DEMO_USER_PASSWORD`.
     - No aprueba nada ni crea destinos ni órdenes.
 13. **Bloqueos `FOR UPDATE`** limitados a la tabla propia (`of=self`). Corrige la activación de secuencias, que fallaba con la planta nula del alcance empresa.
+14. **Confirmación frente a cambios de maestros** (revisión 1):
+    - Antes de escribir, la confirmación bloquea con `FOR UPDATE` los maestros que usa el lote, en orden fijo: planta, áreas, líneas, unidades, productos y materiales, cada grupo por clave. La organización también bloquea la planta antes que sus líneas, y el catálogo bloquea una fila por operación, así que no hay ciclos.
+    - Con los maestros bloqueados, revalida:
+      - Planta activa.
+      - Producto y materiales activos y de la empresa.
+      - Unidades activas y de la misma dimensión que la unidad base del producto o material.
+      - Línea activa, de la planta y con su área activa.
+    - Usa los identificadores resueltos en la vista previa: una equivalencia o un código alterno que cambie después no se vuelve a aplicar.
+    - Prueba: `test_imports_confirm_locks.py`, con 9 casos (producto, material, unidad y línea en los dos órdenes posibles, y los códigos resueltos).
+15. **Límite de inicios de sesión en las E2E**: la CI falló por el límite de 20 inicios de sesión por minuto e IP. Ahora el límite es configurable (`LOGIN_THROTTLE_RATE`), solo la CI y `e2e/local.mjs` lo suben, y el valor por omisión sigue siendo 20/min.
 
 ## 4. Archivos
 
 **Backend**
 - `backend/apps/orders/`: modelos, `access.py`, `numbering.py`, `services.py`, `serializers.py`, `views.py`, `urls.py`, `audit.py`, seeds.
 - `backend/apps/imports/`: modelos, `definition.py`, `safe_regex.py`, `readers/`, `transforms.py`, `pipeline.py`, `storage.py`, `services.py`, `serializers.py`, `views.py`, `urls.py`, `purge_import_files`.
-- Migraciones: `orders.0001`, `orders.0002_integrity`, `imports.0001`, `imports.0002_integrity` y `audit.0010_orders_imports_actions`.
+- Migraciones: `orders.0001`, `orders.0002_integrity`, `orders.0003_composite_relations`, `imports.0001`, `imports.0002_integrity`, `imports.0003_composite_relations` y `audit.0010_orders_imports_actions`.
 - Cambios pequeños en `config/settings.py`, `config/urls.py`, `security/authz.py`, `accounts/serializers.py`, `audit/models.py` y `.env.example`.
 - Dependencia nueva: `cryptography`.
 
@@ -149,13 +172,14 @@
 - La CI y `e2e/local.mjs` cargan `seed_orders_demo`.
 
 **Documentación**
-- `docs/openapi/openapi-v1.yaml` (0.7.0, 44 rutas nuevas) y este informe.
+- `docs/openapi/openapi-v1.yaml` (0.7.1, 44 rutas nuevas) y este informe.
 
 ## 5. Integridad en PostgreSQL
 
 **Órdenes**
 - Número único por empresa + planta. Externo único por empresa + sistema + número.
-- Claves compuestas con la empresa en todas las relaciones.
+- Claves compuestas con la empresa en producto, receta, planta, padre y secuencia. El lote de importación de la orden también es de su empresa.
+- Una secuencia de planta solo numera órdenes de esa planta (disparador `ord_order_sequence_guard`).
 - Formato del número, cantidades positivas, prioridad 1–9 y fechas en orden.
 - Una orden programada tiene fechas; una liberada tiene línea, fechas y receta.
 - Disparadores:
@@ -175,11 +199,17 @@
 **Bandeja de salida**
 - Estados `pending` o `cancelled`, con un solo pendiente por orden.
 - Contenido inmutable y SHA-256 válido.
+- El mensaje es de la misma planta que su orden (`ord_outbox_order_same_plant_fk`).
 
 **Importación**
 - Versión de perfil nueva en borrador; aprobada o retirada inmutable; transiciones válidas.
 - Mensajes de solo inserción.
-- Claves compuestas con la empresa en lotes, archivos, staging y equivalencias.
+- Claves compuestas con la empresa en lotes, archivos, staging, originales cifrados y lotes de reproceso.
+- Claves compuestas con el **lote**: un archivo, una orden en staging, un componente o un mensaje no se enlaza con otro lote, aunque sea de la misma empresa.
+- La orden existente y la resultante de una orden en staging son de la misma empresa.
+- Un clon de versión es del mismo perfil.
+- Una equivalencia apunta a una unidad existente, o a una planta o línea de su empresa (disparador `imp_map_target_guard`).
+- Las pruebas de `test_orders_imports_relations.py` intentan romper cada relación con `create`, `bulk_create`, `update` y SQL directo: 57 casos, y PostgreSQL los rechaza todos.
 
 ## 6. Matriz de permisos
 
@@ -207,4 +237,5 @@ Ejecución local en Windows con PostgreSQL 16 (Docker):
 
 - El análisis síncrono basta para los límites actuales (10 MB, 50 000 filas, 30 s). Volúmenes mayores necesitan el worker previsto en el ADR-0004.
 - La clave derivada de `SECRET_KEY` fuera de producción implica que rotar `SECRET_KEY` deja ilegibles los originales de desarrollo.
+- **Deuda antes del primer despliegue productivo**: un llavero de claves por `key_id` (cada original guarda el identificador de su clave) y un procedimiento de rotación que vuelva a cifrar o conserve las claves anteriores. Hoy, cambiar `IMPORT_FILES_KEY` deja ilegibles los originales guardados. Los lotes y órdenes no se pierden; solo se pierde la descarga del original.
 - La transmisión, los acuses y la base o esquema de intercambio con el SCADA quedan para el sprint del adaptador. El contrato y la bandeja de salida no deberían cambiar.

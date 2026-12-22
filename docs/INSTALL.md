@@ -162,6 +162,7 @@ Contrato: [`docs/openapi/openapi-v1.yaml`](openapi/openapi-v1.yaml). Todas las r
 | `CATALOG_EXPORT_MAX_ROWS` | `10000` | Filas máximas por exportación CSV de materiales o productos |
 | `IMPORT_FILES_KEY` | (derivada de `DJANGO_SECRET_KEY` fuera de producción) | 32 bytes en base64 para cifrar los archivos de importación de órdenes (AES-256-GCM). Obligatoria en producción; nunca en Git |
 | `ORDER_IMPORT_MAX_FILE_BYTES` / `ORDER_IMPORT_MAX_ROWS` / `ORDER_IMPORT_MAX_SECONDS` | `10485760` / `50000` / `30` | Topes de la importación de órdenes que ningún perfil puede superar |
+| `LOGIN_THROTTLE_RATE` | `20/min` | Intentos de inicio de sesión por IP. Solo las E2E lo suben; no lo cambies en producción |
 
 ## Acceso a `ready` y `meta` detrás de un proxy
 

@@ -19,6 +19,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.audit.views import safe_cell
 from apps.catalog.serializers import DecimalJSONParser
@@ -467,6 +468,14 @@ class BatchViewSet(ImportsViewSet):
     def respond(self, batch: ImportBatch, code: int = status.HTTP_200_OK) -> Response:
         fresh = self.find(self.base_queryset(), str(batch.pk))
         return Response(batch_data(fresh, self.access, detail=True), status=code)
+
+    # Solo la carga tiene límite de frecuencia por usuario (``import_upload``).
+    throttle_scope = "import_upload"
+
+    def get_throttles(self) -> list[Any]:
+        if self.action == "create":
+            return [ScopedRateThrottle()]
+        return super().get_throttles()
 
     def create(self, request: Request) -> Response:
         if not self.access.authz.has_perm(perms.UPLOAD):

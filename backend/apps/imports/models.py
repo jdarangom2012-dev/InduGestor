@@ -243,6 +243,7 @@ class ImportProfileVersion(ImportsModel):
         constraints = [
             models.UniqueConstraint(fields=["profile", "version_no"], name="imp_pver_no_uniq"),
             models.UniqueConstraint(fields=["id", "company"], name="imp_pver_id_company_uniq"),
+            models.UniqueConstraint(fields=["id", "profile"], name="imp_pver_id_profile_uniq"),
             _choices("imp_pver_status_valid", "status", ProfileVersionStatus),
             models.CheckConstraint(
                 condition=Q(status="draft")
@@ -311,6 +312,7 @@ class StoredFile(UUIDModel):
         verbose_name_plural = "archivos almacenados"
         default_permissions = ()
         constraints = [
+            models.UniqueConstraint(fields=["id", "company"], name="imp_store_id_company_uniq"),
             models.CheckConstraint(
                 condition=Q(sha256__regex=r"^[0-9a-f]{64}$"), name="imp_store_sha_valid"
             ),
@@ -400,6 +402,7 @@ class ImportFile(UUIDModel):
         default_permissions = ()
         constraints = [
             models.UniqueConstraint(fields=["batch", "role"], name="imp_file_role_uniq"),
+            models.UniqueConstraint(fields=["id", "batch"], name="imp_file_id_batch_uniq"),
             _choices("imp_file_role_valid", "role", FileRole),
             models.CheckConstraint(
                 condition=Q(sha256__regex=r"^[0-9a-f]{64}$"), name="imp_file_sha_valid"
@@ -445,6 +448,7 @@ class StagedOrder(UUIDModel):
         ordering = ["batch", "source_row", "external_no"]
         default_permissions = ()
         constraints = [
+            models.UniqueConstraint(fields=["id", "batch"], name="imp_staged_id_batch_uniq"),
             _choices("imp_staged_status_valid", "status", StagedStatus),
             models.UniqueConstraint(
                 fields=["batch", "external_no"],
