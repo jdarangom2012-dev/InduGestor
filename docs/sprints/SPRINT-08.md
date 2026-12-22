@@ -90,6 +90,19 @@ Incluir unitarias, API, integración, permisos negativos, concurrencia cuando ap
 
 La demostración debe partir de datos semilla documentados y entregar evidencia de pruebas.
 
+## Ajustes de la matriz funcional (ADR-0005)
+
+- **Ubicaciones de proceso**: una `StorageLocation` puede enlazar un recipiente del Sprint 04 y declarar un material asignado opcional, con una marca que obliga a recibir solo ese material. El nivel es el saldo de la ubicación; no se guarda aparte.
+- La capacidad del recipiente limita el saldo. Superarla responde `409 location_over_capacity`, salvo ajuste supervisado con motivo.
+- **Rutas lógicas**: `TransferRoute` con ubicación de origen, de destino y estado habilitado. Un traslado solo usa rutas habilitadas cuando la planta lo exige. Las rutas no guardan tags ni bits; su ejecución física es de HMI Lite o del SCADA.
+- **Componente sin ubicación**: al liberar una orden en una línea que dosifica desde ubicaciones, se avisa cada componente sin ubicación de proceso con su material. Es aviso, no bloqueo, salvo que la política de la empresa lo exija.
+- **Vaciado forzado y cortes**: son ajustes con motivo y supervisor, mediante contramovimiento.
+- **Propietario del material (maquila)**: `InventoryLot` y `InventoryBalance` admiten un tercero propietario opcional del Sprint 03. Un consumo no mezcla materiales de distintos propietarios salvo excepción autorizada.
+- **Estaciones de dosificación**: el consumo puede indicar el tipo de estación configurable por empresa (por ejemplo macros, micros o líquidos) para conciliar por estación.
+- **Consumo por bache**: en líneas por baches, el consumo puede llevar el `cycle_no` del Sprint 07 y la conciliación teórico-real se muestra por bache y por lote.
+- **Códigos de barras**: la recepción, el consumo y la terminal aceptan escanear la etiqueta del lote como alternativa a escribir el código. Un código desconocido responde `400` neutral.
+- Pruebas: capacidad excedida, ruta deshabilitada, aviso de componente sin ubicación, propietario mezclado, conciliación por bache y escaneo de lote válido, desconocido y de otra empresa.
+
 ## Fuera de alcance
 
 - Valoración contable y costeo.
