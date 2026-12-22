@@ -83,7 +83,7 @@
 | Perfil inseguro o desconocido rechazado; versión aprobada inmutable | `test_definition_rejects_unsafe_or_unknown`, `test_definition_rejects_free_expressions`, `test_approved_version_is_immutable` |
 | Modo parcial; líneas duplicadas y la misma posición en otro lote | `test_partial_mode_imports_valid_orders`, `test_duplicate_lines_and_same_position_other_lot` |
 | Reenvío cambiado actualiza un borrador y es conflicto si ya está planeada | `test_changed_resend_updates_draft_and_conflicts_when_planned` |
-| Confirmaciones concurrentes sin duplicar órdenes | `test_concurrent_confirmations_do_not_duplicate_orders` |
+| Confirmaciones concurrentes sin duplicar órdenes (la segunda espera los bloqueos y omite las órdenes idénticas) | `test_concurrent_confirmations_do_not_duplicate_orders` |
 | Confirmación con maestros bloqueados: una desactivación espera o se ve, en los dos órdenes | `test_deactivation_waits_for_running_confirmation`, `test_confirmation_waits_and_sees_committed_deactivation` (producto, material, unidad, línea) |
 | Se confirman los códigos resueltos en la vista previa | `test_confirmation_uses_codes_resolved_in_preview` |
 | Relaciones entre empresas o lotes rechazadas por PostgreSQL (create, bulk_create, update, SQL) | `test_postgresql_rejects_foreign_relations` (57 casos) |

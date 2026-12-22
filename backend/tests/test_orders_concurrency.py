@@ -117,8 +117,11 @@ def test_concurrent_confirmations_do_not_duplicate_orders(org: dict[str, Any]) -
 
     waited, outcome = run_pair(first, second)
     assert waited, "la segunda confirmación debió esperar a la primera"
-    # Una crea y la otra termina en conflicto (atómica: revierte todo y queda fallida).
-    assert outcome == {"result": "failed"}
+    # La segunda espera los bloqueos de maestros; al seguir ve las órdenes ya creadas
+    # con el mismo contenido y las omite, sin duplicarlas.
+    assert outcome == {"result": "completed"}
     assert ProductionOrder.objects.count() == 2
     second_batch = ImportBatch.objects.get(pk=batches[1].pk)
-    assert second_batch.failure_code == "confirm_conflict"
+    assert set(second_batch.orders.values_list("result", flat=True)) == {"skipped"}
+    first_orders = set(ProductionOrder.objects.values_list("pk", flat=True))
+    assert set(second_batch.orders.values_list("result_order_id", flat=True)) == first_orders
