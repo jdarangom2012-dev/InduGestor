@@ -160,6 +160,8 @@ Contrato: [`docs/openapi/openapi-v1.yaml`](openapi/openapi-v1.yaml). Todas las r
 | `BACKEND_PORT` | `8000` | Puerto publicado del backend en Compose |
 | `CATALOG_IMPORT_TTL_HOURS` | `24` | Horas que una importación validada puede ejecutarse; luego vence |
 | `CATALOG_EXPORT_MAX_ROWS` | `10000` | Filas máximas por exportación CSV de materiales o productos |
+| `IMPORT_FILES_KEY` | (derivada de `DJANGO_SECRET_KEY` fuera de producción) | 32 bytes en base64 para cifrar los archivos de importación de órdenes (AES-256-GCM). Obligatoria en producción; nunca en Git |
+| `ORDER_IMPORT_MAX_FILE_BYTES` / `ORDER_IMPORT_MAX_ROWS` / `ORDER_IMPORT_MAX_SECONDS` | `10485760` / `50000` / `30` | Topes de la importación de órdenes que ningún perfil puede superar |
 
 ## Acceso a `ready` y `meta` detrás de un proxy
 

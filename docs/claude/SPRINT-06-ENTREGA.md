@@ -193,7 +193,15 @@
 
 ## 7. Comandos y resultados
 
-Ver la sección 7 del PR: se completa con la ejecución final.
+Ejecución local en Windows con PostgreSQL 16 (Docker):
+
+- `pytest` completo, repartido en 6 bases: 587 aprobadas, 3 omitidas y 5 fallos en pruebas antiguas. Los 5 se corrigieron:
+  - `test_settings.py`: producción ahora exige `IMPORT_FILES_KEY`, y la prueba la incluye. Hay una prueba nueva que exige la clave.
+  - Migraciones de recetas y de velocidad de rotación: al revertir recetas también se revierten órdenes e importación. El ayudante `migrate()` ahora toma el último nodo aplicado de cada app.
+  - Las 23 pruebas de esos archivos pasan tras el cambio.
+- `ruff check` y `ruff format --check`: sin observaciones. `makemigrations --check`: sin cambios. `check_secrets.py`: sin secretos.
+- Frontend: `tsc` limpio, Vitest 107/107 en 11 archivos, `npm run build` correcto.
+- E2E en Chrome real: 19/19, incluidas las 3 nuevas de `orders.spec.ts`.
 
 ## 8. Riesgos y deuda
 

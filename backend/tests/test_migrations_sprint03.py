@@ -24,11 +24,22 @@ def migrate(targets: list[Any]) -> Any:
     executor.migrate(targets)
     executor.loader.build_graph()
     pinned = {app: name for app, name in targets}
-    nodes = [
-        (app, pinned[app]) if app in pinned else (app, name)
-        for app, name in executor.loader.graph.leaf_nodes()
-        if pinned.get(app, name) is not None
-    ]
+    graph = executor.loader.graph
+    applied = set(executor.loader.applied_migrations)
+    nodes = []
+    for app, name in graph.leaf_nodes():
+        if app in pinned:
+            if pinned[app] is not None:
+                nodes.append((app, pinned[app]))
+            continue
+        # Revertir una app también revierte las que dependen de ella (p. ej. recipes → orders):
+        # su estado es el último nodo aplicado, o ninguno.
+        done = [node for node in applied if node[0] == app]
+        if (app, name) in applied or not done:
+            if (app, name) in applied:
+                nodes.append((app, name))
+            continue
+        nodes.append(max(done, key=lambda node: len(graph.forwards_plan(node))))
     return executor.loader.project_state(nodes).apps
 
 
