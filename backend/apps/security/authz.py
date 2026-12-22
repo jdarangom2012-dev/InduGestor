@@ -57,6 +57,13 @@ COMPANY_LEVEL_PERMS = frozenset(
         "recipes.obsolete",
         "recipes.manage_types",
         "recipes.manage_policy",
+        # Sprint 06: la numeración puede ser corporativa; perfiles, equivalencias y política de
+        # importación son de la empresa. Órdenes, planeación y lotes se aplican por planta.
+        "orders.manage_sequences",
+        "imports.manage_profiles",
+        "imports.approve_profiles",
+        "imports.manage_code_mappings",
+        "imports.manage_policy",
     }
 )
 # Crear empresas no tiene alcance previo: reservado al superusuario.
@@ -264,7 +271,15 @@ SECURITY_PERMS = (
     PERM_REVOKE_SESSIONS,
 )
 # Aplicaciones cuyos permisos se pueden incluir en un rol (catálogo de la matriz).
-ASSIGNABLE_APPS = ("organization", "security", "catalog", "assets", "recipes")
+ASSIGNABLE_APPS = (
+    "organization",
+    "security",
+    "catalog",
+    "assets",
+    "recipes",
+    "orders",
+    "imports",
+)
 
 
 class Denied(Exception):
