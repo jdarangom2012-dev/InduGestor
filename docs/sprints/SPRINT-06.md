@@ -79,6 +79,7 @@ Cada endpoint debe documentar solicitud, respuesta, permisos, códigos de error,
 
 - Para orden manual, numero generado transaccionalmente por una secuencia configurable. El valor inicial recomendado es alcance por planta, prefijo `OPM-`, relleno de 5 y sin reinicio. No se codifica el año salvo configuracion expresa.
 - El numero interno es unico por empresa + planta + `order_no` (restriccion unica en PostgreSQL). Con secuencias por planta, `OPM-00001` puede existir en varias plantas de la misma empresa; la orden se identifica globalmente por su UUID publico y en pantalla siempre junto a su planta. Si una empresa necesita numeracion corporativa, configura una secuencia de alcance empresa y sus numeros no se repiten entre plantas.
+- Cambio de secuencias: cada planta tiene exactamente una secuencia efectiva para ordenes (la propia o la corporativa) y nunca consume ambas. Activar, reemplazar o pasar de una secuencia de planta a una corporativa, o al contrario, valida dentro de la misma transaccion que los proximos numeros no colisionen con ordenes existentes de las plantas afectadas; si hay riesgo de colision responde `409` y exige cambiar el prefijo, el siguiente valor o la configuracion. Una secuencia que ya emitio numeros no permite modificar su alcance, prefijo, relleno ni regla de reinicio: se retira y se clona o se crea otra. El cambio es transaccional, bloquea las secuencias y plantas afectadas para que dos activaciones concurrentes no dejen dos secuencias efectivas, y se audita con motivo. Retirar una secuencia no altera ni renumera ordenes historicas.
 - Una orden importada conserva el numero externo y recibe ademas numero interno. La unicidad externa es empresa + sistema de origen + numero externo.
 - Solo receta aprobada y vigente puede liberarse.
 - Una orden importada puede quedar en borrador sin receta; antes de liberar debe enlazar una version aprobada y vigente.
@@ -102,7 +103,7 @@ Cada endpoint debe documentar solicitud, respuesta, permisos, códigos de error,
 
 ## Permisos y auditoría
 
-- orders.view/create/edit/release/hold/cancel/reschedule/split; imports.view/upload/confirm; import_profiles.view/manage/approve; code_mappings.manage; order_sequences.manage.
+- orders.view/create/edit/release/hold/cancel/reschedule/split; imports.view/upload/confirm; import_profiles.view/manage/approve; code_mappings.manage; order_sequences.manage (activar, retirar y clonar secuencias, con motivo).
 - Planificador trabaja en plantas asignadas; operador no modifica planificación.
 - Liberación y cancelación quedan auditadas.
 
@@ -111,6 +112,7 @@ Registrar actor o fuente, contexto, acción, entidad, estado anterior/posterior 
 ## Pruebas obligatorias
 
 - Consecutivos bajo concurrencia; el mismo `order_no` en dos plantas de una empresa es valido y en la misma planta lo rechaza PostgreSQL; una secuencia de alcance empresa no repite numeros entre plantas.
+- Transicion de secuencias: cambio de planta a corporativa (y al contrario) sin colision; `409` cuando el nuevo espacio de numeracion colisiona con ordenes existentes; inmutabilidad de alcance, prefijo, relleno y reinicio en una secuencia ya utilizada; ordenes historicas con su numero intacto tras retirar la secuencia; dos activaciones concurrentes dejan una sola secuencia efectiva por planta.
 - Máquina de estados y transiciones inválidas.
 - Vigencia de receta y snapshot de requerimientos.
 - División y redondeo de cantidades.
