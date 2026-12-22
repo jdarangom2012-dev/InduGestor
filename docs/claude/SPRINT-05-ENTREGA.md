@@ -45,6 +45,7 @@ Recetas, fórmulas y control de versiones. Rama `claude/sprint-05-recetas`, crea
 | Alcance de planta: solo aprobadas y obsoletas de recetas activas; sin escritura | `test_plant_scope_sees_only_published_and_active`, `test_plant_assignment_cannot_write` |
 | Rechazos auditados | `test_denials_are_audited` |
 | Seeds idempotentes, sin aprobaciones automáticas | `test_recipes_seed.py` |
+| Migraciones reversibles y sobre el Sprint 04 | `test_migrations_recipes.py`, `test_migrations_rotational_speed.py` |
 | OpenAPI igual a la implementación | `test_openapi.py` |
 | Pantallas, filtros en la URL, estados y permisos | `recipes.test.tsx` (13 pruebas) |
 | Demostración en navegador real | `e2e/recipes.spec.ts` (3 pasos) |
@@ -93,7 +94,15 @@ Interpretaciones propias, para revisar:
 
 ## 7. Comandos y resultados
 
-Los resultados finales están en la descripción del PR.
+| Comando | Resultado |
+| --- | --- |
+| `pytest` (suite completa, 6 bases con `--create-db`) | 537 correctas, 3 omitidas; la única falla (reversión de `catalog.0005`) se corrigió con la dependencia de `recipes.0001` y las 12 pruebas de migración pasan |
+| `ruff check .` y `ruff format --check .` | Sin errores |
+| `python manage.py makemigrations --check --dry-run` | Sin cambios |
+| `npm run typecheck`, `npm test`, `npm run build` | Sin errores; Vitest 97/97 |
+| `npm run e2e` (todas las especificaciones, base desechable) | 17/17, incluidas las 3 de recetas |
+| `python scripts/check_secrets.py` | Sin secretos |
+| Contrato OpenAPI (`test_openapi.py` y referencias) | Correcto, 0.6.0 |
 
 ## 8. Riesgos y deuda
 

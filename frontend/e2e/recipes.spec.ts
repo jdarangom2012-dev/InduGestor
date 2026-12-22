@@ -48,7 +48,10 @@ async function editComponents(page: Page, lines: [string, string, boolean][]) {
   }
   for (const [index, [material, quantity, balance]] of lines.entries()) {
     const n = index + 1;
-    await dialog.getByLabel(`Material de la línea ${n}`).selectOption({ label: material });
+    // Con más de 100 materiales (otras pruebas importan cientos) el selector ofrece búsqueda.
+    const search = dialog.getByLabel(`Buscar material de la línea ${n}`, { exact: true });
+    if (await search.count()) await search.fill(material.split(" · ")[0]);
+    await dialog.getByLabel(`Material de la línea ${n}`, { exact: true }).selectOption({ label: material });
     await dialog.getByLabel(`Cantidad de la línea ${n}`).fill(quantity);
     await dialog.getByLabel(`Unidad de la línea ${n}`).selectOption({ label: "kg" });
     await dialog.getByLabel(`Tolerancia superior de la línea ${n}`).fill("1");
