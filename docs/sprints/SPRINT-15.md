@@ -88,6 +88,16 @@ Añadir pruebas unitarias, integración, contrato, permisos negativos, regresió
 - Recibir evento SCADA ficticio.
 - Mostrar trazabilidad de extremo a extremo por correlation_id.
 
+## Decisión de arquitectura vigente (ADR-0004, 2026-12-22)
+
+Se agrega sin quitar el contenido anterior:
+
+- PostgreSQL es la única base transaccional de InduGestor; SQL Server, Oracle, SAP y otros motores son sistemas externos.
+- Los conectores API, ODBC, SFTP o middleware reutilizan el pipeline de archivos y staging del Sprint 06: el conector obtiene los datos y el staging aplica perfil, mapeos, validación, idempotencia y auditoría.
+- Conexiones SQL externas: solo lectura, mediante vistas o procedimientos permitidos; secretos fuera de Git (`secret_ref`) y cifrados; conexión cifrada; límites de filas, tamaño y frecuencia; timeouts; idempotencia; auditoría de cada ejecución. Se ejecutan en workers, nunca dentro de solicitudes HTTP.
+- Escribir hacia un ERP se hace por API, archivos o middleware del cliente, nunca en sus tablas.
+- HMI Lite no se conecta al ERP.
+
 ## Fuera de alcance
 
 - Conectores certificados para cada ERP comercial.

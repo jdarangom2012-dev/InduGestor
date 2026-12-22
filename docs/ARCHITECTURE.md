@@ -18,7 +18,7 @@ Usuarios -> React -> Django API -> PostgreSQL
 - Django: autenticación, autorización, reglas MES, auditoría y API.
 - React + TypeScript: interfaz web adaptable.
 - Tailwind CSS: sistema visual y componentes.
-- PostgreSQL: fuente central de verdad.
+- PostgreSQL: fuente central de verdad y única base transaccional ([ADR-0004](ADR/0004-postgresql-unica-base-transaccional.md)). SQL Server, Oracle, SAP y otros motores son sistemas externos.
 - Redis: caché, coordinación y trabajos asíncronos; no es fuente de verdad.
 - Worker asíncrono: reportes, importaciones, notificaciones y tareas prolongadas.
 - WebSocket/SSE: actualización de paneles en tiempo real cuando sea necesario.
@@ -49,6 +49,8 @@ El PLC conserva secuencias, PID, interlocks, paradas de emergencia y cualquier f
 - React no accede directamente al PLC.
 - Django no ejecuta ciclos de lectura PLC dentro de peticiones HTTP.
 - HMI Lite no escribe directamente en tablas internas del MES.
+- HMI Lite no se conecta al ERP.
+- Los sistemas externos entran por el pipeline de importación con staging (archivos en el Sprint 06; API, ODBC, SFTP o middleware en el Sprint 15). Las conexiones SQL externas son de solo lectura, a vistas o procedimientos permitidos, y corren en workers, nunca dentro de una solicitud HTTP ([ADR-0004](ADR/0004-postgresql-unica-base-transaccional.md)).
 - Las escrituras PLC están deshabilitadas por defecto y requieren lista blanca, permisos y auditoría.
 - Agregar un tag de un protocolo existente es configuración; agregar un protocolo nuevo requiere un adaptador.
 

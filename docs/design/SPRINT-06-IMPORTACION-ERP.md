@@ -10,6 +10,14 @@ Decisión arquitectónica del 2026-12-22:
 - **Sprint 06:** órdenes de producción, creación manual, consecutivos configurables e importación **manual** mediante perfiles TXT, CSV, JSON y XML.
 - **Sprint 15:** conectores ERP automáticos (API, SFTP, carpetas vigiladas) y operación programada.
 
+Decisión del 2026-12-22 ([ADR-0004](../ADR/0004-postgresql-unica-base-transaccional.md)):
+
+- PostgreSQL es la única base transaccional de InduGestor. SQL Server, Oracle, SAP y otros motores son sistemas externos.
+- El Sprint 06 implementa archivos y staging. El Sprint 15 reutiliza ese mismo pipeline (perfil, staging, mapeos, validación, idempotencia y auditoría) para conectores API, ODBC, SFTP o middleware: el conector solo obtiene los datos.
+- Las conexiones SQL externas son de solo lectura, mediante vistas o procedimientos permitidos, con secretos fuera de Git, cifrado, límites, timeouts, idempotencia y auditoría, y se ejecutan en workers, nunca dentro de solicitudes HTTP.
+- HMI Lite no se conecta al ERP.
+- El Sprint 06 no agrega drivers ODBC ni código de SQL Server.
+
 Una orden del Sprint 06 referenciará una versión inmutable de receta del Sprint 05 y guardará como snapshot los componentes recibidos, aunque difieran de la receta. Los componentes de AMAT son los componentes planificados de cada orden, no una receta maestra.
 
 Este documento parte de dos archivos reales del ERP de un cliente piloto: `AORD` (cabeceras de órdenes) y `AMAT` (componentes). Se analizaron solo por su estructura. Los archivos y sus datos no se guardan en Git; aquí los valores literales del cliente se describen por su forma, y los códigos constantes se nombran C1 a C4.
@@ -218,4 +226,4 @@ Se agrega al Sprint 06 vigente, sin quitar su contenido:
 - **API:** `/api/v1/import-profiles/` CRUD con versiones, prueba, aprobación y retiro; `/api/v1/code-mappings/`; `POST /api/v1/imports/` (multipart), consulta de órdenes y mensajes del lote, `confirm`, `cancel`, `report.csv`.
 - **Reglas:** las de la sección 5.
 - **Pruebas:** lectura de cada formato con codificaciones y separadores distintos; cabecera y detalle separados y archivo único; huérfanos; cada transformación y validación; vista previa sin escrituras; confirmación atómica y parcial con rollback; duplicados de archivo, orden y línea; reproceso idempotente; concurrencia de confirmaciones y del consecutivo; aislamiento, permisos y auditoría; un caso con la forma de AORD/AMAT con datos ficticios y otro CSV o JSON de una segunda empresa ficticia.
-- **Fuera de alcance:** conectores automáticos (Sprint 15); crear o modificar recetas desde una importación; envío al PLC.
+- **Fuera de alcance:** conectores automáticos (Sprint 15), drivers ODBC y código de SQL Server u otros motores externos ([ADR-0004](../ADR/0004-postgresql-unica-base-transaccional.md)); crear o modificar recetas desde una importación; envío al PLC.
