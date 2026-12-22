@@ -152,11 +152,12 @@ jobs:
           python manage.py seed_catalog_demo
           DEMO_USER_PASSWORD="$E2E_DEMO_PASSWORD" python manage.py seed_assets_demo
           DEMO_USER_PASSWORD="$E2E_DEMO_PASSWORD" python manage.py seed_recipes_demo
+          DEMO_USER_PASSWORD="$E2E_DEMO_PASSWORD" python manage.py seed_orders_demo
       - working-directory: frontend
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      # Playwright arranca Django (:8000) y Vite (:5173): maestros (Sprint 01), seguridad (02), catálogo (03), recursos industriales (04) y recetas (05).
+      # Playwright arranca Django (:8000) y Vite (:5173): maestros (Sprint 01), seguridad (02), catálogo (03), recursos industriales (04), recetas (05) y órdenes e importación (06).
       # Sin reintentos; falla si el flujo deja conexiones de PostgreSQL abiertas o repite consultas.
       - working-directory: frontend
         run: npm run e2e -- --trace off

@@ -37,6 +37,25 @@ export type Capabilities = {
   compare_recipes: boolean;
   manage_recipe_types: boolean;
   manage_recipe_policy: boolean;
+  // Órdenes e importación (Sprint 06)
+  view_orders: boolean;
+  create_orders: boolean;
+  edit_orders: boolean;
+  release_orders: boolean;
+  hold_orders: boolean;
+  cancel_orders: boolean;
+  reschedule_orders: boolean;
+  split_orders: boolean;
+  manage_order_sequences: boolean;
+  manage_planning: boolean;
+  view_imports: boolean;
+  upload_imports: boolean;
+  confirm_imports: boolean;
+  view_import_profiles: boolean;
+  manage_import_profiles: boolean;
+  approve_import_profiles: boolean;
+  manage_code_mappings: boolean;
+  manage_import_policy: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */
