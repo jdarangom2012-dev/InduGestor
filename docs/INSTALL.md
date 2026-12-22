@@ -54,6 +54,8 @@ python manage.py create_demo_user       # o: python manage.py createsuperuser
 python manage.py seed_organization_demo # opcional: dos empresas de demostración y usuarios con alcances distintos
 python manage.py seed_catalog_roles     # permisos de catálogo para los roles base (explícito e idempotente)
 python manage.py seed_catalog_demo      # opcional, tras el anterior: catálogo de demostración
+python manage.py seed_assets_roles      # permisos de recursos industriales y rol «Ingeniero de automatización»
+python manage.py seed_assets_demo       # opcional, tras los anteriores: recursos de demostración
 python manage.py runserver
 
 # En otra terminal
@@ -80,18 +82,17 @@ docker compose --env-file .env -f infra/compose.yaml --profile app config --quie
 
 ### Prueba E2E en navegador (Playwright)
 
-Recorre Empresa → Sede → Planta → Área → Línea → Turno contra Django y PostgreSQL reales. Necesita un superusuario de prueba cuyas credenciales se pasan por variables (nunca en Git):
+Recorre Empresa → Sede → Planta → Área → Línea → Turno contra Django y PostgreSQL reales. Cada ejecución crea la base `indugestor_e2e`, la migra, carga los datos de demostración y la elimina al terminar, aunque una prueba falle. La base de desarrollo no recibe datos de prueba. Las contraseñas se generan en cada ejecución.
 
 ```powershell
 cd frontend
 npx playwright install chromium         # o usa el Chrome instalado con $env:E2E_BROWSER_CHANNEL="chrome"
-$env:E2E_USERNAME="e2e"; $env:E2E_PASSWORD="<clave del superusuario de prueba>"
-npm run e2e                              # arranca Django (:8000) y Vite (:5173)
-# Con los servidores ya en marcha en otros puertos:
-$env:E2E_BASE_URL="http://localhost:5173"; npm run e2e
+$env:E2E_PYTHON="$PWD\..\backend\.venv\Scripts\python.exe"   # intérprete del backend
+npm run e2e:local                        # todas; arranca sus servidores en :8020 y :5180
+npm run e2e:local -- assets              # solo un archivo
 ```
 
-Sin `E2E_PASSWORD` la prueba se omite. En CI se ejecuta en el job `E2E (navegador)` con una base desechable.
+El usuario de PostgreSQL necesita permiso para crear bases, igual que en las pruebas del backend. `npm run e2e` se detiene fuera de CI si la base no termina en `_e2e`. En CI se ejecuta en el job `E2E (navegador)` con una base desechable.
 
 ## Datos de demostración organizacional
 
@@ -109,6 +110,14 @@ Las contraseñas se toman de `DEMO_USER_PASSWORD` o se generan y se muestran una
 - `python manage.py seed_catalog_demo` (requiere `seed_organization_demo`; se niega en producción) crea categorías, materiales y un producto con presentación y código alterno en DEMO-A, y un material en DEMO-B para probar el aislamiento. Con `--csv-dir <carpeta>` escribe `materiales-100-con-errores.csv` (exactamente 5 errores) y `materiales-100-corregido.csv` para la demostración de importación.
 - Revertir la migración de unidades se detiene si ya hay materiales o productos: hay que respaldarlos y eliminarlos antes.
 - Pantallas: menú Maestros › Catálogos (`/#/catalogos/...`). API: `/api/v1/catalog/` (ver OpenAPI).
+
+## Recursos industriales (Sprint 04)
+
+- La migración `catalog.0005_rotational_speed` agrega la dimensión «Velocidad de rotación» con `rpm` (base) y `rps` (60 rpm). Se detiene si ya existe una de esas unidades con otro significado, y no se revierte si está en uso.
+- `python manage.py seed_assets_roles` crea el rol del sistema «Ingeniero de automatización» y agrega, sin quitar nada, los permisos de recursos a los roles base. No asigna roles a usuarios: se hace en Seguridad › Asignaciones.
+- `python manage.py seed_assets_demo` (requiere `seed_organization_demo`; se niega en producción) crea tipos, equipos, un nodo, un dispositivo y señales ficticias en DEMO-A, y un equipo en DEMO-B para probar el aislamiento. Crea los usuarios `ingenieria.a` y `operario.a`, ambos Operario en la Planta Norte, con la contraseña de `DEMO_USER_PASSWORD` o una generada que se muestra una sola vez. No publica ninguna versión.
+- Pantallas: menú Maestros › Recursos industriales (`/#/recursos/...`). API: `/api/v1/assets/` (ver OpenAPI).
+- Publicar una configuración guarda una versión inmutable. No conecta, sincroniza ni activa dispositivos.
 
 ## Endpoints técnicos
 

@@ -27,6 +27,8 @@ SENSITIVE_PARTS = (
     "csrf",
     "apikey",
     "privatekey",
+    # Sprint 04: referencia opaca al perfil de conexión de HMI Lite.
+    "connectionprofileref",
 )
 _SEPARATORS = re.compile(r"[\s_\-.]+")
 _CREDENTIAL_VALUE = re.compile(

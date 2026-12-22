@@ -293,7 +293,7 @@ def test_dimensions_and_units_listing(operator) -> None:  # type: ignore[no-unty
     assert operator.get(f"{BASE}/dimensions/").status_code == 200
     units = operator.get(f"{BASE}/units/", {"page_size": 100})
     assert units.status_code == 200
-    assert units.json()["count"] == 15
+    assert units.json()["count"] == 17
     created = operator.post(
         f"{BASE}/units/",
         {

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Factory, Library, Lock, LogOut, Network, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
+import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Cog, Factory, Library, Lock, LogOut, Network, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { ORG_NAV } from "../org/navigation";
+import { ASSETS_NAV } from "../pages/assets/common";
 import { CATALOG_NAV } from "../pages/catalog/common";
 import { NO_CAPS, SECURITY_NAV } from "../pages/security/common";
 import { href, type Route } from "../router";
@@ -35,6 +36,13 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
   useEffect(() => {
     if (inCatalog) setCatalogOpen(true);
   }, [inCatalog]);
+  // Recursos industriales: visibles con `view_resources`; configuración y diagnóstico, con su capacidad.
+  const assets = ASSETS_NAV.filter((item) => item.visible(user?.capabilities ?? NO_CAPS));
+  const inAssets = route.startsWith("/recursos");
+  const [assetsOpen, setAssetsOpen] = useState(inAssets);
+  useEffect(() => {
+    if (inAssets) setAssetsOpen(true);
+  }, [inAssets]);
   const inSecurity = route.startsWith("/seguridad");
   const [securityOpen, setSecurityOpen] = useState(inSecurity);
   useEffect(() => {
@@ -129,6 +137,32 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
                 {catalogOpen && (
                   <ul id="nav-catalog" className="mt-1 space-y-1 border-l border-white/10 pl-3 ml-6">
                     {catalog.map(({ label, route: target }) => {
+                      const active = route === target;
+                      return (
+                        <li key={target}>
+                          <a href={href(target)} onClick={close} aria-current={active ? "page" : undefined} className={`${link(active)} min-h-10 py-2`}>{label}</a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </>
+            )}
+            {assets.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAssetsOpen((value) => !value)}
+                  aria-expanded={assetsOpen}
+                  aria-controls="nav-assets"
+                  className={`${link(false)} mt-1 w-full justify-between`}
+                >
+                  <span className="flex items-center gap-3"><Cog size={19} aria-hidden="true" />Recursos industriales</span>
+                  <ChevronDown size={16} className={`transition-transform ${assetsOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                </button>
+                {assetsOpen && (
+                  <ul id="nav-assets" className="mt-1 space-y-1 border-l border-white/10 pl-3 ml-6">
+                    {assets.map(({ label, route: target }) => {
                       const active = route === target;
                       return (
                         <li key={target}>
