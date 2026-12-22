@@ -58,7 +58,9 @@ class Command(BaseCommand):
                 )
                 created += int(new)
             self.user(company, Plant.objects.get(company=company, code__iexact="PN"))
-        self.stdout.write(self.style.SUCCESS(f"Ejecución de demostración lista ({created} causas nuevas)."))
+        self.stdout.write(
+            self.style.SUCCESS(f"Ejecución de demostración lista ({created} causas nuevas).")
+        )
 
     def user(self, company: Company, plant: Plant) -> None:
         shared = os.environ.get("DEMO_USER_PASSWORD")
@@ -67,7 +69,9 @@ class Command(BaseCommand):
         if user is None:
             password = shared or secrets.token_urlsafe(12)
             user = User(
-                username=username, email=f"{username}@indugestor.test", full_name="Supervisión Planta Norte"
+                username=username,
+                email=f"{username}@indugestor.test",
+                full_name="Supervisión Planta Norte",
             )
             user.set_password(password)
             user.save()
