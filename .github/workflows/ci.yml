@@ -155,6 +155,7 @@ jobs:
           DEMO_USER_PASSWORD="$E2E_DEMO_PASSWORD" python manage.py seed_assets_demo
           DEMO_USER_PASSWORD="$E2E_DEMO_PASSWORD" python manage.py seed_recipes_demo
           DEMO_USER_PASSWORD="$E2E_DEMO_PASSWORD" python manage.py seed_orders_demo
+          DEMO_USER_PASSWORD="$E2E_DEMO_PASSWORD" python manage.py seed_execution_demo
       - working-directory: frontend
         run: |
           npm ci

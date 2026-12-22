@@ -64,6 +64,10 @@ COMPANY_LEVEL_PERMS = frozenset(
         "imports.approve_profiles",
         "imports.manage_code_mappings",
         "imports.manage_policy",
+        # Sprint 07: causas y política de ejecución son corporativas; operar, supervisar,
+        # corregir, abortar y asignar operadores se aplican por planta.
+        "execution.manage_reasons",
+        "execution.manage_policy",
     }
 )
 # Crear empresas no tiene alcance previo: reservado al superusuario.
@@ -279,6 +283,7 @@ ASSIGNABLE_APPS = (
     "recipes",
     "orders",
     "imports",
+    "execution",
 )
 
 

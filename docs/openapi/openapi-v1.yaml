@@ -9244,6 +9244,752 @@ paths:
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
         "404": { "$ref": "#/components/responses/NotFound" }
+  /terminals/:
+    get:
+      operationId: list_terminals
+      tags: [Ejecución]
+      summary: Líneas para la terminal
+      description: "Lectura de ejecución. Líneas activas visibles con su modo de control y la ejecución abierta."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/TerminalLine" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /terminals/{id}/state/:
+    get:
+      operationId: get_terminal_state
+      tags: [Ejecución]
+      summary: Estado de la terminal
+      description: "Lectura de ejecución. Línea, modo (`manual_terminal` o control externo de solo consulta), turno vigente, ejecución abierta, cola, causas y capacidades. Sin SSE: el cliente vuelve a consultar."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/TerminalState" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /terminals/{id}/operators/:
+    get:
+      operationId: list_terminal_operators
+      tags: [Ejecución]
+      summary: Operadores elegibles
+      description: "Lectura de ejecución. Usuarios activos con `execution.operate_line` o `execution.supervise` en la planta de la línea."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/UserRefList" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /production-orders/{id}/start-run/:
+    post:
+      operationId: start_run
+      tags: [Ejecución]
+      summary: Iniciar ejecución
+      description: "`execution.operate_line`. Orden `released` (primera ejecución) o `in_progress`; línea en modo manual. Crea el lote, congela el snapshot y pasa la orden a `in_progress`. Conflictos: `execution_owned_externally`, `line_busy`, `order_busy`, `no_active_shift`, `quantity_exceeds_pending`, `cycle_capacity_missing`, `cycle_capacity_incompatible_uom`, `external_batch_code_not_allowed`, `duplicate_batch_code`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StartRun" }
+      responses:
+        "201":
+          description: "Ejecución iniciada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionRun" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-orders/{id}/runs/:
+    get:
+      operationId: list_order_runs
+      tags: [Ejecución]
+      summary: Ejecuciones de una orden
+      description: "Lectura de ejecución."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ProductionRun" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /production-runs/:
+    get:
+      operationId: list_production_runs
+      tags: [Ejecución]
+      summary: Ejecuciones
+      description: "Lectura de ejecución, por alcance."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: line
+          in: query
+          description: "Línea."
+          schema: { type: string, format: uuid }
+        - name: order
+          in: query
+          description: "Orden."
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          description: "running, paused, completed o aborted."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ProductionRun" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /production-runs/{id}/:
+    get:
+      operationId: get_production_run
+      tags: [Ejecución]
+      summary: Ejecución
+      description: "Lectura de ejecución. Incluye resumen, operadores, pausa abierta y snapshot."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionRun" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /production-runs/{id}/pause/:
+    post:
+      operationId: pause_run
+      tags: [Ejecución]
+      summary: Pausar
+      description: "Operador asignado o supervisor. Causa de pausa obligatoria; permitido con relevo pendiente. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/PauseRun" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionRun" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-runs/{id}/resume/:
+    post:
+      operationId: resume_run
+      tags: [Ejecución]
+      summary: Reanudar
+      description: "Operador asignado o supervisor. Bloqueado con relevo pendiente (`handover_required`). Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/DeviceTime" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionRun" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-runs/{id}/declare/:
+    post:
+      operationId: declare_run
+      tags: [Ejecución]
+      summary: Declarar o corregir
+      description: "Declaración normal (operador asignado o supervisor; ejecución en curso) o corrección con `corrects` (`execution.correct_declaration`), que compensa sin modificar la original. Cantidades decimales como texto. Conflictos: `pause_open`, `handover_required`, `overproduction_exceeded`, `negative_total`, `uom_not_convertible`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Declare" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DeclarationResult" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-runs/{id}/complete/:
+    post:
+      operationId: complete_run
+      tags: [Ejecución]
+      summary: Cerrar lote
+      description: "Exige `confirm_summary`. Bajo la cantidad: `quantity_not_reached` salvo cierre corto de supervisor con motivo (fuera de tolerancia queda como desviación). La orden termina cuando la cantidad buena neta alcanza la planeada. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/CompleteRun" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionRun" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-runs/{id}/abort/:
+    post:
+      operationId: abort_run
+      tags: [Ejecución]
+      summary: Abortar
+      description: "`execution.abort`. Causa obligatoria (comentario si la causa lo exige). La orden pasa a `held`; se conserva lo declarado. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/AbortRun" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionRun" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-runs/{id}/operators/:
+    post:
+      operationId: change_run_operators
+      tags: [Ejecución]
+      summary: Cambiar operadores
+      description: "`execution.supervise` o `execution.assign_operators`. Motivo obligatorio. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ChangeOperators" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionRun" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-runs/{id}/handover/:
+    post:
+      operationId: handover_run
+      tags: [Ejecución]
+      summary: Relevo de turno
+      description: "`execution.supervise` o `execution.assign_operators`. Confirma el equipo del turno vigente y libera el bloqueo de relevo. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Handover" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionRun" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-runs/{id}/timeline/:
+    get:
+      operationId: get_run_timeline
+      tags: [Ejecución]
+      summary: Línea de tiempo
+      description: "Lectura de ejecución. Eventos por secuencia del servidor; `device_time` es informativo."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ExecutionEvent" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /production-runs/{id}/declarations/:
+    get:
+      operationId: list_run_declarations
+      tags: [Ejecución]
+      summary: Declaraciones
+      description: "Lectura de ejecución. Declaraciones y compensaciones; inmutables."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Declaration" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /batches/:
+    get:
+      operationId: list_batches
+      tags: [Ejecución]
+      summary: Lotes
+      description: "Lectura de ejecución. Estado de calidad inicial `pending`."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: search
+          in: query
+          description: "Código."
+          schema: { type: string }
+        - name: quality_status
+          in: query
+          description: "Estado de calidad."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Batch" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /batches/{id}/:
+    get:
+      operationId: get_batch
+      tags: [Ejecución]
+      summary: Lote
+      description: "Lectura de ejecución."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Batch" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /execution-reasons/:
+    get:
+      operationId: list_execution_reasons
+      tags: [Ejecución]
+      summary: Causas de ejecución
+      description: "Lectura de ejecución o `execution.manage_reasons`."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: category
+          in: query
+          description: "pause, reject, rework, abort o correction."
+          schema: { type: string }
+        - name: is_active
+          in: query
+          description: "Activas."
+          schema: { type: boolean }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ExecutionReason" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_execution_reason
+      tags: [Ejecución]
+      summary: Crear causa
+      description: "`execution.manage_reasons` (corporativo). Requiere `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ExecutionReasonWrite" }
+      responses:
+        "201":
+          description: "Causa creada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ExecutionReason" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /execution-reasons/{id}/:
+    patch:
+      operationId: update_execution_reason
+      tags: [Ejecución]
+      summary: Modificar causa
+      description: "`execution.manage_reasons`. Requiere `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ExecutionReasonUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ExecutionReason" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /execution-policies/{id}/:
+    get:
+      operationId: get_execution_policy
+      tags: [Ejecución]
+      summary: Política de ejecución
+      description: "`{id}` es la empresa. Sin política guardada devuelve los valores por defecto."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ExecutionPolicy" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    put:
+      operationId: update_execution_policy
+      tags: [Ejecución]
+      summary: Guardar política
+      description: "`execution.manage_policy`. Tolerancias en porcentaje (0–100) y código de lote externo. Requiere `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ExecutionPolicyWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ExecutionPolicy" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /production-lines/{id}/execution-config/:
+    get:
+      operationId: get_line_execution_config
+      tags: [Ejecución]
+      summary: Modo de ejecución de la línea
+      description: "Lectura de ejecución u `orders.manage_planning`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/LineExecutionConfig" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    put:
+      operationId: update_line_execution_config
+      tags: [Ejecución]
+      summary: Guardar modo de la línea
+      description: "`orders.manage_planning`. `cycles` exige un equipo de la línea con capacidad por ciclo. Con ejecución abierta: 409 `active_run`. Requiere `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/LineExecutionConfigWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/LineExecutionConfig" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
 components:
   headers:
     XRequestId:
@@ -9354,6 +10100,12 @@ components:
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
       description: "Tamaño de página (máximo 100)."
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, maxLength: 200 }
+      description: "Clave única por intención del usuario; se reutiliza al reintentar. Vigencia 24 h por usuario y operación."
   schemas:
     Health:
       type: object
@@ -10602,6 +11354,8 @@ components:
         serial_number: { type: string }
         asset_tag: { type: string }
         installation_date: { type: [string, 'null'], format: date }
+        cycle_capacity: { type: [string, 'null'], description: "Capacidad por ciclo (bache) del equipo, decimal como texto. Va con cycle_capacity_uom." }
+        cycle_capacity_uom: { type: [string, 'null'], format: uuid }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         created_by: { type: string }
@@ -10626,6 +11380,8 @@ components:
         serial_number: { type: string }
         asset_tag: { type: string }
         installation_date: { type: [string, 'null'], format: date }
+        cycle_capacity: { type: [string, 'null'], description: "Capacidad por ciclo (bache) del equipo, decimal como texto. Va con cycle_capacity_uom." }
+        cycle_capacity_uom: { type: [string, 'null'], format: uuid }
     EquipmentUpdate:
       type: object
       additionalProperties: false
@@ -10643,6 +11399,8 @@ components:
         asset_tag: { type: string }
         installation_date: { type: [string, 'null'], format: date }
         replaced_by: { type: [string, 'null'], format: uuid }
+        cycle_capacity: { type: [string, 'null'], description: "Capacidad por ciclo (bache) del equipo, decimal como texto. Va con cycle_capacity_uom." }
+        cycle_capacity_uom: { type: [string, 'null'], format: uuid }
     EdgeNode:
       type: object
       properties:
@@ -11807,3 +12565,274 @@ components:
         row: { type: [integer, "null"] }
         file: { type: [string, "null"], format: uuid }
         staged_order: { type: [string, "null"], format: uuid }
+    IdRef:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+    UserRefList:
+      type: object
+      properties:
+        results:
+          type: array
+          items: { type: object, additionalProperties: true }
+    RunSummary:
+      type: object
+      properties:
+        assigned: { type: string, description: "Decimal como texto." }
+        good: { type: string, description: "Decimal como texto." }
+        rejected: { type: string, description: "Decimal como texto." }
+        rework: { type: string, description: "Decimal como texto." }
+        uom: { type: string }
+        shortfall: { type: string, description: "Decimal como texto." }
+        shortfall_percent: { type: string, description: "Decimal como texto." }
+        short_close_tolerance: { type: string, description: "Decimal como texto." }
+        overproduction_tolerance: { type: string, description: "Decimal como texto." }
+        max_good: { type: string, description: "Decimal como texto." }
+        within_short_close_tolerance: { type: boolean }
+        declarations: { type: integer }
+        open_pause: { type: boolean }
+        cycles: { type: [object, "null"] }
+    ProductionRun:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        run_no: { type: integer }
+        status: { type: string, enum: [running, paused, completed, aborted] }
+        owner_mode: { type: string, enum: [manual_terminal] }
+        line_mode: { type: string, enum: [continuous, cycles] }
+        planned_cycles: { type: [integer, "null"] }
+        order: { type: object }
+        batch: { type: object }
+        line: { "$ref": "#/components/schemas/IdRef" }
+        plant: { type: string, format: uuid }
+        product: { "$ref": "#/components/schemas/IdRef" }
+        assigned_quantity: { type: string, description: "Decimal como texto." }
+        uom: { type: object }
+        shift: { type: object }
+        current_shift: { type: object }
+        handover_required: { type: boolean }
+        started_at: { type: string, format: date-time }
+        started_by: { type: [object, "null"] }
+        ended_at: { type: [string, "null"], format: date-time }
+        short_closed: { type: boolean }
+        deviation: { type: boolean }
+        end_reason: { type: [object, "null"] }
+        end_comment: { type: string }
+        open_pause: { type: [object, "null"] }
+        operators: { type: array, items: { type: object } }
+        summary: { "$ref": "#/components/schemas/RunSummary" }
+        snapshot: { type: object, description: "Snapshot inmutable del inicio (solo en el detalle)." }
+    TerminalLine:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        plant: { "$ref": "#/components/schemas/IdRef" }
+        owner_mode: { type: string, enum: [manual_terminal, existing_scada, hmi_lite] }
+        active_run: { type: [object, "null"] }
+    TerminalState:
+      type: object
+      properties:
+        line: { type: object }
+        owner_mode: { type: string, enum: [manual_terminal, existing_scada, hmi_lite] }
+        manual: { type: boolean }
+        mode_label: { type: string }
+        line_config: { "$ref": "#/components/schemas/LineExecutionConfig" }
+        server_time: { type: string, format: date-time }
+        current_shift: { type: [object, "null"] }
+        shifts: { type: array, items: { type: object } }
+        active_run: { oneOf: [{ "$ref": "#/components/schemas/ProductionRun" }, { type: "null" }] }
+        assigned: { type: boolean }
+        queue: { type: array, items: { type: object } }
+        reasons: { type: object }
+        policy: { "$ref": "#/components/schemas/ExecutionPolicy" }
+        capabilities: { type: object }
+    DeviceTime:
+      type: object
+      additionalProperties: false
+      properties:
+        device_time: { type: [string, "null"], format: date-time, description: "Informativa; nunca ordena eventos." }
+    StartRun:
+      type: object
+      additionalProperties: false
+      required: [line]
+      properties:
+        line: { type: string, format: uuid }
+        quantity: { type: string, description: "Decimal como texto." }
+        uom: { type: [string, "null"], format: uuid }
+        shift: { type: [string, "null"], format: uuid, description: "Solo supervisor, con `shift_reason`." }
+        shift_reason: { type: string }
+        batch_code: { type: string, description: "Solo si la política permite códigos externos." }
+        operators: { type: array, items: { type: string, format: uuid } }
+        device_time: { type: [string, "null"], format: date-time }
+    PauseRun:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, format: uuid }
+        comment: { type: string }
+        device_time: { type: [string, "null"], format: date-time }
+    Declare:
+      type: object
+      additionalProperties: false
+      properties:
+        corrects: { type: [string, "null"], format: uuid }
+        good_qty: { type: string, description: "Decimal como texto." }
+        rejected_qty: { type: string, description: "Decimal como texto." }
+        rework_qty: { type: string, description: "Decimal como texto." }
+        uom: { type: [string, "null"], format: uuid }
+        cycle_no: { type: [integer, "null"], minimum: 1 }
+        reject_reason: { type: [string, "null"], format: uuid }
+        rework_reason: { type: [string, "null"], format: uuid }
+        reason: { type: [string, "null"], format: uuid, description: "Causa de corrección." }
+        comment: { type: string }
+        device_time: { type: [string, "null"], format: date-time }
+    DeclarationResult:
+      type: object
+      properties:
+        declaration: { "$ref": "#/components/schemas/Declaration" }
+        run: { "$ref": "#/components/schemas/ProductionRun" }
+    Declaration:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [normal, correction] }
+        corrects: { type: [string, "null"], format: uuid }
+        cycle_no: { type: [integer, "null"] }
+        good_qty: { type: string, description: "Decimal como texto." }
+        rejected_qty: { type: string, description: "Decimal como texto." }
+        rework_qty: { type: string, description: "Decimal como texto." }
+        uom: { type: string }
+        entered_uom: { type: string }
+        comment: { type: string }
+        shift: { type: string }
+        actor: { type: [object, "null"] }
+        created_at: { type: string, format: date-time }
+    CompleteRun:
+      type: object
+      additionalProperties: false
+      properties:
+        confirm_summary: { type: boolean }
+        short_close: { type: boolean }
+        reason: { type: string }
+        manufacturing_date: { type: [string, "null"], format: date }
+        manufacturing_date_reason: { type: string }
+        expiry_date: { type: [string, "null"], format: date }
+        device_time: { type: [string, "null"], format: date-time }
+    AbortRun:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, format: uuid }
+        comment: { type: string }
+        device_time: { type: [string, "null"], format: date-time }
+    ChangeOperators:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        add: { type: array, items: { type: string, format: uuid } }
+        remove: { type: array, items: { type: string, format: uuid } }
+        reason: { type: string }
+    Handover:
+      type: object
+      additionalProperties: false
+      required: [operators]
+      properties:
+        operators: { type: array, minItems: 1, items: { type: string, format: uuid } }
+        shift: { type: [string, "null"], format: uuid }
+        shift_reason: { type: string }
+        reason: { type: string }
+    ExecutionEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        seq: { type: integer }
+        type: { type: string }
+        label: { type: string }
+        occurred_at: { type: string, format: date-time }
+        device_time: { type: [string, "null"], format: date-time }
+        actor: { type: [object, "null"] }
+        source: { type: string }
+        schema_version: { type: integer }
+        payload: { type: object, description: "Claves cerradas por tipo de evento." }
+        correlation_id: { type: string }
+    Batch:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        external_code: { type: string }
+        plant: { type: string, format: uuid }
+        product: { "$ref": "#/components/schemas/IdRef" }
+        recipe_version: { type: string, format: uuid }
+        recipe_hash: { type: string }
+        manufacturing_date: { type: string, format: date }
+        manufacturing_date_reason: { type: string }
+        expiry_date: { type: [string, "null"], format: date }
+        quality_status: { type: string, enum: [pending] }
+        run: { type: [string, "null"], format: uuid }
+        order: { type: [object, "null"] }
+        created_at: { type: string, format: date-time }
+    ExecutionReason:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        category: { type: string, enum: [pause, reject, rework, abort, correction] }
+        code: { type: string }
+        name: { type: string }
+        requires_comment: { type: boolean }
+        is_active: { type: boolean }
+    ExecutionReasonWrite:
+      type: object
+      additionalProperties: false
+      required: [company, category, code, name]
+      properties:
+        company: { type: string, format: uuid }
+        category: { type: string, enum: [pause, reject, rework, abort, correction] }
+        code: { type: string }
+        name: { type: string }
+        requires_comment: { type: boolean }
+    ExecutionReasonUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        requires_comment: { type: boolean }
+        is_active: { type: boolean }
+    ExecutionPolicy:
+      type: object
+      properties:
+        company: { type: string, format: uuid }
+        short_close_tolerance: { type: string, description: "Decimal como texto." }
+        overproduction_tolerance: { type: string, description: "Decimal como texto." }
+        allow_external_batch_code: { type: boolean }
+        configured: { type: boolean }
+    ExecutionPolicyWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        short_close_tolerance: { type: string }
+        overproduction_tolerance: { type: string }
+        allow_external_batch_code: { type: boolean }
+    LineExecutionConfig:
+      type: object
+      properties:
+        line: { type: string, format: uuid }
+        mode: { type: string, enum: [continuous, cycles] }
+        cycle_equipment: { type: [object, "null"] }
+        cycle_capacity: { type: [string, "null"] }
+        cycle_capacity_uom: { type: [string, "null"] }
+    LineExecutionConfigWrite:
+      type: object
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [continuous, cycles] }
+        cycle_equipment: { type: [string, "null"], format: uuid }
