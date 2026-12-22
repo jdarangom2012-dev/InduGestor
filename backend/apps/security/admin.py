@@ -145,6 +145,17 @@ class RoleAssignmentAdminForm(forms.ModelForm):
         valid_until = data.get("valid_until")
         if valid_until is not None and valid_until <= valid_from:
             self.add_error("valid_until", "Debe ser posterior al inicio de la vigencia.")
+        if (
+            self.instance._state.adding
+            and RoleAssignment.objects.filter(
+                user=data["user"],
+                role=data["role"],
+                company=company,
+                plant=plant,
+                status=RoleAssignment.Status.ACTIVE,
+            ).exists()
+        ):
+            raise ValidationError("El usuario ya tiene ese rol activo en ese alcance.")
         try:
             authorization = services.fresh_authz(self.request.user)
             if not self.instance._state.adding:

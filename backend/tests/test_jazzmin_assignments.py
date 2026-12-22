@@ -108,3 +108,23 @@ def test_asignaciones_se_retiran_y_no_se_borran(
     request = request_for(plant_admin)
     assert not model_admin.has_change_permission(request, row)
     assert not model_admin.has_delete_permission(request, row)
+
+
+@pytest.mark.parametrize("scope", ["company", "plant"])
+def test_asignacion_repetida_se_rechaza_en_el_formulario(org: dict[str, Any], scope: str) -> None:
+    """Repetir rol y alcance activos muestra un error en el formulario, no un error 500."""
+    actor = make_user(f"raiz.repetida.{scope}", superuser=True)
+    target = User.objects.create_user(
+        f"repetido.{scope}", f"rep.{scope}@planta.test", "Temporal-segura-2027"
+    )
+    plant = org["plant_a1"] if scope == "plant" else None
+    role = Role.objects.get(code="plant-admin" if plant else "corporate-admin")
+    model_admin = RoleAssignmentAdmin(RoleAssignment, AdminSite())
+    request = request_for(actor)
+    first = model_admin.get_form(request)(data=form_data(target, role, org["a"], plant))
+    assert first.is_valid(), first.errors
+    model_admin.save_model(request, first.save(commit=False), first, change=False)
+    again = model_admin.get_form(request)(data=form_data(target, role, org["a"], plant))
+    assert not again.is_valid()
+    assert "ya tiene ese rol activo" in str(again.errors)
+    assert RoleAssignment.objects.filter(user=target, role=role).count() == 1
