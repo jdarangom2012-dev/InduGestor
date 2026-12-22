@@ -56,6 +56,8 @@ const first = async (page: Page, path: string) => (await ok(page, "GET", path)).
 test.describe.configure({ mode: "serial" });
 
 let orderNo = "";
+let lineId = "";
+let plantId = "";
 
 test("preparación: receta aprobada y orden liberada en L-02", async ({ page }) => {
   test.skip(!PASSWORD || !ADMIN_PASSWORD, "Define las contraseñas E2E para ejecutar la prueba.");
@@ -89,6 +91,8 @@ test("preparación: receta aprobada y orden liberada en L-02", async ({ page }) 
   await ok(page, "POST", `/production-orders/${order.id}/validate/`);
   await ok(page, "POST", `/production-orders/${order.id}/release/`);
   orderNo = order.order_no;
+  lineId = l02.id;
+  plantId = l02.plant;
 });
 
 test("terminal: iniciar, asignar, declarar, pausar, reanudar y cerrar el lote", async ({ page }) => {
@@ -114,9 +118,9 @@ test("terminal: iniciar, asignar, declarar, pausar, reanudar y cerrar el lote", 
   await team.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByText("Operadores actualizados.")).toBeVisible();
 
+  // operario.a puede tener otras plantas (assets.spec.ts le asigna una): se abre la línea directamente.
   await login(page, "operario.a");
-  await page.goto("/#/produccion");
-  await page.getByRole("link", { name: /L-02 · Línea de mezcla 2/ }).click();
+  await page.goto(`/#/produccion?linea=${lineId}`);
   await expect(page.getByRole("heading", { name: new RegExp(`Lote ${batch}`) })).toBeVisible();
   await page.getByRole("button", { name: "Declarar" }).click();
   let dialog = page.getByRole("dialog", { name: "Declarar producción" });
@@ -148,7 +152,7 @@ test("terminal: iniciar, asignar, declarar, pausar, reanudar y cerrar el lote", 
   await expect(page.getByText(`Lote ${batch} cerrado.`)).toBeVisible();
   await expect(page.getByText(orderNo)).toHaveCount(0);
 
-  await page.goto("/#/produccion/lotes");
+  await page.goto(`/#/produccion/lotes?planta=${plantId}`);
   await page.getByRole("link", { name: batch }).click();
   await expect(page.getByText("Terminada").first()).toBeVisible();
   for (const label of ["Ejecución iniciada", "Cantidades declaradas", "Ejecución pausada", "Ejecución reanudada", "Ejecución terminada"]) {
