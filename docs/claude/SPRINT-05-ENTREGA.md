@@ -4,7 +4,7 @@ Recetas, fórmulas y control de versiones. Rama `claude/sprint-05-recetas-main`,
 
 **Declaraciones.**
 
-- El PR no se fusionó. La primera revisión arquitectónica pidió cinco correcciones y una mejora menor; están en la sección 9 y esperan la segunda revisión.
+- El PR no se fusionó. La primera revisión arquitectónica pidió cinco correcciones y una mejora menor (sección 9); la segunda, sacar el control dual del hash (sección 10). Espera la revisión final.
 - No cambian el logo, el login, el modelo de usuario ni la arquitectura. No se modificó HMI Lite.
 - No hay PLC, OPC UA, Modbus, simuladores, direcciones, registros, NodeId, credenciales ni tokens.
 - No se implementó el importador (Sprint 06) ni nada del backlog A7 (`RecipeOutput`, grupos de sustitución, sustitutos, coproductos).
@@ -18,7 +18,7 @@ Recetas, fórmulas y control de versiones. Rama `claude/sprint-05-recetas-main`,
 - **Recetas** por producto y tipo. Código, empresa, producto y tipo son inmutables (también en PostgreSQL).
 - **Versiones** con cabecera (cantidad base = lote nominal, unidad, rendimiento esperado informativo, rango opcional de escalado, vigencia), componentes, parámetros de proceso y adjuntos.
 - **Flujo**: borrador → en revisión → aprobada | rechazada; en revisión → borrador (**devolver**, con motivo); aprobada → obsoleta. Devolver no es final: la versión conserva su número y se corrige. Una rechazada o aprobada no cambia más: se corrige o se modifica **clonándola**.
-- **Aprobación**: control dual de la empresa, copia de la política del tipo y de la empresa, hash canónico SHA-256 (esquema 1, contenido exacto de A5.1) y decisión registrada. Vigencias aprobadas solapadas se rechazan (409 `effective_overlap`).
+- **Aprobación**: control dual de la empresa (el valor aplicado queda en la versión y en la auditoría, fuera del hash), copia de la política productiva del tipo, hash canónico SHA-256 (esquema 1, contenido exacto de A5.1) y decisión registrada. Vigencias aprobadas solapadas se rechazan (409 `effective_overlap`).
 - **Escalado** proporcional con 6 decimales y redondeo por línea; el residuo nunca se reparte solo: lo absorbe la línea de balance explícita (dentro de su tolerancia) o, sin ella, un residuo mayor que la tolerancia bloquea (409 `rounding_residual_out_of_tolerance`).
 - **Comparador** de dos versiones: cabecera, líneas por número, totales por material en la unidad base, parámetros por código y adjuntos por SHA-256. Solo informa.
 - **Versiones elegibles** de un producto en una fecha (aprobadas, vigentes, de recetas activas).
@@ -45,7 +45,7 @@ Recetas, fórmulas y control de versiones. Rama `claude/sprint-05-recetas-main`,
 | Transiciones inválidas | `test_invalid_transitions` |
 | Materiales repetidos según política, líneas distinguibles | `test_repeated_materials_follow_policy`, `test_line_constraints` |
 | Reglas de línea (unidad convertible, tolerancias, balance único, sin float) | `test_line_rules` |
-| Hash canónico: documento exacto, excluye vigencia, número, estado y actores; cualquier dato productivo lo cambia | `test_hash_matches_canonical_document`, `test_same_content_same_hash_any_change_differs` |
+| Hash canónico: documento exacto, excluye vigencia, número, estado, actores y control dual; cualquier dato o política productiva lo cambia | `test_hash_matches_canonical_document`, `test_same_content_same_hash_any_change_differs`, `test_dual_control_is_governance_not_content`, `test_productive_policy_changes_the_hash` |
 | Escalado 1.000 → 4.000, conversión t y g, residuo con y sin balance, rango, determinismo | `test_recipes_scaling.py` (11 pruebas) y E2E |
 | Parámetros y validación | `test_parameters_and_validation` |
 | Adjuntos (tipo real, tamaño, duplicado, vinculante en el hash, descarga segura) | `test_attachments` |
@@ -65,7 +65,7 @@ Aplicadas de `SPRINT-05.md` (A0 y A6): sin atributos externos en el componente; 
 Interpretaciones propias, para revisar:
 
 1. **Devolver a borrador** (corregido en la revisión): acción propia, distinta de rechazar. `in_review → draft` con motivo obligatorio y decisión `return`; usa `recipes.approve` y el control dual, igual que aprobar y rechazar. Conserva número, contenido y los datos del envío anterior (el historial queda en las decisiones). `rejected` sigue siendo final y se corrige clonando.
-2. **Control dual por empresa** (corregido en la revisión): `RecipePolicy`, una por empresa, dentro de la app de recetas; sin registro rige el valor por defecto (activo). La administra solo `recipes.manage_policy` corporativo (nuevo permiso, solo del Administrador corporativo), con motivo y auditoría `recipes.policy_updated`. Al migrar, cada empresa con tipos recibe una política que exige control dual si alguno de sus tipos lo exigía (lo más estricto); al revertir, cada tipo toma el valor de su empresa. La política copiada al aprobar mantiene la misma forma, así que el esquema del hash no cambia. Aplica a aprobar, devolver y rechazar; autores = quien creó, quien envió y quien editó.
+2. **Control dual por empresa** (corregido en la revisión): `RecipePolicy`, una por empresa, dentro de la app de recetas; sin registro rige el valor por defecto (activo). La administra solo `recipes.manage_policy` corporativo (nuevo permiso, solo del Administrador corporativo), con motivo y auditoría `recipes.policy_updated`. Al migrar, cada empresa con tipos recibe una política que exige control dual si alguno de sus tipos lo exigía (lo más estricto); al revertir, cada tipo toma el valor de su empresa. El control dual es gobernanza y no entra en el hash (sección 10). Aplica a aprobar, devolver y rechazar; autores = quien creó, quien envió y quien editó.
 3. **Solape**: se rechaza con 409; no se cierra sola la vigencia de la versión anterior (hay que marcarla obsoleta o aprobar una vigencia que no se solape).
 4. **Permisos de escritura solo corporativos.** Con alcance de planta solo se consulta (aprobadas y obsoletas de recetas activas). El Operario no ve recetas hasta las órdenes (Sprint 06).
 5. **Unidades**: la unidad de cada línea debe compartir dimensión con la base de la versión y con la del material; conversiones solo por factor (sin desplazamiento).
@@ -77,7 +77,7 @@ Interpretaciones propias, para revisar:
 
 ## 4. Archivos
 
-- Backend: `backend/apps/recipes/` (modelos, `access.py`, `services.py`, `validation.py`, `scaling.py`, `hashing.py`, `compare.py`, `serializers.py`, `views.py`, `urls.py`, `audit.py`, seeds) y migraciones `recipes.0001_initial`, `recipes.0002_integrity`, `recipes.0003_review_return_policy`, `audit.0008_recipes_actions` y `audit.0009_recipes_return_policy`. Cambios pequeños en `config/settings.py`, `config/urls.py`, `security/authz.py`, `accounts/serializers.py` y `audit/models.py`.
+- Backend: `backend/apps/recipes/` (modelos, `access.py`, `services.py`, `validation.py`, `scaling.py`, `hashing.py`, `compare.py`, `serializers.py`, `views.py`, `urls.py`, `audit.py`, seeds) y migraciones `recipes.0001_initial`, `recipes.0002_integrity`, `recipes.0003_review_return_policy`, `recipes.0004_dual_control_out_of_hash`, `audit.0008_recipes_actions` y `audit.0009_recipes_return_policy`. Cambios pequeños en `config/settings.py`, `config/urls.py`, `security/authz.py`, `accounts/serializers.py` y `audit/models.py`.
 - Frontend: `src/api/recipes.ts`, `src/pages/recipes/*` y registro en `router.ts`, `App.tsx`, `Sidebar.tsx` y capacidades.
 - Pruebas: `backend/tests/test_recipes_*.py`, `recipes_support.py`, `frontend/src/pages/recipes/recipes.test.tsx`, `frontend/e2e/recipes.spec.ts`.
 - Documentación: `docs/openapi/openapi-v1.yaml` (0.6.1), `docs/INSTALL.md`, este archivo. CI: semilla de recetas antes del E2E.
@@ -104,7 +104,7 @@ Interpretaciones propias, para revisar:
 
 | Comando | Resultado |
 | --- | --- |
-| `pytest` (suite completa, 6 bases con `--create-db`) | 539 correctas, 3 omitidas, 0 fallas tras la revisión (incluye las 13 de migración y las nuevas de concurrencia) |
+| `pytest` (suite completa, 6 bases con `--create-db`) | 543 correctas, 3 omitidas, 0 fallas tras la segunda revisión (incluye las de migración, concurrencia y hash) |
 | `ruff check .` y `ruff format --check .` | Sin errores |
 | `python manage.py makemigrations --check --dry-run` | Sin cambios |
 | `npm run typecheck`, `npm test`, `npm run build` | Sin errores; Vitest 98/98 |
@@ -130,3 +130,18 @@ Interpretaciones propias, para revisar:
 | Menor: tamaño total de adjuntos | 50 MB por versión además de 10 MB por archivo (409 `attachments_too_large`), con la versión bloqueada. | `test_attachments_total_size_is_limited` |
 
 Las tres pruebas concurrentes son deterministas: una transacción toma el bloqueo y espera; la prueba verifica en `pg_stat_activity` que la otra quedó esperando antes de soltarla. Se comprobó que **fallan sin las correcciones** (sin `FOR SHARE` y sin bloquear la fuente) y pasan con ellas.
+
+## 10. Segunda revisión: el control dual sale del hash
+
+`require_dual_control` es gobernanza, no contenido productivo.
+
+- **En el hash** (sin cambios en la forma, `hash_schema = 1`): la política productiva del tipo, `sum_rule`, `sum_tolerance_percent` y `allow_repeated_materials`. `hashing.productive_policy` toma solo esas claves, así que ninguna otra puede entrar por error.
+- **Fuera del hash**: `require_dual_control`. Al aprobar, `policy_snapshot` guarda solo la política productiva y el valor de control dual aplicado queda en `RecipeVersion.dual_control_applied` (obligatorio en aprobadas y obsoletas, protegido por `recipes_version_guard` igual que el hash) y en la auditoría (`details.dual_control` de `recipes.version_approved`, `version_returned` y `version_rejected`). La API sigue mostrando `policy.require_dual_control`: el aplicado en lo aprobado, el vigente de la empresa en lo demás.
+- **Migración `recipes.0004`**: agrega el campo y traslada las versiones ya aprobadas de bases de desarrollo (el valor sale de `policy_snapshot` hacia el campo nuevo). Su `content_hash` no se reescribe. Es reversible.
+
+| Prueba pedida | Prueba |
+| --- | --- |
+| Misma fórmula con doble control activo e inactivo produce el mismo `content_hash` | `test_dual_control_is_governance_not_content` (API, dos aprobaciones con la política cambiada) y `test_same_content_same_hash_any_change_differs` (cálculo directo) |
+| Cambiar una política productiva sí cambia el hash | `test_productive_policy_changes_the_hash` (API, tolerancia de suma) y `test_same_content_same_hash_any_change_differs` (las tres claves) |
+| La aprobación conserva y audita el valor de doble control aplicado | `test_dual_control_is_governance_not_content` (campo, auditoría y valor intacto tras volver a cambiar la política) |
+| Migración y disparador | `test_dual_control_leaves_the_policy_snapshot_and_back`, `test_review_cannot_write_approval_fields` |

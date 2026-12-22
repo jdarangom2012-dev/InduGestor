@@ -804,9 +804,10 @@ def submit(
     return version
 
 
-def _dual_control(access: RecipesAccess, version: RecipeVersion, op: str) -> None:
+def _dual_control(access: RecipesAccess, version: RecipeVersion, op: str) -> bool:
+    """Aplica el control dual de la empresa y devuelve el valor aplicado (para auditoría)."""
     if not RecipePolicy.dual_control_for(version.company_id):
-        return
+        return False
     user = access.user
     authors = {str(version.created_by_id), str(version.submitted_by_id), *version.editor_ids}
     if str(user.pk) in authors:
@@ -820,6 +821,7 @@ def _dual_control(access: RecipesAccess, version: RecipeVersion, op: str) -> Non
                 "devolverla ni rechazarla."
             ),
         )
+    return True
 
 
 def approve(
@@ -829,13 +831,14 @@ def approve(
     with transaction.atomic():
         version = _locked(version)
         _transition(version, VersionStatus.APPROVED)
-        _dual_control(access, version, "approve")
+        dual = _dual_control(access, version, "approve")
         policy = version.recipe.recipe_type.policy()
         found = content_issues(version, policy)
         if found:
             raise issues_error(found, "La versión no cumple las reglas para aprobarse.")
         before = snapshot(version)
         version.policy_snapshot = policy
+        version.dual_control_applied = dual
         version.hash_schema = HASH_SCHEMA
         version.content_hash = content_hash(version, policy)
         version.status = VersionStatus.APPROVED
@@ -844,7 +847,14 @@ def approve(
         version.updated_by = request.user  # type: ignore[assignment]
         _save(version)
         _decision(request, version, DecisionType.APPROVE, comment)
-        audit(request, Action.RECIPE_VERSION_APPROVED, version, before=before, comment=comment)
+        audit(
+            request,
+            Action.RECIPE_VERSION_APPROVED,
+            version,
+            before=before,
+            comment=comment,
+            dual_control=dual,
+        )
     return version
 
 
@@ -857,13 +867,20 @@ def return_to_draft(
     with transaction.atomic():
         version = _locked(version)
         _transition(version, VersionStatus.DRAFT)
-        _dual_control(access, version, "return")
+        dual = _dual_control(access, version, "return")
         before = snapshot(version)
         version.status = VersionStatus.DRAFT
         version.updated_by = request.user  # type: ignore[assignment]
         _save(version)
         _decision(request, version, DecisionType.RETURN, reason)
-        audit(request, Action.RECIPE_VERSION_RETURNED, version, before=before, reason=reason)
+        audit(
+            request,
+            Action.RECIPE_VERSION_RETURNED,
+            version,
+            before=before,
+            reason=reason,
+            dual_control=dual,
+        )
     return version
 
 
@@ -874,13 +891,20 @@ def reject(
     with transaction.atomic():
         version = _locked(version)
         _transition(version, VersionStatus.REJECTED)
-        _dual_control(access, version, "reject")
+        dual = _dual_control(access, version, "reject")
         before = snapshot(version)
         version.status = VersionStatus.REJECTED
         version.updated_by = request.user  # type: ignore[assignment]
         _save(version)
         _decision(request, version, DecisionType.REJECT, reason)
-        audit(request, Action.RECIPE_VERSION_REJECTED, version, before=before, reason=reason)
+        audit(
+            request,
+            Action.RECIPE_VERSION_REJECTED,
+            version,
+            before=before,
+            reason=reason,
+            dual_control=dual,
+        )
     return version
 
 

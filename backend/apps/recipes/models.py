@@ -184,10 +184,10 @@ class RecipeType(RecipeModel):
         return f"{self.code} · {self.name}"
 
     def policy(self) -> dict[str, object]:
-        """Política vigente: la del tipo más el control dual de la empresa (se copia al aprobar).
+        """Política productiva vigente del tipo: entra en el hash y se copia al aprobar.
 
-        Los decimales van como texto de escala fija. La forma no cambió al mover el control dual
-        a la empresa, así que el esquema del hash sigue siendo el mismo.
+        Los decimales van como texto de escala fija. El control dual es gobernanza de la empresa
+        (``RecipePolicy``): no es contenido productivo y no entra en el hash.
         """
         from .hashing import fixed
 
@@ -195,7 +195,6 @@ class RecipeType(RecipeModel):
             "sum_rule": self.sum_rule,
             "sum_tolerance_percent": fixed(self.sum_tolerance_percent),
             "allow_repeated_materials": self.allow_repeated_materials,
-            "require_dual_control": RecipePolicy.dual_control_for(self.company_id),
         }
 
 
@@ -310,7 +309,10 @@ class RecipeVersion(RecipeModel):
     )
     # Usuarios que modificaron el contenido del borrador (separación de funciones).
     editor_ids = models.JSONField("editores", default=list, blank=True)
+    # Política productiva copiada al aprobar (la del hash).
     policy_snapshot = models.JSONField("política aprobada", default=dict, blank=True)
+    # Control dual aplicado al aprobar: se conserva para auditoría, fuera del hash.
+    dual_control_applied = models.BooleanField("doble control aplicado", null=True, blank=True)
     hash_schema = models.PositiveSmallIntegerField("esquema del hash", null=True, blank=True)
     content_hash = models.CharField("hash de contenido", max_length=64, blank=True)
     submitted_by = _actor("enviada por")
@@ -359,6 +361,7 @@ class RecipeVersion(RecipeModel):
                     hash_schema__isnull=False,
                     approved_by__isnull=False,
                     approved_at__isnull=False,
+                    dual_control_applied__isnull=False,
                 ),
                 name="rcp_ver_approved_has_hash",
             ),

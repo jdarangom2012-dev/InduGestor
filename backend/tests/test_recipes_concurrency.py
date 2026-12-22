@@ -53,6 +53,7 @@ def test_review_cannot_write_approval_fields(review: dict[str, Any]) -> None:
         ("policy_snapshot = '{\"require_dual_control\": false}'::jsonb", ()),
         ("approved_by_id = %s", (user.pk,)),
         ("approved_at = now()", ()),
+        ("dual_control_applied = false", ()),
     ):
         # Ni sin cambiar de estado, ni al rechazar o devolver a borrador.
         for status in ("in_review", "rejected", "draft"):
@@ -67,7 +68,8 @@ def test_review_cannot_write_approval_fields(review: dict[str, Any]) -> None:
     with connection.cursor() as cursor:
         cursor.execute(
             f"{table} status = 'approved', content_hash = %s, hash_schema = 1, "
-            "policy_snapshot = '{}'::jsonb, approved_by_id = %s, approved_at = now() "
+            "policy_snapshot = '{}'::jsonb, dual_control_applied = true, approved_by_id = %s, "
+            "approved_at = now() "
             f"{where}",
             ("b" * 64, user.pk, ver.pk),
         )

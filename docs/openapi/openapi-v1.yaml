@@ -9345,7 +9345,7 @@ components:
       additionalProperties: false
       required: [require_dual_control, reason]
       properties:
-        require_dual_control: { type: boolean, description: "Quien crea, edita o envía una versión no la aprueba, devuelve ni rechaza." }
+        require_dual_control: { type: boolean, description: "Quien crea, edita o envía una versión no la aprueba, devuelve ni rechaza. Es gobernanza: no entra en content_hash." }
         reason: { type: string, minLength: 10, maxLength: 500 }
     RecipePolicy:
       type: object
@@ -9459,7 +9459,7 @@ components:
         - { "$ref": "#/components/schemas/RecipeVersion" }
         - type: object
           properties:
-            policy: { type: object, description: "sum_rule, sum_tolerance_percent y allow_repeated_materials del tipo, require_dual_control de la empresa, y source: snapshot (copiada al aprobar) o current (vigente)." }
+            policy: { type: object, description: "Política productiva del tipo (sum_rule, sum_tolerance_percent, allow_repeated_materials), la única que entra en content_hash; require_dual_control: el control dual aplicado al aprobar o el vigente de la empresa (gobernanza, fuera del hash); y source: snapshot (copiada al aprobar) o current (vigente)." }
             total: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
             components: { type: array, items: { "$ref": "#/components/schemas/RecipeComponent" } }
             parameters: { type: array, items: { "$ref": "#/components/schemas/RecipeParameter" } }

@@ -92,7 +92,7 @@ function Summary({ version: v, onDone }: { version: VersionDetail; onDone: (mess
             ["Vigencia", `${formatDay(v.effective_from)} → ${formatDay(v.effective_to)}`],
             ["Tipo de receta", v.recipe.recipe_type.name],
             ["Regla de suma", `${rule}${v.policy.sum_rule === "equal_base" ? ` (± ${formatQty(v.policy.sum_tolerance_percent)} %)` : ""}`],
-            ["Política", `${v.policy.allow_repeated_materials ? "Materiales repetidos permitidos" : "Sin materiales repetidos"} · ${v.policy.require_dual_control ? "control dual" : "sin control dual"}${v.policy.source === "snapshot" ? " (copiada al aprobar)" : ""}`],
+            ["Política", `${v.policy.allow_repeated_materials ? "Materiales repetidos permitidos" : "Sin materiales repetidos"} · ${v.policy.require_dual_control ? "control dual" : "sin control dual"}${v.policy.source === "snapshot" ? " aplicado al aprobar (fuera del hash)" : " de la empresa"}`],
             ["Hash de contenido", <HashText key="hash" hash={v.content_hash} />],
             ["Clonada de", v.cloned_from ? <a key="clone" className="hover:underline" href={href("/recetas/version", { id: v.cloned_from.id })}>v{v.cloned_from.version_no}</a> : "—"],
             ["Creada", `${formatDateTime(v.created_at)} · ${v.created_by || "—"}`],
@@ -135,7 +135,7 @@ type Step = "submit" | "approve" | "return" | "reject" | "obsolete" | "clone" | 
 
 const STEP_TEXT = {
   submit: { title: "Enviar a revisión", message: "El contenido queda congelado hasta que se apruebe, se devuelva o se rechace. Se valida la suma, las unidades y la política del tipo.", label: "Enviar" },
-  approve: { title: "Aprobar versión", message: "Se calcula el hash del contenido y se copia la política del tipo y de la empresa. Desde ese momento la versión no se modifica.", label: "Aprobar" },
+  approve: { title: "Aprobar versión", message: "Se calcula el hash del contenido con la política productiva del tipo y se registra el control dual aplicado, que no entra en el hash. Desde ese momento la versión no se modifica.", label: "Aprobar" },
   return: { title: "Devolver a borrador", message: "La versión vuelve a borrador con el mismo número para que el formulador la corrija y la envíe de nuevo. El motivo queda en el historial.", label: "Devolver" },
   reject: { title: "Rechazar versión", message: "La versión queda rechazada y no se modifica. Para corregirla se clona en un borrador nuevo.", label: "Rechazar" },
   obsolete: { title: "Marcar obsoleta", message: "Deja de ser elegible para órdenes nuevas. Su contenido y su historial se conservan. No se puede revertir.", label: "Marcar obsoleta" },

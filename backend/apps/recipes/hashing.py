@@ -4,10 +4,13 @@
 ordenadas, sin espacios, nulos escritos como ``null``, decimales como texto sin exponente con la
 escala fija de su campo (6), UUID en minúsculas y listas en el orden indicado.
 
-Incluye todos los datos productivos: esquema, receta (código, producto, tipo), política copiada,
+Incluye todos los datos productivos: esquema, receta (código, producto, tipo), política productiva
+(``sum_rule``, ``sum_tolerance_percent`` y ``allow_repeated_materials``),
 cabecera productiva, componentes por número de línea, parámetros por código y adjuntos
 vinculantes por SHA-256. Excluye identificadores de la versión y de sus filas, número, estado,
-actores, fechas técnicas, vigencia, auditoría, adjuntos no vinculantes y el propio hash.
+actores, fechas técnicas, vigencia, auditoría, adjuntos no vinculantes, el propio hash y la
+política de aprobación (``require_dual_control``): es gobernanza, no fórmula, y cambiarla no
+cambia el hash de una fórmula idéntica.
 
 Si este contenido cambia, ``HASH_SCHEMA`` aumenta: un hash guardado nunca se recalcula con otro
 esquema.
@@ -21,6 +24,13 @@ from typing import Any
 from .models import HASH_SCHEMA, QTY_PLACES, RecipeVersion
 
 _SCALE = Decimal(1).scaleb(-QTY_PLACES)
+# Única política que entra en el hash (A5.1).
+PRODUCTIVE_POLICY = ("sum_rule", "sum_tolerance_percent", "allow_repeated_materials")
+
+
+def productive_policy(policy: dict[str, Any]) -> dict[str, Any]:
+    """Solo las claves productivas; cualquier otra (como el control dual) queda fuera."""
+    return {key: policy[key] for key in PRODUCTIVE_POLICY}
 
 
 def fixed(value: Decimal | int | str | None) -> str | None:
@@ -42,7 +52,7 @@ def canonical_content(version: RecipeVersion, policy: dict[str, Any]) -> dict[st
             "product": {"id": str(recipe.product_id).lower(), "code": recipe.product.code},
             "recipe_type": recipe.recipe_type.code,
         },
-        "policy": policy,
+        "policy": productive_policy(policy),
         "version": {
             "base_quantity": fixed(version.base_quantity),
             "base_uom": version.base_uom.code,

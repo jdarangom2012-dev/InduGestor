@@ -32,6 +32,7 @@ def approve_raw(ver: RecipeVersion, user: Any, policy: dict[str, Any] | None = N
     ver.save()
     policy = policy or ver.recipe.recipe_type.policy()
     ver.policy_snapshot = policy
+    ver.dual_control_applied = True
     ver.hash_schema = 1
     ver.content_hash = content_hash(ver, policy)
     ver.status = "approved"
@@ -236,6 +237,12 @@ def test_hash_matches_canonical_document(approved: dict[str, Any]) -> None:
     assert parsed["version"]["base_quantity"] == "1000.000000"
     assert parsed["components"][0]["quantity"] == "600.000000"
     assert parsed["version"]["expected_yield_percent"] is None
+    # Solo la política productiva; el control dual es gobernanza y queda fuera.
+    assert parsed["policy"] == {
+        "sum_rule": "equal_base",
+        "sum_tolerance_percent": "0.000000",
+        "allow_repeated_materials": False,
+    }
     for excluded in ("id", "version_no", "status", "effective_from", "effective_to", "created_by"):
         assert excluded not in parsed["version"]
     assert set(parsed) == {
@@ -284,7 +291,15 @@ def test_same_content_same_hash_any_change_differs(approved: dict[str, Any]) -> 
         setattr(first, name, original)
         first.save()
     assert content_hash(twin, policy) == ver.content_hash
-    assert content_hash(twin, {**policy, "sum_tolerance_percent": "0.100000"}) != ver.content_hash
+    # La política de aprobación no cambia el hash; la productiva sí.
+    for dual in (True, False):
+        assert content_hash(twin, {**policy, "require_dual_control": dual}) == ver.content_hash
+    for key, value in (
+        ("sum_tolerance_percent", "0.100000"),
+        ("sum_rule", "none"),
+        ("allow_repeated_materials", True),
+    ):
+        assert content_hash(twin, {**policy, key: value}) != ver.content_hash, key
     twin.expected_yield_percent = Decimal(98)
     assert content_hash(twin, policy) != ver.content_hash
     twin.expected_yield_percent = None

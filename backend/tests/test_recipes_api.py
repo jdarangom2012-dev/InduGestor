@@ -186,6 +186,69 @@ def test_dual_control_blocks_author(ctx: dict[str, Any]) -> None:
     assert response.json()["policy"]["require_dual_control"] is False
 
 
+def _approved_twin(ctx: dict[str, Any], source: str, start: str) -> dict[str, Any]:
+    """Clona ``source`` con otra vigencia (fuera del hash), la envía y la aprueba."""
+    clone = post(
+        ctx["form"],
+        f"recipe-versions/{source}/clone/",
+        {"effective_from": start, "effective_to": None},
+    )
+    assert clone.status_code == 201, clone.json()
+    vid = clone.json()["id"]
+    assert post(ctx["form"], f"recipe-versions/{vid}/submit/").status_code == 200
+    response = post(ctx["appr"], f"recipe-versions/{vid}/approve/")
+    assert response.status_code == 200, response.json()
+    return dict(response.json())
+
+
+def test_dual_control_is_governance_not_content(ctx: dict[str, Any]) -> None:
+    """Misma fórmula con control dual activo e inactivo: mismo hash; se conserva y audita."""
+    maiz, soya, _ = ctx["mats"]
+    recipe = create_recipe(ctx)
+    vid = new_version(ctx, recipe["id"], effective_to="2027-03-31")["id"]
+    put(ctx["form"], f"recipe-versions/{vid}/components/", rows((maiz, "500"), (soya, "500")))
+    post(ctx["form"], f"recipe-versions/{vid}/submit/")
+    first = post(ctx["appr"], f"recipe-versions/{vid}/approve/").json()
+    assert first["policy"]["require_dual_control"] is True
+    assert "require_dual_control" not in RecipeVersion.objects.get(pk=vid).policy_snapshot
+
+    body = {"require_dual_control": False, "reason": REASON}
+    assert patch(ctx["corp"], f"recipe-policies/{ctx['a'].pk}/", body).status_code == 200
+    second = _approved_twin(ctx, vid, "2027-04-01")
+    assert second["content_hash"] == first["content_hash"]
+    assert second["policy"]["require_dual_control"] is False
+
+    applied = dict(
+        RecipeVersion.objects.filter(pk__in=[vid, second["id"]]).values_list(
+            "id", "dual_control_applied"
+        )
+    )
+    assert {str(k): v for k, v in applied.items()} == {vid: True, second["id"]: False}
+    events = AuditEvent.objects.filter(action="recipes.version_approved")
+    audited = {e.entity_id: e.details["dual_control"] for e in events}
+    assert audited == {vid: True, second["id"]: False}
+    # Cambiar la política después no toca lo aprobado.
+    body["require_dual_control"] = True
+    patch(ctx["corp"], f"recipe-policies/{ctx['a'].pk}/", body)
+    detail = get(ctx["aud"], f"recipe-versions/{second['id']}/").json()
+    assert detail["policy"]["require_dual_control"] is False
+    assert detail["content_hash"] == first["content_hash"]
+
+
+def test_productive_policy_changes_the_hash(ctx: dict[str, Any]) -> None:
+    maiz, soya, _ = ctx["mats"]
+    recipe = create_recipe(ctx)
+    vid = new_version(ctx, recipe["id"], effective_to="2027-03-31")["id"]
+    put(ctx["form"], f"recipe-versions/{vid}/components/", rows((maiz, "500"), (soya, "500")))
+    post(ctx["form"], f"recipe-versions/{vid}/submit/")
+    first = post(ctx["appr"], f"recipe-versions/{vid}/approve/").json()
+    change = {"sum_tolerance_percent": "0.5"}
+    assert patch(ctx["corp"], f"recipe-types/{ctx['kind'].pk}/", change).status_code == 200
+    second = _approved_twin(ctx, vid, "2027-04-01")
+    assert second["policy"]["sum_tolerance_percent"] == "0.500000"
+    assert second["content_hash"] != first["content_hash"]
+
+
 def test_return_to_draft_is_not_final(ctx: dict[str, Any]) -> None:
     maiz, soya, _ = ctx["mats"]
     recipe = create_recipe(ctx)

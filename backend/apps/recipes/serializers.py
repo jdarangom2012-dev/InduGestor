@@ -501,10 +501,21 @@ class VersionDetailSerializer(VersionSerializer):
         return [decision_data(item) for item in rows]
 
     def get_policy(self, obj: RecipeVersion) -> dict[str, Any]:
-        """La copiada al aprobar; antes, la vigente del tipo y de la empresa (puede cambiar)."""
+        """Productiva copiada al aprobar más el control dual aplicado; antes, la vigente del tipo y
+        de la empresa (puede cambiar). Solo la productiva entra en el hash."""
+        from .models import RecipePolicy
+
         if obj.policy_snapshot:
-            return {**obj.policy_snapshot, "source": "snapshot"}
-        return {**obj.recipe.recipe_type.policy(), "source": "current"}
+            return {
+                **obj.policy_snapshot,
+                "require_dual_control": obj.dual_control_applied,
+                "source": "snapshot",
+            }
+        return {
+            **obj.recipe.recipe_type.policy(),
+            "require_dual_control": RecipePolicy.dual_control_for(obj.company_id),
+            "source": "current",
+        }
 
     def get_total(self, obj: RecipeVersion) -> str | None:
         from .validation import total
