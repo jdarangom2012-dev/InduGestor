@@ -41,4 +41,4 @@ Los clientes de InduGestor tienen ERP y bases de datos propias (SAP, SQL Server,
 - El Sprint 06 no agrega drivers ODBC, SQL Server ni otros motores; solo archivos, el contrato canónico y la outbox.
 - El Sprint 15 agrega los conectores como adaptadores sobre el pipeline, con su propio ADR si cambia algo de esta decisión.
 - Escribir hacia un ERP (resultados, consumos) se hace por API, archivos o middleware del cliente; nunca escribiendo en sus tablas.
-- Cualquier excepción (otro motor como base del MES, escritura directa en una base externa) requiere un ADR nuevo y aprobación.
+- Cualquier excepción (otro motor como base del MES, o cualquier escritura en una base externa fuera del contrato de integración) requiere un ADR nuevo y aprobación. No aplica al adaptador autorizado que escribe exclusivamente en la base o esquema de integración del SCADA (punto 5).

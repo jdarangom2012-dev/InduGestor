@@ -43,7 +43,7 @@ Aplica [ADR-0004](ADR/0004-postgresql-unica-base-transaccional.md).
 - Para integracion por base de datos se exponen tablas y vistas de contrato en un esquema o base dedicados. El SCADA nunca consulta ni modifica tablas internas de InduGestor.
 - El SCADA confirma la recepcion y devuelve estados, consumos, cantidades, lotes, tiempos y errores por contratos de entrada controlados. Un worker valida e incorpora esos eventos al MES; no se escriben directamente en el nucleo.
 - Todo mensaje lleva identificador idempotente, version de contrato, fecha UTC, empresa, planta y correlacion. Los reintentos no duplican ordenes ni eventos.
-- Una orden no se considera ejecutada solo porque fue publicada. Los estados `publicada`, `aceptada`, `iniciada`, `terminada` y `rechazada` se confirman explicitamente por el sistema de ejecucion.
+- Una orden no se considera ejecutada solo porque fue publicada. Los estados `publicada`, `aceptada`, `iniciada`, `terminada` y `rechazada` se confirman explicitamente por el sistema de ejecucion y llegan con el adaptador; mientras no exista, el mensaje queda pendiente de integracion, sin transmitir.
 
 ### PLC
 

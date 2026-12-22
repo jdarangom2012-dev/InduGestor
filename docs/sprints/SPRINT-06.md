@@ -44,20 +44,20 @@ Registradas en [ADR-0004](../ADR/0004-postgresql-unica-base-transaccional.md); a
 - Detalle con historial, materiales requeridos y eventos.
 - Acciones liberar, retener, reprogramar, cancelar y dividir, sujetas a permisos.
 - Vista de conflictos de capacidad y disponibilidad lógica.
-- Estado de integracion solo informativo: pendiente de publicar, publicado, aceptado o rechazado. En este sprint no existe boton que escriba al PLC.
+- Estado de integracion solo informativo. En este sprint la interfaz muestra unicamente “Pendiente de integración; no transmitida” (o cancelada si la orden se cancela). No existe boton que transmita ni escriba al PLC.
 
 Requisitos comunes: filtros en URL, paginación de servidor, ordenamiento seguro, estados de carga/vacío/error/sin conexión/sin permiso, accesibilidad de teclado, confirmación de acciones críticas y diseño táctil para terminales.
 
 ## Modelo de datos
 
-- ProductionOrder: company, plant, order_no, external_ref, product, recipe_version, planned_quantity/uom, produced_quantity, line, priority, planned_start/end, status.
+- ProductionOrder: company, plant, order_no (unico por empresa + planta + order_no; el UUID publico es el identificador global), external_ref, product, recipe_version, planned_quantity/uom, produced_quantity, line, priority, planned_start/end, status.
 - OrderStatusHistory: from/to, actor, reason, timestamp.
 - OrderRequirement snapshot de componentes calculados.
 - OrderSplit parent/child relationship y cantidades.
 - PlanningConstraint: línea, ventana, capacidad nominal y calendario.
 - ImportProfile e ImportProfileVersion inmutable al aprobar; CodeMapping; ImportBatch, ImportFile, StagedOrder, StagedOrderLine e ImportMessage.
-- OrderNumberSequence con alcance, prefijo, relleno, siguiente valor y reinicio.
-- ExecutionOutbox con mensaje canonico, version de contrato, destino logico, estado y clave idempotente. Se crea al liberar cuando la planta tiene configurado un destino, pero ningun adaptador externo lo transmite en este sprint.
+- OrderNumberSequence con alcance (`plant` o `company`), prefijo, relleno, siguiente valor y reinicio. Cada planta usa exactamente una secuencia activa: la suya o la de alcance empresa.
+- ExecutionOutbox con mensaje canonico, version de contrato, destino logico, estado y clave idempotente. Se crea al liberar cuando la planta tiene configurado un destino, pero ningun adaptador externo lo transmite en este sprint. En el Sprint 06 su estado solo puede ser `pending` o `cancelled` (restriccion en PostgreSQL); `published`, `acknowledged`, `rejected`, reintentos y resultados se agregan en el sprint que implemente el adaptador SCADA/HMI Lite.
 
 Usar UUID público, UTC, Decimal, restricciones e índices de base de datos, snapshots donde el histórico no pueda depender de maestros mutables y eventos append-only donde se exija trazabilidad.
 
@@ -78,6 +78,7 @@ Cada endpoint debe documentar solicitud, respuesta, permisos, códigos de error,
 ## Reglas de negocio
 
 - Para orden manual, numero generado transaccionalmente por una secuencia configurable. El valor inicial recomendado es alcance por planta, prefijo `OPM-`, relleno de 5 y sin reinicio. No se codifica el año salvo configuracion expresa.
+- El numero interno es unico por empresa + planta + `order_no` (restriccion unica en PostgreSQL). Con secuencias por planta, `OPM-00001` puede existir en varias plantas de la misma empresa; la orden se identifica globalmente por su UUID publico y en pantalla siempre junto a su planta. Si una empresa necesita numeracion corporativa, configura una secuencia de alcance empresa y sus numeros no se repiten entre plantas.
 - Una orden importada conserva el numero externo y recibe ademas numero interno. La unicidad externa es empresa + sistema de origen + numero externo.
 - Solo receta aprobada y vigente puede liberarse.
 - Una orden importada puede quedar en borrador sin receta; antes de liberar debe enlazar una version aprobada y vigente.
@@ -97,7 +98,7 @@ Cada endpoint debe documentar solicitud, respuesta, permisos, códigos de error,
 - Producto, material, unidad, planta o codigo sin equivalencia producen error; la importacion no crea maestros automaticamente.
 - Fechas ausentes quedan sin programar y deben completarse antes de pasar a `planned`.
 - La tolerancia entre suma de componentes y cantidad procede del perfil; por defecto es cero y el incumplimiento es error.
-- La liberacion crea en la misma transaccion un mensaje canonico de ejecucion con snapshot, UUID idempotente y version de contrato. No significa que el SCADA lo haya recibido.
+- La liberacion crea en la misma transaccion un mensaje canonico de ejecucion con snapshot, UUID idempotente y version de contrato, en estado `pending`. No significa que el SCADA lo haya recibido. Cancelar la orden pasa su mensaje no transmitido a `cancelled` en la misma transaccion.
 
 ## Permisos y auditoría
 
@@ -109,7 +110,7 @@ Registrar actor o fuente, contexto, acción, entidad, estado anterior/posterior 
 
 ## Pruebas obligatorias
 
-- Consecutivos bajo concurrencia.
+- Consecutivos bajo concurrencia; el mismo `order_no` en dos plantas de una empresa es valido y en la misma planta lo rechaza PostgreSQL; una secuencia de alcance empresa no repite numeros entre plantas.
 - Máquina de estados y transiciones inválidas.
 - Vigencia de receta y snapshot de requerimientos.
 - División y redondeo de cantidades.
@@ -121,7 +122,7 @@ Registrar actor o fuente, contexto, acción, entidad, estado anterior/posterior 
 - Duplicados de archivo, orden y linea; reenvio cambiado; confirmaciones concurrentes.
 - Equivalencias faltantes, componentes repetidos por posicion/lote y diferencias contra receta.
 - Aislamiento de empresa en perfiles, mapeos, lotes, archivos, staging y secuencias.
-- Outbox creada atomicamente al liberar, contrato versionado y ausencia total de acceso a PLC/SCADA.
+- Outbox creada atomicamente al liberar en `pending`, cancelada con la orden, sin otros estados posibles en PostgreSQL, contrato versionado y ausencia total de acceso a PLC/SCADA.
 
 Incluir unitarias, API, integración, permisos negativos, concurrencia cuando aplique, build frontend y regresión de flujos anteriores.
 
