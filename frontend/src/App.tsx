@@ -9,7 +9,12 @@ import { ChangePassword } from "./pages/ChangePassword";
 import { Dashboard } from "./pages/Dashboard";
 import { ForgotPassword } from "./pages/ForgotPassword";
 import { Login } from "./pages/Login";
-import { NewOrder } from "./pages/NewOrder";
+import { BatchPage, Imports as OrderImports } from "./pages/orders/Imports";
+import { OrderDetailPage } from "./pages/orders/OrderDetail";
+import { NewOrder } from "./pages/orders/OrderForm";
+import { Orders } from "./pages/orders/Orders";
+import { Conflicts, Queue, Sequences } from "./pages/orders/Planning";
+import { Mappings, Profiles } from "./pages/orders/Profiles";
 import { Categories } from "./pages/catalog/Categories";
 import { Imports } from "./pages/catalog/Imports";
 import { Items } from "./pages/catalog/Items";
@@ -64,6 +69,9 @@ const titles: Record<Route, string> = {
   "/recursos/configuracion": "Configuración de planta", "/recursos/diagnostico": "Diagnóstico de configuración",
   "/recetas": "Recetas", "/recetas/tipos": "Tipos de receta", "/recetas/version": "Versión de receta", "/recetas/comparar": "Comparar versiones",
   "/recetas/elegibles": "Versiones elegibles",
+  "/ordenes/detalle": "Orden", "/ordenes/cola": "Cola por línea", "/ordenes/conflictos": "Conflictos de planeación",
+  "/ordenes/importaciones": "Importación de órdenes", "/ordenes/importaciones/lote": "Lote de importación",
+  "/ordenes/perfiles": "Perfiles de importación", "/ordenes/equivalencias": "Equivalencias de códigos", "/ordenes/secuencias": "Secuencias de numeración",
 };
 
 const masters: Partial<Record<Route, EntityKey>> = {
@@ -77,7 +85,16 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/maestros/organizacion") return <OrgTree params={params} />;
   const entity = masters[route];
   if (entity) return <MasterList key={entity} entity={entity} params={params} />;
-  if (route === "/ordenes/nueva") return <NewOrder />;
+  if (route === "/ordenes") return <Orders params={params} />;
+  if (route === "/ordenes/nueva") return <NewOrder params={params} />;
+  if (route === "/ordenes/detalle") return <OrderDetailPage key={params.get("id") ?? ""} params={params} />;
+  if (route === "/ordenes/cola") return <Queue params={params} />;
+  if (route === "/ordenes/conflictos") return <Conflicts params={params} />;
+  if (route === "/ordenes/secuencias") return <Sequences params={params} />;
+  if (route === "/ordenes/importaciones") return <OrderImports params={params} />;
+  if (route === "/ordenes/importaciones/lote") return <BatchPage key={params.get("id") ?? ""} params={params} />;
+  if (route === "/ordenes/perfiles") return <Profiles params={params} />;
+  if (route === "/ordenes/equivalencias") return <Mappings params={params} />;
   if (route === "/configuracion") return <Settings />;
   if (route === "/cambiar-clave") return <ChangePassword />;
   if (route === "/sistema") return <SystemStatus />;

@@ -19,6 +19,8 @@ dependencies = [
   "redis>=5,<8",
   # Base IANA de zonas horarias idéntica en Windows, Linux y contenedores.
   "tzdata>=2025.2",
+  # Sprint 06: cifrado en reposo (AES-GCM) de los archivos originales de importación.
+  "cryptography>=46,<47",
 ]
 
 [project.optional-dependencies]

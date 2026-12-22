@@ -178,6 +178,38 @@ class AuditEvent(models.Model):
         RECIPE_POLICY_UPDATED = "recipes.policy_updated", "Política de recetas modificada"
         RECIPE_VERSION_OBSOLETED = "recipes.version_obsoleted", "Versión de receta obsoleta"
         RECIPES_DENIED = "recipes.denied", "Operación de recetas rechazada"
+        # Sprint 06: órdenes de producción, secuencias, planeación e importación.
+        ORDER_CREATED = "orders.order_created", "Orden de producción creada"
+        ORDER_UPDATED = "orders.order_updated", "Orden de producción modificada"
+        ORDER_PLANNED = "orders.order_planned", "Orden validada y planeada"
+        ORDER_RELEASED = "orders.order_released", "Orden liberada"
+        ORDER_HELD = "orders.order_held", "Orden retenida"
+        ORDER_RESUMED = "orders.order_resumed", "Orden reanudada"
+        ORDER_CANCELLED = "orders.order_cancelled", "Orden cancelada"
+        ORDER_RESCHEDULED = "orders.order_rescheduled", "Orden reprogramada"
+        ORDER_SPLIT = "orders.order_split", "Orden dividida"
+        ORDER_DEVIATION_ACCEPTED = "orders.deviation_accepted", "Desviación contra receta aceptada"
+        SEQUENCE_CREATED = "orders.sequence_created", "Secuencia de órdenes creada"
+        SEQUENCE_UPDATED = "orders.sequence_updated", "Secuencia de órdenes modificada"
+        SEQUENCE_ACTIVATED = "orders.sequence_activated", "Secuencia de órdenes activada"
+        SEQUENCE_RETIRED = "orders.sequence_retired", "Secuencia de órdenes retirada"
+        PLANNING_CHANGED = "orders.planning_changed", "Configuración de planeación modificada"
+        ORDERS_DENIED = "orders.denied", "Operación de órdenes rechazada"
+        ORDER_IMPORT_UPLOADED = (
+            "imports.batch_uploaded",
+            "Archivos de órdenes cargados y analizados",
+        )
+        ORDER_IMPORT_CONFIRMED = "imports.batch_confirmed", "Importación de órdenes confirmada"
+        ORDER_IMPORT_FAILED = "imports.batch_failed", "Importación de órdenes fallida"
+        ORDER_IMPORT_CANCELLED = "imports.batch_cancelled", "Importación de órdenes cancelada"
+        ORDER_IMPORT_EXPIRED = "imports.batch_expired", "Vista previa de importación vencida"
+        IMPORT_PROFILE_CHANGED = "imports.profile_changed", "Perfil de importación modificado"
+        IMPORT_PROFILE_APPROVED = "imports.profile_approved", "Versión de perfil aprobada"
+        IMPORT_PROFILE_RETIRED = "imports.profile_retired", "Versión de perfil retirada"
+        CODE_MAPPING_CHANGED = "imports.mapping_changed", "Equivalencia de código modificada"
+        IMPORT_POLICY_UPDATED = "imports.policy_updated", "Política de importación modificada"
+        IMPORT_FILE_PURGED = "imports.file_purged", "Original de importación eliminado al vencer"
+        IMPORTS_DENIED = "imports.denied", "Operación de importación rechazada"
 
     class Outcome(models.TextChoices):
         SUCCESS = "success", "Éxito"

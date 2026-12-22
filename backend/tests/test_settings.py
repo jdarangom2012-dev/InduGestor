@@ -1,5 +1,6 @@
 """La configuración sensible se exige por variables de entorno (se carga en un proceso aparte)."""
 
+import base64
 import os
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import pytest
 
 BACKEND = Path(__file__).resolve().parent.parent
 SAFE_KEY = "k" * 60
+IMPORT_KEY = base64.b64encode(b"i" * 32).decode()
 
 
 def load_settings(
@@ -17,7 +19,7 @@ def load_settings(
     env = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("DJANGO_", "APP_", "POSTGRES_", "INTERNAL_"))
+        if not key.startswith(("DJANGO_", "APP_", "POSTGRES_", "INTERNAL_", "IMPORT_"))
     }
     # Variables definidas (aunque vacías) para que el .env local no las reemplace.
     env |= {
@@ -26,6 +28,7 @@ def load_settings(
         "DJANGO_SECRET_KEY": SAFE_KEY,
         "APP_ENV": "production",
         "POSTGRES_PASSWORD": "solo-prueba",
+        "IMPORT_FILES_KEY": IMPORT_KEY,
     }
     env |= overrides
     code = f"import django; django.setup(); from django.conf import settings; print({show})"
@@ -62,6 +65,23 @@ def test_produccion_exige_clave_de_postgresql() -> None:
     result = load_settings(POSTGRES_PASSWORD="")
     assert result.returncode != 0
     assert "POSTGRES_PASSWORD" in result.stderr
+
+
+def test_produccion_exige_clave_de_importacion() -> None:
+    result = load_settings(IMPORT_FILES_KEY="")
+    assert result.returncode != 0
+    assert "IMPORT_FILES_KEY" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["no-es-base64!", base64.b64encode(b"corta").decode(), base64.b64encode(b"x" * 33).decode()],
+)
+def test_clave_de_importacion_invalida_impide_arrancar(key: str) -> None:
+    for environment in ("production", "development"):
+        result = load_settings(IMPORT_FILES_KEY=key, APP_ENV=environment)
+        assert result.returncode != 0
+        assert "IMPORT_FILES_KEY" in result.stderr
 
 
 def test_entorno_desconocido_se_rechaza() -> None:

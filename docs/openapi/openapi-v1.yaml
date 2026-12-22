@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: InduGestor MES API
-  version: 0.6.1
+  version: 0.7.1
   description: |
     API v1 del servidor central Django. Toda API funcional vive bajo `/api/v1/`.
 
@@ -26,6 +26,13 @@ info:
     en revisión → borrador (devolución) y aprobada → obsoleta, hash canónico SHA-256 al aprobar,
     contenido inmutable fuera del borrador (garantizado también por PostgreSQL), control dual como
     política única por empresa, escalado proporcional con línea de balance explícita y comparador.
+    Desde el Sprint 06, órdenes de producción (`/production-orders/`, `/order-number-sequences/`,
+    `/planning/`, `/execution-routes/`) e importación por perfiles (`/import-profiles/`,
+    `/import-profile-versions/`, `/code-mappings/`, `/import-policies/`, `/imports/`): número
+    interno único por empresa + planta, staging con vista previa antes de escribir, confirmación
+    atómica o parcial e idempotente, y bandeja de salida con el contrato canónico 1.0 que solo
+    queda «Pendiente de integración; no transmitida». No hay conectores con SAP, SQL Server,
+    InTouch, HMI Lite ni PLC.
 
     Autenticación (Sprint 02): sesión de Django con cookie HttpOnly y CSRF (`X-CSRFToken` en
     escrituras). Sin JWT ni tokens en el cliente. Sin sesión: 401 en toda la API; sin permiso: 403.
@@ -7487,6 +7494,1756 @@ paths:
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
         "404": { "$ref": "#/components/responses/NotFound" }
+  /production-orders/:
+    get:
+      operationId: list_production_orders
+      tags: [Órdenes de producción]
+      summary: Lista de órdenes
+      description: "`orders.view` en la planta. El número se muestra siempre con su planta."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: line
+          in: query
+          description: "Línea."
+          schema: { type: string, format: uuid }
+        - name: product
+          in: query
+          description: "Producto."
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          description: "Estado: `draft`, `planned`, `released`, `in_progress`, `held`, `completed`, `cancelled`."
+          schema: { type: string }
+        - name: origin
+          in: query
+          description: "`manual` o `file_import`."
+          schema: { type: string }
+        - name: search
+          in: query
+          description: "Número, número externo o producto."
+          schema: { type: string }
+        - name: from
+          in: query
+          description: "Órdenes que terminan desde (ISO 8601 con zona)."
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: "Órdenes que inician hasta (ISO 8601 con zona)."
+          schema: { type: string, format: date-time }
+        - name: ordering
+          in: query
+          description: "Campos: `planned_start`, `priority`, `order_no`, `created_at`, `status`."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ProductionOrder" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_production_order
+      tags: [Órdenes de producción]
+      summary: Crear orden manual
+      description: "`orders.create` en la planta. Se crea en borrador con el número de la secuencia activa (planta, si no empresa) dentro de la transacción; sin secuencia: 409 `no_sequence`. Producto, unidad, línea y receta de la misma empresa y planta (referencia ajena: 400 neutral). Con receta aprobada, los requerimientos se escalan. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ProductionOrderWrite" }
+      responses:
+        "201":
+          description: "Orden creada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionOrderDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-orders/{id}/:
+    get:
+      operationId: get_production_order
+      tags: [Órdenes de producción]
+      summary: Detalle de la orden
+      description: "`orders.view`. Fuera del alcance: 404."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionOrderDetail" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_production_order
+      tags: [Órdenes de producción]
+      summary: Modificar orden
+      description: "`orders.edit`. Solo en borrador o planeada. En órdenes importadas solo `recipe_version`, `line`, `priority`, fechas y `notes`: el contenido recibido del ERP no se edita. PostgreSQL impide cambios de contenido fuera de esos estados. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ProductionOrderUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionOrderDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-orders/{id}/validate/:
+    post:
+      operationId: validate_production_order
+      tags: [Órdenes de producción]
+      summary: Planificar
+      description: "`orders.edit`. De borrador a planeada. `draft` → `planned` (validar) → `released` (liberar) → `held` ↔ `planned` (retener y reanudar); `cancelled` desde cualquiera no final. `in_progress` y `completed` no tienen API en este sprint. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionOrderDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-orders/{id}/release/:
+    post:
+      operationId: release_production_order
+      tags: [Órdenes de producción]
+      summary: Liberar
+      description: "`orders.release`. Exige línea, fechas, receta aprobada y vigente en el inicio, desviación resuelta y ningún conflicto bloqueante (409 con detalle por campo). Congela el contenido. Si la línea o la planta tiene destino de ejecución, registra el mensaje canónico (contrato 1.0) en la bandeja de salida en estado `pending`: «Pendiente de integración; no transmitida». Nada se transmite ni se escribe al PLC. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionOrderDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-orders/{id}/accept-deviation/:
+    post:
+      operationId: accept_deviation_production_order
+      tags: [Órdenes de producción]
+      summary: Aceptar desviación
+      description: "`orders.release`. Acepta, con motivo, que los materiales importados difieren de la receta escalada. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionOrderDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-orders/{id}/hold/:
+    post:
+      operationId: hold_production_order
+      tags: [Órdenes de producción]
+      summary: Retener
+      description: "`orders.hold`. Desde planeada o liberada; cancela el mensaje pendiente de la bandeja de salida. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionOrderDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-orders/{id}/resume/:
+    post:
+      operationId: resume_production_order
+      tags: [Órdenes de producción]
+      summary: Reanudar
+      description: "`orders.hold`. De retenida a planeada; para ejecutarla se libera de nuevo (mensaje nuevo). Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionOrderDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-orders/{id}/cancel/:
+    post:
+      operationId: cancel_production_order
+      tags: [Órdenes de producción]
+      summary: Cancelar
+      description: "`orders.cancel`. Definitivo; cancela el mensaje pendiente. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionOrderDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-orders/{id}/reschedule/:
+    post:
+      operationId: reschedule_production_order
+      tags: [Órdenes de producción]
+      summary: Reprogramar
+      description: "`orders.reschedule`. Fechas, línea o prioridad con motivo, en borrador, planeada o retenida. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderReschedule" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionOrderDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-orders/{id}/split/:
+    post:
+      operationId: split_production_order
+      tags: [Órdenes de producción]
+      summary: Dividir
+      description: "`orders.split`. Crea órdenes hijas con sus números y requerimientos proporcionales; el resto queda en la original. La suma de las partes debe ser menor que lo pendiente. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderSplit" }
+      responses:
+        "201":
+          description: "Órdenes hijas creadas."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/OrderSplitResult" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-orders/{id}/requirements/:
+    get:
+      operationId: get_order_requirements
+      tags: [Órdenes de producción]
+      summary: Materiales requeridos
+      description: "`orders.view`. Escalados de la receta (manual) o recibidos del ERP (importada) y la desviación."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/OrderRequirements" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /production-orders/{id}/history/:
+    get:
+      operationId: get_order_history
+      tags: [Órdenes de producción]
+      summary: Historial
+      description: "`orders.view`. Eventos de solo inserción: estado anterior y nuevo, actor, motivo y detalle."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/OrderHistoryEvent" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /production-orders/{id}/execution-message/:
+    get:
+      operationId: get_order_execution_message
+      tags: [Órdenes de producción]
+      summary: Mensaje de ejecución
+      description: "`orders.view`. Contrato canónico registrado al liberar; `transmitted` siempre es falso en este sprint. Sin mensaje: 404 `no_execution_message`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ExecutionMessage" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /production-lines/{id}/queue/:
+    get:
+      operationId: get_line_queue
+      tags: [Órdenes de producción]
+      summary: Cola de una línea
+      description: "`orders.view`. Órdenes liberadas o en proceso por prioridad e inicio planeado. Informativa."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ProductionOrder" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /planning/conflicts/:
+    get:
+      operationId: list_planning_conflicts
+      tags: [Planeación]
+      summary: Conflictos de planeación
+      description: "`orders.view`. Solapes en la misma línea (informativos), ventanas no disponibles y capacidad excedida (bloquean liberar si la restricción lo indica). Rango de 1 a 92 días."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta (obligatoria)."
+          schema: { type: string, format: uuid }
+        - name: line
+          in: query
+          description: "Línea."
+          schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          description: "Inicio del rango (ISO 8601 con zona)."
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: "Fin del rango (ISO 8601 con zona)."
+          schema: { type: string, format: date-time }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/PlanningConflicts" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /planning/constraints/:
+    get:
+      operationId: list_planning_constraints
+      tags: [Planeación]
+      summary: Restricciones
+      description: "`orders.view`."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: line
+          in: query
+          description: "Línea."
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "Activas o inactivas."
+          schema: { type: boolean }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/PlanningConstraint" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_planning_constraint
+      tags: [Planeación]
+      summary: Crear restricción
+      description: "`orders.manage_planning`. Ventana no disponible o capacidad por hora de una línea. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/PlanningConstraintWrite" }
+      responses:
+        "201":
+          description: "Restricción creada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/PlanningConstraint" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /planning/constraints/{id}/:
+    get:
+      operationId: get_planning_constraint
+      tags: [Planeación]
+      summary: Restricción
+      description: "`orders.view`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/PlanningConstraint" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_planning_constraint
+      tags: [Planeación]
+      summary: Modificar restricción
+      description: "`orders.manage_planning`. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/PlanningConstraintWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/PlanningConstraint" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /execution-routes/:
+    get:
+      operationId: list_execution_routes
+      tags: [Planeación]
+      summary: Destinos de ejecución
+      description: "`orders.view`. Destino informativo por planta o línea (`existing_scada` o `hmi_lite`); no define conexiones ni direcciones."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ExecutionRoute" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_execution_route
+      tags: [Planeación]
+      summary: Definir destino
+      description: "`orders.manage_planning`. Uno por planta y uno por línea. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ExecutionRouteWrite" }
+      responses:
+        "201":
+          description: "Destino creado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ExecutionRoute" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /execution-routes/{id}/:
+    get:
+      operationId: get_execution_route
+      tags: [Planeación]
+      summary: Destino
+      description: "`orders.view`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ExecutionRoute" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_execution_route
+      tags: [Planeación]
+      summary: Modificar destino
+      description: "`orders.manage_planning`. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ExecutionRouteWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ExecutionRoute" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+    delete:
+      operationId: delete_execution_route
+      tags: [Planeación]
+      summary: Quitar destino
+      description: "`orders.manage_planning`. Los mensajes ya registrados se conservan. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: "Destino eliminado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /order-number-sequences/:
+    get:
+      operationId: list_order_sequences
+      tags: [Secuencias de órdenes]
+      summary: Secuencias
+      description: "`orders.view`."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          description: "`draft`, `active` o `retired`."
+          schema: { type: string }
+        - name: scope
+          in: query
+          description: "`plant` o `company`."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/OrderSequence" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_order_sequence
+      tags: [Secuencias de órdenes]
+      summary: Crear secuencia
+      description: "`orders.manage_sequences` (corporativo). Se crea en borrador; alcance de planta (`plant`) o de empresa (`company`). Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderSequenceWrite" }
+      responses:
+        "201":
+          description: "Secuencia creada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/OrderSequence" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /order-number-sequences/{id}/:
+    get:
+      operationId: get_order_sequence
+      tags: [Secuencias de órdenes]
+      summary: Secuencia
+      description: "`orders.view`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/OrderSequence" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_order_sequence
+      tags: [Secuencias de órdenes]
+      summary: Modificar borrador
+      description: "`orders.manage_sequences`. Solo borradores: una secuencia usada es inmutable (también en PostgreSQL); se retira y se clona. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderSequenceUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/OrderSequence" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /order-number-sequences/{id}/activate/:
+    post:
+      operationId: activate_order_sequence
+      tags: [Secuencias de órdenes]
+      summary: Activar
+      description: "`orders.manage_sequences`. Con bloqueo de la empresa: retira la activa del mismo alcance. Si el nuevo espacio de numeración repite un número emitido en alguna planta afectada: 409 `sequence_collision` sin cambios. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/OrderSequence" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /order-number-sequences/{id}/retire/:
+    post:
+      operationId: retire_order_sequence
+      tags: [Secuencias de órdenes]
+      summary: Retirar
+      description: "`orders.manage_sequences`. Con la misma verificación de colisión para las plantas que pasan a otra secuencia. Los números históricos no cambian. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/OrderSequence" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /order-number-sequences/{id}/clone/:
+    post:
+      operationId: clone_order_sequence
+      tags: [Secuencias de órdenes]
+      summary: Clonar
+      description: "`orders.manage_sequences`. Borrador nuevo con el formato de la origen y los cambios indicados. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderSequenceClone" }
+      responses:
+        "201":
+          description: "Borrador creado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/OrderSequence" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /import-profiles/:
+    get:
+      operationId: list_import_profiles
+      tags: [Importación de órdenes]
+      summary: Perfiles de importación
+      description: "`imports.view_profiles`."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "Activos o inactivos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Código, nombre o sistema."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ImportProfile" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_import_profile
+      tags: [Importación de órdenes]
+      summary: Crear perfil
+      description: "`imports.manage_profiles` (corporativo). Crea la versión 1 en borrador con la definición validada (esquema 1, sin código ni expresiones libres; errores por ruta en `fields`). Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ImportProfileWrite" }
+      responses:
+        "201":
+          description: "Perfil creado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportProfile" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /import-profiles/validate-definition/:
+    post:
+      operationId: validate_import_definition
+      tags: [Importación de órdenes]
+      summary: Validar definición
+      description: "`imports.view_profiles`. No guarda nada. Devuelve `valid`, los errores por ruta y la definición efectiva con valores por omisión. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ImportDefinition" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportDefinitionValidation" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /import-profiles/{id}/:
+    get:
+      operationId: get_import_profile
+      tags: [Importación de órdenes]
+      summary: Perfil con sus versiones
+      description: "`imports.view_profiles`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportProfile" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_import_profile
+      tags: [Importación de órdenes]
+      summary: Modificar perfil
+      description: "`imports.manage_profiles`. Nombre, descripción y estado. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ImportProfileUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportProfile" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /import-profiles/{id}/versions/:
+    post:
+      operationId: create_import_profile_version
+      tags: [Importación de órdenes]
+      summary: Nueva versión
+      description: "`imports.manage_profiles`. Borrador con la definición indicada. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ImportProfileVersionWrite" }
+      responses:
+        "201":
+          description: "Versión creada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportProfileVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /import-profile-versions/{id}/:
+    get:
+      operationId: get_import_profile_version
+      tags: [Importación de órdenes]
+      summary: Versión con su definición
+      description: "`imports.view_profiles`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportProfileVersion" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_import_profile_version
+      tags: [Importación de órdenes]
+      summary: Modificar borrador
+      description: "`imports.manage_profiles`. Una versión aprobada o retirada no cambia (409). Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ImportProfileVersionWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportProfileVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /import-profile-versions/{id}/validate/:
+    post:
+      operationId: validate_import_profile_version
+      tags: [Importación de órdenes]
+      summary: Validar versión
+      description: "`imports.view_profiles`. Revalida la definición guardada. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportDefinitionValidation" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /import-profile-versions/{id}/approve/:
+    post:
+      operationId: approve_import_profile_version
+      tags: [Importación de órdenes]
+      summary: Aprobar versión
+      description: "`imports.approve_profiles` (corporativo). Queda inmutable y retira la aprobada anterior. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportProfileVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /import-profile-versions/{id}/retire/:
+    post:
+      operationId: retire_import_profile_version
+      tags: [Importación de órdenes]
+      summary: Retirar versión
+      description: "`imports.approve_profiles`. Los lotes existentes conservan su versión. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportProfileVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /import-profile-versions/{id}/clone/:
+    post:
+      operationId: clone_import_profile_version
+      tags: [Importación de órdenes]
+      summary: Clonar versión
+      description: "`imports.manage_profiles`. Borrador nuevo con la misma definición. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ImportProfileClone" }
+      responses:
+        "201":
+          description: "Versión creada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportProfileVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /code-mappings/:
+    get:
+      operationId: list_code_mappings
+      tags: [Importación de órdenes]
+      summary: Equivalencias
+      description: "`imports.view_profiles`. Unidades, plantas, líneas y tipos de orden; productos y materiales usan los códigos alternos del catálogo."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: system
+          in: query
+          description: "Sistema origen."
+          schema: { type: string }
+        - name: kind
+          in: query
+          description: "`unit`, `plant`, `line` u `order_type`."
+          schema: { type: string }
+        - name: is_active
+          in: query
+          description: "Activas o inactivas."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Código externo."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/CodeMapping" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_code_mapping
+      tags: [Importación de órdenes]
+      summary: Crear equivalencia
+      description: "`imports.manage_code_mappings` (corporativo). Destino de la misma empresa (ajeno: 400 neutral). Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/CodeMappingWrite" }
+      responses:
+        "201":
+          description: "Equivalencia creada."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/CodeMapping" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /code-mappings/{id}/:
+    get:
+      operationId: get_code_mapping
+      tags: [Importación de órdenes]
+      summary: Equivalencia
+      description: "`imports.view_profiles`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/CodeMapping" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_code_mapping
+      tags: [Importación de órdenes]
+      summary: Modificar equivalencia
+      description: "`imports.manage_code_mappings`. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/CodeMappingWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/CodeMapping" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /import-policies/{id}/:
+    get:
+      operationId: get_import_policy
+      tags: [Importación de órdenes]
+      summary: Política de importación
+      description: "Con algún permiso de importación en la empresa (`id` = empresa). Sin guardar: valores por omisión."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportPolicy" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_import_policy
+      tags: [Importación de órdenes]
+      summary: Modificar política
+      description: "`imports.manage_policy` (corporativo). Control dual y retención de originales. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ImportPolicyUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportPolicy" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /imports/:
+    get:
+      operationId: list_import_batches
+      tags: [Importación de órdenes]
+      summary: Lotes de importación
+      description: "`imports.view` en la planta."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          description: "`preview`, `with_errors`, `completed`, `completed_with_rejections`, `failed`, `cancelled` o `expired`."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ImportBatch" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: upload_import_batch
+      tags: [Importación de órdenes]
+      summary: Cargar archivos
+      description: "`imports.upload` en la planta. Perfil con versión aprobada y activa. Un archivo (`file`) o cabecera y detalle (`header_file`, `detail_file`) según el perfil, emparejados por su nombre. Rechaza binarios, tamaño y filas por encima del límite (413/400). El original se guarda cifrado (AES-256-GCM) con su SHA-256. El análisis es síncrono y no escribe órdenes: deja el lote en `preview` o `with_errors`. Archivo ya importado: 409 `duplicate_file` salvo reproceso (`reprocess_of`) o perfil que permita recargar con motivo. Hay `ORDER_IMPORT_MAX_CONCURRENT` análisis simultáneos por empresa: sin cupo responde 409 `import_in_progress` al instante. Límite por usuario `import_upload` (429). Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { "$ref": "#/components/schemas/ImportUpload" }
+      responses:
+        "201":
+          description: "Lote analizado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportBatchDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+        "413": { "$ref": "#/components/responses/PayloadTooLarge" }
+        "415": { "$ref": "#/components/responses/UnsupportedMediaType" }
+        "429": { "$ref": "#/components/responses/TooManyRequests" }
+  /imports/{id}/:
+    get:
+      operationId: get_import_batch
+      tags: [Importación de órdenes]
+      summary: Lote
+      description: "`imports.view`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportBatchDetail" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /imports/{id}/orders/:
+    get:
+      operationId: list_staged_orders
+      tags: [Importación de órdenes]
+      summary: Vista previa por orden
+      description: "`imports.view`. Datos normalizados y comparación con la orden existente (`new`, `unchanged`, `changed`, `conflict`)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - name: comparison
+          in: query
+          description: "Comparación."
+          schema: { type: string }
+        - name: status
+          in: query
+          description: "`valid` o `invalid`."
+          schema: { type: string }
+        - name: result
+          in: query
+          description: "Resultado tras confirmar."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/StagedOrder" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /imports/{id}/lines/:
+    get:
+      operationId: list_staged_lines
+      tags: [Importación de órdenes]
+      summary: Componentes leídos
+      description: "`imports.view`. Cada fila con su archivo y número de fila."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - name: staged_order
+          in: query
+          description: "Orden de la vista previa."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/StagedOrderLine" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /imports/{id}/messages/:
+    get:
+      operationId: list_import_messages
+      tags: [Importación de órdenes]
+      summary: Mensajes
+      description: "`imports.view`. Errores, advertencias e información con archivo, fila y campo."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - name: severity
+          in: query
+          description: "`error`, `warning` o `info`."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ImportMessage" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /imports/{id}/confirm/:
+    post:
+      operationId: confirm_import_batch
+      tags: [Importación de órdenes]
+      summary: Confirmar
+      description: "`imports.confirm`. Bloquea el lote y revalida contra los datos actuales. Atómico: todo o nada (un conflicto revierte y deja `failed`). Parcial: escribe las válidas (`completed_with_rejections`). Idempotente: confirmar un lote completado devuelve el mismo resultado. Con control dual, quien cargó: 409 `dual_control_required`. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportBatchDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /imports/{id}/cancel/:
+    post:
+      operationId: cancel_import_batch
+      tags: [Importación de órdenes]
+      summary: Cancelar
+      description: "`imports.upload` o `imports.confirm`. Solo en vista previa o con errores. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OrderReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ImportBatchDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /imports/{id}/report.csv:
+    get:
+      operationId: get_import_report
+      tags: [Importación de órdenes]
+      summary: Reporte CSV
+      description: "`imports.view`. Mensajes y resultado por orden; celdas que empiezan por `=`, `+`, `-` o `@` se neutralizan."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
 components:
   headers:
     XRequestId:
@@ -9599,3 +11356,454 @@ components:
         product: { type: object }
         date: { type: string, format: date }
         results: { type: array, items: { "$ref": "#/components/schemas/RecipeVersion" } }
+    OrderRef:
+      type: object
+      description: "Referencia breve."
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+    OrderUnitRef:
+      type: object
+      description: "Unidad."
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        symbol: { type: string }
+        name: { type: string }
+    ProductionOrder:
+      type: object
+      description: "Orden de producción."
+      properties:
+        id: { type: string, format: uuid }
+        company: { "$ref": "#/components/schemas/OrderRef" }
+        plant: { "$ref": "#/components/schemas/OrderRef" }
+        order_no: { type: string, description: "Único por empresa + planta." }
+        origin: { type: string, enum: [manual, file_import] }
+        source_system: { type: string }
+        external_no: { type: string }
+        external_type: { type: string }
+        product: { "$ref": "#/components/schemas/OrderRef" }
+        recipe_version: { type: [object, "null"], properties: { id: { type: string, format: uuid }, recipe_code: { type: string }, version_no: { type: integer }, status: { type: string }, effective_from: { type: string, format: date }, effective_to: { type: [string, "null"], format: date }, content_hash: { type: string } } }
+        planned_quantity: { type: string, description: "Decimal como texto." }
+        produced_quantity: { type: string, description: "Decimal como texto." }
+        uom: { "$ref": "#/components/schemas/OrderUnitRef" }
+        line: { oneOf: [{ "$ref": "#/components/schemas/OrderRef" }, { type: "null" }] }
+        priority: { type: integer, minimum: 1, maximum: 9 }
+        planned_start: { type: [string, "null"], format: date-time }
+        planned_end: { type: [string, "null"], format: date-time }
+        status: { type: string, enum: [draft, planned, released, in_progress, held, completed, cancelled] }
+        status_reason: { type: string }
+        deviation_status: { type: string, enum: [none, pending, accepted] }
+        parent: { type: [string, "null"], format: uuid }
+        integration: { type: [object, "null"], description: "Solo informativo. `label`: «Pendiente de integración; no transmitida» o «Cancelada».", properties: { message_id: { type: string, format: uuid }, status: { type: string, enum: [pending, cancelled] }, label: { type: string }, target: { type: string }, created_at: { type: string, format: date-time } } }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        capabilities: { type: object, readOnly: true, properties: { edit: { type: boolean }, validate: { type: boolean }, release: { type: boolean }, accept_deviation: { type: boolean }, hold: { type: boolean }, resume: { type: boolean }, cancel: { type: boolean }, reschedule: { type: boolean }, split: { type: boolean } } }
+    ProductionOrderDetail:
+      allOf:
+        - { "$ref": "#/components/schemas/ProductionOrder" }
+        - type: object
+          properties:
+            notes: { type: string }
+            content_hash: { type: string }
+            received_at: { type: [string, "null"], format: date-time }
+            imported_at: { type: [string, "null"], format: date-time }
+            import_batch: { type: [string, "null"], format: uuid }
+            deviation: { type: object, properties: { status: { type: string }, differences: { type: array, items: { type: object, properties: { material: { type: string, format: uuid }, material_code: { type: string }, expected: { type: string }, received: { type: string }, difference: { type: string }, uom: { type: string } } } }, reason: { type: string }, accepted_by: { type: string }, accepted_at: { type: [string, "null"], format: date-time } } }
+            released_by: { type: string }
+            released_at: { type: [string, "null"], format: date-time }
+            children: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, order_no: { type: string }, status: { type: string } } } }
+            created_by: { type: string }
+            updated_by: { type: string }
+    ProductionOrderWrite:
+      type: object
+      description: "Orden manual. El número lo asigna el servidor."
+      required: [plant, product, planned_quantity, uom]
+      properties:
+        plant: { type: string, format: uuid }
+        product: { type: string, format: uuid }
+        planned_quantity: { type: string, description: "Decimal como texto." }
+        uom: { type: string, format: uuid }
+        recipe_version: { type: [string, "null"], format: uuid }
+        line: { type: [string, "null"], format: uuid }
+        priority: { type: integer, minimum: 1, maximum: 9 }
+        planned_start: { type: [string, "null"], format: date-time }
+        planned_end: { type: [string, "null"], format: date-time }
+        notes: { type: string, maxLength: 2000 }
+    ProductionOrderUpdate:
+      type: object
+      description: "Solo los campos que cambian."
+      properties:
+        product: { type: string, format: uuid }
+        planned_quantity: { type: string, description: "Decimal como texto." }
+        uom: { type: string, format: uuid }
+        recipe_version: { type: [string, "null"], format: uuid }
+        line: { type: [string, "null"], format: uuid }
+        priority: { type: integer, minimum: 1, maximum: 9 }
+        planned_start: { type: [string, "null"], format: date-time }
+        planned_end: { type: [string, "null"], format: date-time }
+        notes: { type: string, maxLength: 2000 }
+    OrderReason:
+      type: object
+      description: "Motivo auditado."
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 10 }
+    OrderReschedule:
+      type: object
+      description: "Nueva programación con motivo."
+      required: [reason]
+      properties:
+        planned_start: { type: [string, "null"], format: date-time }
+        planned_end: { type: [string, "null"], format: date-time }
+        line: { type: [string, "null"], format: uuid }
+        priority: { type: integer, minimum: 1, maximum: 9 }
+        reason: { type: string, minLength: 10 }
+    OrderSplit:
+      type: object
+      description: "Partes nuevas con motivo."
+      required: [parts, reason]
+      properties:
+        parts: { type: array, minItems: 1, items: { type: object, required: [quantity], properties: { quantity: { type: string }, planned_start: { type: [string, "null"], format: date-time }, planned_end: { type: [string, "null"], format: date-time }, line: { type: [string, "null"], format: uuid } } } }
+        reason: { type: string, minLength: 10 }
+    OrderSplitResult:
+      type: object
+      description: "Orden original y órdenes hijas."
+      properties:
+        order: { "$ref": "#/components/schemas/ProductionOrderDetail" }
+        children: { type: array, items: { "$ref": "#/components/schemas/ProductionOrder" } }
+    OrderRequirements:
+      type: object
+      description: "Materiales requeridos."
+      properties:
+        order: { type: string, format: uuid }
+        source: { type: string, enum: [recipe, imported] }
+        deviation: { type: object }
+        results: { type: array, items: { type: object, properties: { line_no: { type: integer }, position: { type: string }, material: { "$ref": "#/components/schemas/OrderRef" }, external_code: { type: string }, external_description: { type: string }, quantity: { type: string }, uom: { "$ref": "#/components/schemas/OrderUnitRef" }, source: { type: string }, source_row: { type: [integer, "null"] } } } }
+    OrderHistoryEvent:
+      type: object
+      description: "Evento de la orden (solo inserción)."
+      properties:
+        id: { type: string, format: uuid }
+        action: { type: string }
+        from_status: { type: string }
+        to_status: { type: string }
+        actor: { type: string }
+        reason: { type: string }
+        details: { type: object }
+        correlation_id: { type: string }
+        created_at: { type: string, format: date-time }
+    ExecutionMessage:
+      type: object
+      description: "Mensaje canónico de la bandeja de salida (no transmitido)."
+      properties:
+        message_id: { type: string, format: uuid }
+        contract_version: { type: string, example: "1.0" }
+        target: { type: string, enum: [existing_scada, hmi_lite] }
+        status: { type: string, enum: [pending, cancelled] }
+        status_label: { type: string }
+        transmitted: { type: boolean, const: false }
+        payload: { type: object }
+        payload_sha256: { type: string }
+        created_at: { type: string, format: date-time }
+        cancelled_at: { type: [string, "null"], format: date-time }
+        cancel_reason: { type: string }
+    PlanningConflicts:
+      type: object
+      description: "Conflictos del rango."
+      properties:
+        plant: { type: string, format: uuid }
+        count: { type: integer }
+        results: { type: array, items: { type: object, properties: { kind: { type: string, enum: [overlap, unavailable, capacity] }, order: { type: string, format: uuid }, order_no: { type: string }, other_order: { type: string, format: uuid }, other_order_no: { type: string }, constraint: { type: string, format: uuid }, line: { type: string, format: uuid }, blocking: { type: boolean }, message: { type: string } } } }
+    PlanningConstraint:
+      type: object
+      description: "Restricción lógica de una línea."
+      properties:
+        id: { type: string, format: uuid }
+        plant: { "$ref": "#/components/schemas/OrderRef" }
+        line: { "$ref": "#/components/schemas/OrderRef" }
+        kind: { type: string, enum: [unavailable, capacity] }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        capacity_per_hour: { type: [string, "null"] }
+        capacity_uom: { oneOf: [{ "$ref": "#/components/schemas/OrderUnitRef" }, { type: "null" }] }
+        blocks_release: { type: boolean }
+        description: { type: string }
+        is_active: { type: boolean }
+    PlanningConstraintWrite:
+      type: object
+      description: "Restricción."
+      properties:
+        line: { type: string, format: uuid }
+        kind: { type: string, enum: [unavailable, capacity] }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        capacity_per_hour: { type: [string, "null"] }
+        capacity_uom: { type: [string, "null"], format: uuid }
+        blocks_release: { type: boolean }
+        description: { type: string }
+        is_active: { type: boolean }
+    ExecutionRoute:
+      type: object
+      description: "Destino de ejecución (informativo)."
+      properties:
+        id: { type: string, format: uuid }
+        plant: { "$ref": "#/components/schemas/OrderRef" }
+        line: { oneOf: [{ "$ref": "#/components/schemas/OrderRef" }, { type: "null" }] }
+        target: { type: string, enum: [existing_scada, hmi_lite] }
+        updated_at: { type: string, format: date-time }
+    ExecutionRouteWrite:
+      type: object
+      description: "Destino."
+      required: [target]
+      properties:
+        plant: { type: string, format: uuid }
+        line: { type: [string, "null"], format: uuid }
+        target: { type: string, enum: [existing_scada, hmi_lite] }
+    OrderSequence:
+      type: object
+      description: "Secuencia de numeración."
+      properties:
+        id: { type: string, format: uuid }
+        company: { "$ref": "#/components/schemas/OrderRef" }
+        scope: { type: string, enum: [plant, company] }
+        plant: { oneOf: [{ "$ref": "#/components/schemas/OrderRef" }, { type: "null" }] }
+        prefix: { type: string }
+        padding: { type: integer }
+        next_value: { type: integer }
+        reset: { type: string, enum: [never, yearly] }
+        period_year: { type: [integer, "null"] }
+        next_number: { type: string }
+        status: { type: string, enum: [draft, active, retired] }
+        issued_count: { type: integer }
+        cloned_from: { type: [string, "null"], format: uuid }
+        activated_at: { type: [string, "null"], format: date-time }
+        retired_at: { type: [string, "null"], format: date-time }
+        retire_reason: { type: string }
+        created_at: { type: string, format: date-time }
+        capabilities: { type: object, readOnly: true, properties: { edit: { type: boolean }, activate: { type: boolean }, retire: { type: boolean }, clone: { type: boolean } } }
+    OrderSequenceWrite:
+      type: object
+      description: "Nueva secuencia: `plant` o `company`."
+      required: [prefix]
+      properties:
+        plant: { type: [string, "null"], format: uuid }
+        company: { type: string, format: uuid }
+        prefix: { type: string, pattern: "^[A-Z0-9][A-Z0-9_-]{0,19}$" }
+        padding: { type: integer, minimum: 1 }
+        next_value: { type: integer, minimum: 1 }
+        reset: { type: string, enum: [never, yearly] }
+    OrderSequenceUpdate:
+      type: object
+      description: "Cambios de un borrador."
+      properties:
+        prefix: { type: string, pattern: "^[A-Z0-9][A-Z0-9_-]{0,19}$" }
+        padding: { type: integer, minimum: 1 }
+        next_value: { type: integer, minimum: 1 }
+        reset: { type: string, enum: [never, yearly] }
+    OrderSequenceClone:
+      type: object
+      description: "Cambios para el clon."
+      properties:
+        plant: { type: [string, "null"], format: uuid }
+        prefix: { type: string, pattern: "^[A-Z0-9][A-Z0-9_-]{0,19}$" }
+        padding: { type: integer, minimum: 1 }
+        next_value: { type: integer, minimum: 1 }
+        reset: { type: string, enum: [never, yearly] }
+    ImportDefinition:
+      type: object
+      description: "Definición a validar."
+      required: [definition]
+      properties:
+        definition: { type: object, description: "Esquema 1: format, layout, read, pairing, records, fields, numbers, dates, lookups, sum_check, limits, mode, duplicate_file. Sin código ni expresiones libres." }
+    ImportDefinitionValidation:
+      type: object
+      description: "Resultado de validar."
+      properties:
+        valid: { type: boolean }
+        errors: { type: object, additionalProperties: { type: array, items: { type: string } }, description: "Errores por ruta (p. ej. `definition.fields.header.product`)." }
+        effective: { type: object }
+    ImportProfileVersion:
+      type: object
+      description: "Versión de perfil."
+      properties:
+        id: { type: string, format: uuid }
+        profile: { type: string, format: uuid }
+        version_no: { type: integer }
+        status: { type: string, enum: [draft, approved, retired] }
+        change_summary: { type: string }
+        format: { type: string }
+        layout: { type: string }
+        mode: { type: string }
+        cloned_from: { type: [string, "null"], format: uuid }
+        approved_by: { type: string }
+        approved_at: { type: [string, "null"], format: date-time }
+        retired_at: { type: [string, "null"], format: date-time }
+        retire_reason: { type: string }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        capabilities: { type: object, readOnly: true }
+        definition: { type: object }
+    ImportProfile:
+      type: object
+      description: "Perfil de importación."
+      properties:
+        id: { type: string, format: uuid }
+        company: { "$ref": "#/components/schemas/OrderRef" }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        source_system: { type: string }
+        is_active: { type: boolean }
+        approved_version: { type: [object, "null"], properties: { id: { type: string, format: uuid }, version_no: { type: integer } } }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        capabilities: { type: object, readOnly: true }
+        versions: { type: array, items: { "$ref": "#/components/schemas/ImportProfileVersion" } }
+    ImportProfileWrite:
+      type: object
+      description: "Perfil nuevo con su versión 1."
+      required: [company, code, name, source_system, definition]
+      properties:
+        company: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        source_system: { type: string }
+        definition: { type: object }
+    ImportProfileUpdate:
+      type: object
+      description: "Cambios del perfil."
+      properties:
+        name: { type: string }
+        description: { type: string }
+        is_active: { type: boolean }
+    ImportProfileVersionWrite:
+      type: object
+      description: "Definición y resumen."
+      properties:
+        definition: { type: object }
+        change_summary: { type: string }
+    ImportProfileClone:
+      type: object
+      description: "Resumen del clon."
+      properties:
+        change_summary: { type: string }
+    CodeMapping:
+      type: object
+      description: "Equivalencia de código externo."
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        system: { type: string }
+        kind: { type: string, enum: [unit, plant, line, order_type] }
+        external_code: { type: string }
+        internal_id: { type: [string, "null"], format: uuid }
+        internal_value: { type: string }
+        is_active: { type: boolean }
+        updated_at: { type: string, format: date-time }
+    CodeMappingWrite:
+      type: object
+      description: "Equivalencia."
+      properties:
+        company: { type: string, format: uuid }
+        system: { type: string }
+        kind: { type: string, enum: [unit, plant, line, order_type] }
+        external_code: { type: string }
+        internal_id: { type: [string, "null"], format: uuid }
+        internal_value: { type: string }
+        is_active: { type: boolean }
+    ImportPolicy:
+      type: object
+      description: "Política de importación de la empresa."
+      properties:
+        company: { type: string, format: uuid }
+        require_dual_control: { type: boolean }
+        retention_days: { type: integer }
+        is_default: { type: boolean }
+    ImportPolicyUpdate:
+      type: object
+      description: "Cambios."
+      properties:
+        require_dual_control: { type: boolean }
+        retention_days: { type: integer, minimum: 1, maximum: 3650 }
+    ImportUpload:
+      type: object
+      description: "Carga multipart."
+      required: [plant, profile_version]
+      properties:
+        plant: { type: string, format: uuid }
+        profile_version: { type: string, format: uuid }
+        file: { type: string, format: binary }
+        header_file: { type: string, format: binary }
+        detail_file: { type: string, format: binary }
+        duplicate_reason: { type: string }
+        reprocess_of: { type: [string, "null"], format: uuid }
+    ImportBatch:
+      type: object
+      description: "Lote de importación."
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        plant: { "$ref": "#/components/schemas/OrderRef" }
+        profile: { type: object, properties: { id: { type: string, format: uuid }, code: { type: string }, version_id: { type: string, format: uuid }, version_no: { type: integer } } }
+        source_system: { type: string }
+        mode: { type: string, enum: [atomic, partial] }
+        status: { type: string, enum: [preview, with_errors, completed, completed_with_rejections, failed, cancelled, expired] }
+        counts: { type: object }
+        expires_at: { type: string, format: date-time }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        confirmed_by: { type: string }
+        confirmed_at: { type: [string, "null"], format: date-time }
+        capabilities: { type: object, readOnly: true, properties: { confirm: { type: boolean }, cancel: { type: boolean } } }
+    ImportBatchDetail:
+      allOf:
+        - { "$ref": "#/components/schemas/ImportBatch" }
+        - type: object
+          properties:
+            reprocess_of: { type: [string, "null"], format: uuid }
+            duplicate_reason: { type: string }
+            cancel_reason: { type: string }
+            failure_code: { type: string }
+            failure_message: { type: string }
+            correlation_id: { type: string }
+            files: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, role: { type: string }, original_name: { type: string }, size: { type: integer }, sha256: { type: string }, encoding: { type: string }, retained: { type: boolean } } } }
+    StagedOrder:
+      type: object
+      description: "Orden de la vista previa."
+      properties:
+        id: { type: string, format: uuid }
+        external_no: { type: string }
+        status: { type: string }
+        comparison: { type: string, enum: [new, unchanged, changed, conflict, ""] }
+        result: { type: string }
+        target_order: { type: [string, "null"], format: uuid }
+        result_order: { type: [string, "null"], format: uuid }
+        source_row: { type: [integer, "null"] }
+        data: { type: [object, "null"] }
+        raw: { description: "Valores leídos del archivo." }
+    StagedOrderLine:
+      type: object
+      description: "Componente leído."
+      properties:
+        id: { type: string, format: uuid }
+        staged_order: { type: [string, "null"], format: uuid }
+        source_file: { type: string, format: uuid }
+        source_row: { type: integer }
+        status: { type: string }
+        data: { type: [object, "null"] }
+        raw: { description: "Valores leídos." }
+    ImportMessage:
+      type: object
+      description: "Mensaje del análisis o la confirmación."
+      properties:
+        id: { type: string, format: uuid }
+        severity: { type: string, enum: [error, warning, info] }
+        code: { type: string }
+        field: { type: string }
+        message: { type: string }
+        row: { type: [integer, "null"] }
+        file: { type: [string, "null"], format: uuid }
+        staged_order: { type: [string, "null"], format: uuid }
