@@ -62,10 +62,31 @@ test("administrador corporativo: invita, bloquea y consulta la auditoría", asyn
   await expect(page.getByText(/indica la fecha inicial/)).toBeVisible();
 });
 
+test("administrador corporativo: cambia el rol de un usuario en un paso", async ({ page }) => {
+  await login(page, "corporativo.a");
+  await page.goto(`/#/seguridad/asignaciones?buscar=${INVITED}`);
+  await page.getByRole("button", { name: `Cambiar rol Operario de ${INVITED}` }).click();
+  const dialog = page.getByRole("dialog", { name: `Cambiar el rol de ${INVITED}` });
+  await dialog.getByLabel(/^Rol nuevo/).selectOption({ label: "Supervisor" });
+  await dialog.getByLabel(/^Motivo/).fill("Prueba E2E de cambio de rol");
+  await dialog.getByRole("button", { name: "Cambiar rol", exact: true }).click();
+  await expect(page.getByText(`${INVITED} ahora tiene el rol Supervisor`)).toBeVisible();
+  // El rol anterior queda como historial y el nuevo conserva el alcance.
+  await expect(page.getByRole("row", { name: new RegExp(`${INVITED}.*Operario.*Planta Norte.*Retirada`) })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Retirar Supervisor de ${INVITED}` })).toBeVisible();
+  // Nadie cambia su propio rol.
+  await page.goto("/#/seguridad/asignaciones?buscar=corporativo.a");
+  await expect(page.getByRole("button", { name: "Retirar Administrador corporativo de corporativo.a" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Cambiar rol .* de corporativo\.a$/ })).toHaveCount(0);
+});
+
 test("administrador de planta: no puede asignar a toda la empresa ni exportar", async ({ page }) => {
   await login(page, "planta.a");
   await page.goto("/#/seguridad/asignaciones");
   await expect(page.getByRole("heading", { level: 1, name: "Asignaciones" })).toBeVisible();
+  // Ve y retira asignaciones de su planta, pero cambiar el rol es solo corporativo.
+  await expect(page.getByRole("button", { name: `Retirar Supervisor de ${INVITED}` })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Cambiar rol/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Asignar rol" }).click();
   const dialog = page.getByRole("dialog", { name: "Asignar rol" });
   await dialog.getByLabel("Buscar usuario").fill(INVITED);

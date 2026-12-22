@@ -33,6 +33,11 @@ urlpatterns = [
     path("assignments/", views.AssignmentListView.as_view(), name="assignments"),
     path("assignments/<str:pk>/", views.AssignmentDetailView.as_view(), name="assignment"),
     path(
+        "assignments/<str:pk>/change-role/",
+        views.AssignmentRoleView.as_view(),
+        name="assignment-change-role",
+    ),
+    path(
         "assignments/<str:pk>/revoke/",
         views.AssignmentRevokeView.as_view(),
         name="assignment-revoke",

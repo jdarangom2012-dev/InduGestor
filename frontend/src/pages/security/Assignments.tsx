@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { CalendarClock, Plus, XCircle } from "lucide-react";
+import { CalendarClock, Plus, UserCog, XCircle } from "lucide-react";
 import { api } from "../../api/client";
 import type { AdminUser, Assignment, Page, Role } from "../../api/security";
 import { formatDateTime, isoToLocal, localToIso } from "../../api/security";
@@ -7,7 +7,7 @@ import { useAuth } from "../../auth/AuthProvider";
 import { Alert } from "../../components/Alert";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import type { Column } from "../../components/data/DataTable";
-import { Button, Field, FormActions, FormSection, Select, TextInput } from "../../components/form/Form";
+import { Button, Field, FormActions, FormSection, Select, TextArea, TextInput } from "../../components/form/Form";
 import { Modal } from "../../components/Modal";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useApi } from "../../hooks/useApi";
@@ -42,6 +42,7 @@ export function Assignments({ params }: { params: URLSearchParams }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<Assignment | null>(null);
   const [extending, setExtending] = useState<Assignment | null>(null);
+  const [changing, setChanging] = useState<Assignment | null>(null);
   const [creating, setCreating] = useState(false);
 
   const search = params.get("buscar") ?? "";
@@ -103,6 +104,7 @@ export function Assignments({ params }: { params: URLSearchParams }) {
         actions={(a) =>
           a.status === "active" && (
             <span className="inline-flex gap-1">
+              {a.capabilities.change_role && <button type="button" className={rowButton} onClick={() => setChanging(a)} aria-label={`Cambiar rol ${a.role.name} de ${a.user.username}`}><UserCog size={16} aria-hidden="true" />Cambiar rol</button>}
               <button type="button" className={rowButton} onClick={() => setExtending(a)} aria-label={`Cambiar vigencia de ${a.role.name} de ${a.user.username}`}><CalendarClock size={16} aria-hidden="true" />Vigencia</button>
               <button type="button" className={dangerRowButton} onClick={() => setRevoking(a)} aria-label={`Retirar ${a.role.name} de ${a.user.username}`}><XCircle size={16} aria-hidden="true" />Retirar</button>
             </span>
@@ -115,6 +117,14 @@ export function Assignments({ params }: { params: URLSearchParams }) {
           presetUser={filterUser.data ?? null}
           onClose={() => setCreating(false)}
           onSaved={(a) => { setCreating(false); done(`Se asignó ${a.role.name} a ${a.user.username} (${a.scope_label}).`); }}
+        />
+      )}
+      {changing && (
+        <ChangeRole
+          row={changing}
+          roles={roles.data?.results ?? []}
+          onClose={() => setChanging(null)}
+          onSaved={(a) => { setChanging(null); done(`${a.user.username} ahora tiene el rol ${a.role.name} (${a.scope_label}).`); }}
         />
       )}
       {extending && <ExtendAssignment row={extending} onClose={() => setExtending(null)} onSaved={() => { setExtending(null); done("Se actualizó la vigencia."); }} />}
@@ -192,6 +202,57 @@ function CreateAssignment({ roles, presetUser, onClose, onSaved }: { roles: Role
         <FormActions>
           <Button type="button" variant="secondary" onClick={onClose}>Cancelar</Button>
           <Button type="submit" disabled={busy}>{busy ? "Guardando…" : "Asignar"}</Button>
+        </FormActions>
+      </form>
+    </Modal>
+  );
+}
+
+/** Sustituye el rol conservando alcance y vencimiento. El servidor solo lo permite con alcance de empresa. */
+function ChangeRole({ row, roles, onClose, onSaved }: { row: Assignment; roles: Role[]; onClose: () => void; onSaved: (a: Assignment) => void }) {
+  const [role, setRole] = useState("");
+  const [reason, setReason] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const local: Record<string, string> = {};
+    if (!role) local.role = "Elige el rol nuevo.";
+    if (reason.trim().length < 5) local.reason = "Indica el motivo (mínimo 5 caracteres).";
+    setErrors(local);
+    setMessage(null);
+    if (Object.keys(local).length) return;
+    setBusy(true);
+    try {
+      onSaved(await api<Assignment>(`/security/assignments/${row.id}/change-role/`, { method: "POST", body: { role, reason: reason.trim() } }));
+    } catch (error) {
+      const result = fieldErrors(error);
+      setErrors(result.fields);
+      setMessage(result.message ?? result.fields.non_field_errors ?? null);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal variant="dialog" title={`Cambiar el rol de ${row.user.username}`} description={`Hoy es ${row.role.name} en ${row.scope_label}. Se conservan el alcance y el vencimiento, y el rol anterior queda en el historial.`} onClose={onClose}>
+      <form noValidate onSubmit={(e) => void submit(e)}>
+        <div className="space-y-4 px-5 py-5 sm:px-6">
+          {message && <Alert tone="danger">{message}</Alert>}
+          <Field label="Rol nuevo" required error={errors.role}>
+            {({ id, describedBy, invalid }) => (
+              <Select id={id} data-autofocus value={role} onChange={(e) => setRole(e.target.value)} invalid={invalid} aria-describedby={describedBy} aria-required>
+                <option value="">Selecciona…</option>
+                {roles.filter((r) => r.is_active && r.id !== row.role.id).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </Select>
+            )}
+          </Field>
+          <Field label="Motivo" required error={errors.reason} hint="Queda registrado en la auditoría.">
+            {({ id, describedBy, invalid }) => <TextArea id={id} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} invalid={invalid} aria-describedby={describedBy} aria-required />}
+          </Field>
+        </div>
+        <FormActions>
+          <Button type="button" variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" disabled={busy}>{busy ? "Guardando…" : "Cambiar rol"}</Button>
         </FormActions>
       </form>
     </Modal>

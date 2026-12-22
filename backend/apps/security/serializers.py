@@ -55,6 +55,7 @@ class AssignmentSerializer(serializers.ModelSerializer[RoleAssignment], ScopeRef
     effective = serializers.SerializerMethodField()
     created_by = serializers.SerializerMethodField()
     revoked_by = serializers.SerializerMethodField()
+    capabilities = serializers.SerializerMethodField()
 
     class Meta:
         model = RoleAssignment
@@ -78,8 +79,19 @@ class AssignmentSerializer(serializers.ModelSerializer[RoleAssignment], ScopeRef
             "created_at",
             "created_by",
             "updated_at",
+            "capabilities",
         ]
         read_only_fields = fields
+
+    def get_capabilities(self, row: RoleAssignment) -> dict[str, bool]:
+        """Sin consultas por fila: el rol nuevo se valida al cambiarlo."""
+        open_row = row.status == RoleAssignment.Status.ACTIVE and (
+            row.valid_until is None or row.valid_until > self.context["now"]
+        )
+        return {
+            "change_role": open_row
+            and rules.can(rules.check_role_replacement, self.context["authz"], row)
+        }
 
     def get_user(self, row: RoleAssignment) -> Any:
         return user_ref(row.user)
@@ -157,6 +169,16 @@ class AssignmentInputSerializer(serializers.Serializer[None]):
 
 class NewAssignmentSerializer(AssignmentInputSerializer):
     user = serializers.UUIDField()
+
+
+class AssignmentRoleSerializer(ReasonSerializer):
+    role = serializers.UUIDField()
+
+    def validate_role(self, value: Any) -> Role:
+        role = Role.objects.select_related("group").filter(pk=value).first()
+        if role is None:
+            raise serializers.ValidationError("El rol no existe.")
+        return role
 
 
 class AssignmentUpdateSerializer(serializers.Serializer[None]):

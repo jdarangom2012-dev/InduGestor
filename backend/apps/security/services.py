@@ -24,6 +24,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.audit.models import AuditEvent
 from apps.audit.services import diff, record
+from apps.common.errors import Conflict
 
 from . import authz as rules
 from . import sessions
@@ -84,6 +85,7 @@ def create_assignment(
     plant_id: UUID | None,
     valid_from: datetime | None,
     valid_until: datetime | None,
+    **details: Any,
 ) -> RoleAssignment:
     with transaction.atomic():
         target = _lock_user(target)
@@ -108,6 +110,7 @@ def create_assignment(
             entity_id=row.pk,
             changes=diff({}, assignment_snapshot(row)),
             **_context(row.company_id, row.plant_id),
+            **details,
         )
     return row
 
@@ -168,6 +171,55 @@ def revoke_assignment(
             **_context(row.company_id, row.plant_id),
         )
     return row
+
+
+def change_assignment_role(
+    request: HttpRequest, actor: Any, row: RoleAssignment, role: Role, *, reason: str
+) -> RoleAssignment:
+    """Cambia el rol conservando alcance y vencimiento: retira la asignación y crea otra.
+
+    Todo o nada. La asignación anterior queda como historial y las dos partes se auditan, con
+    una referencia cruzada. Devuelve la asignación nueva.
+    """
+    with transaction.atomic():
+        _lock_user(row.user)
+        row = (
+            RoleAssignment.objects.select_for_update()
+            .select_related("user", "role__group")
+            .get(pk=row.pk)
+        )
+        rules.check_role_replacement(fresh_authz(actor), row)
+        now = timezone.now()
+        if row.status != RoleAssignment.Status.ACTIVE:
+            raise Conflict("La asignación ya fue retirada.", code="assignment_revoked")
+        if row.valid_until is not None and row.valid_until <= now:
+            raise Conflict("La asignación ya venció. Asigna el rol de nuevo.", code="expired")
+        if role.pk == row.role_id:
+            raise Conflict("El usuario ya tiene ese rol en esta asignación.", code="same_role")
+        if RoleAssignment.objects.filter(
+            user=row.user,
+            role=role,
+            company_id=row.company_id,
+            plant_id=row.plant_id,
+            status=RoleAssignment.Status.ACTIVE,
+        ).exists():
+            raise Conflict(
+                "El usuario ya tiene ese rol en el mismo alcance.", code="duplicate_assignment"
+            )
+        revoke_assignment(request, actor, row, reason=reason)
+        return create_assignment(
+            request,
+            actor,
+            row.user,
+            role,
+            company_id=row.company_id,
+            plant_id=row.plant_id,
+            valid_from=max(row.valid_from, now),
+            valid_until=row.valid_until,
+            replaces=str(row.pk),
+            previous_role=row.role.code,
+            reason=reason,
+        )
 
 
 # --- Usuarios -------------------------------------------------------------------------------------

@@ -2643,6 +2643,41 @@ paths:
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
         "404": { "$ref": "#/components/responses/NotFound" }
+  /security/assignments/{id}/change-role/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: "Identificador público (UUID)."
+    post:
+      operationId: assignments_change_role
+      tags: [Asignaciones]
+      summary: "Cambiar el rol de una asignación"
+      description: "Requiere `security.manage_users` con alcance de toda la empresa; nadie cambia su propio rol ni otorga permisos que no tiene. En una sola transacción retira la asignación (queda como historial) y crea otra con el rol nuevo, el mismo alcance y el mismo vencimiento. Devuelve la nueva. 409: `same_role`, `duplicate_assignment`, `assignment_revoked` o `expired`. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { type: string, format: uuid }
+                reason: { type: string, maxLength: 500, minLength: 1 }
+              required: [role, reason]
+      responses:
+        "201":
+          description: Asignación nueva.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Assignment" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
   /security/assignments/{id}/revoke/:
     parameters:
       - name: id
@@ -7195,6 +7230,10 @@ components:
             username: { type: string }
             display_name: { type: string }
         updated_at: { type: string, format: date-time }
+        capabilities:
+          type: object
+          properties:
+            change_role: { type: boolean, description: "El usuario actual puede cambiar el rol de esta asignación." }
     Session:
       type: object
       properties:
