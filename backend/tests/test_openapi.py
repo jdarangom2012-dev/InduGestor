@@ -75,6 +75,8 @@ def api_routes() -> dict[str, set[str]]:
             path = "/" + full.removeprefix("api/v1/").lstrip("^").rstrip("$")
             path = re.sub(r"\(\?P<pk>\[\^/\.\]\+\)", "{id}", path)
             path = re.sub(r"<(?:str:)?(?:pk|public_id)>", "{id}", path)
+            # Un router incluido bajo un prefijo deja sus anclas (^, $) a mitad de la ruta.
+            path = path.replace("^", "").replace("$", "")
             if path == "/":
                 continue
             callback = pattern.callback

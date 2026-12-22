@@ -30,8 +30,9 @@ import { Audit, changePair, exportRangeError } from "./Audit";
 import { draftToInput, validateDraft } from "./AssignmentFields";
 import { Roles } from "./Roles";
 import { firstMessage, Users } from "./Users";
+import { NO_CAPS } from "./common";
 
-const NONE: Capabilities = { manage_users: false, manage_roles: false, view_audit: false, export_audit: false, revoke_sessions: false, view_organization: true };
+const NONE: Capabilities = { ...NO_CAPS, view_organization: true };
 const page = <T,>(results: T[]): Page<T> => ({ count: results.length, page: 1, page_size: 25, total_pages: 1, results });
 
 function user(username: string, extra: Partial<AdminUser> = {}): AdminUser {

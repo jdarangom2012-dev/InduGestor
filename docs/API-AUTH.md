@@ -52,7 +52,7 @@ Todos los errores usan el formato común de la API v1 (ver `docs/openapi/openapi
   "status": "active",
   "is_staff": false,
   "is_superuser": false,
-  "capabilities": {"manage_users": false, "manage_roles": false, "view_audit": false, "export_audit": false, "revoke_sessions": false, "view_organization": true},
+  "capabilities": {"manage_users": false, "manage_roles": false, "view_audit": false, "export_audit": false, "revoke_sessions": false, "view_organization": true, "view_catalog": true, "manage_units": false, "manage_categories": false, "manage_materials": false, "manage_products": false, "import_catalog": false, "export_catalog": false, "view_catalog_history": false},
   "must_change_password": false,
   "last_login": "2027-01-05T07:02:11-05:00"
 }
@@ -85,6 +85,19 @@ Se crean con la migración `accounts.0002_roles` como grupos de Django: **Admini
 - Fuera de alcance: **404** (no se revela si existe). Visible pero sin permiso: **403**, y el intento queda auditado como `organization.denied`.
 - Toda la API (incluido `auth/`) responde **401** `not_authenticated` sin sesión, con `WWW-Authenticate: Session`.
 - La empresa y planta activas (`me/context/`) son una preferencia de interfaz, no un permiso: cada consulta se valida igual contra el alcance.
+
+## Catálogos (Sprint 03)
+
+- Permisos (`catalog.*`): `view_catalog`, `manage_units`, `manage_categories`, `manage_materials`, `manage_products`, `import_catalog`, `export_catalog` y `view_history`. Se otorgan solo mediante `RoleAssignment`; los de gestión, importación y exportación exigen alcance de empresa. Las unidades son globales: las administra el superusuario o quien tenga `manage_units` con alcance de empresa.
+- Una asignación de planta consulta el catálogo de su empresa (solo registros activos) y no lo modifica.
+- Mismas reglas que el resto de la API: fuera de alcance 404, visible sin permiso 403 auditado como `catalog.denied`, errores con `code`, `message`, `fields` y `correlation_id`.
+
+## Recursos industriales (Sprint 04)
+
+- Permisos (`assets.*`): `view_resources`, `manage_equipment_types`, `manage_equipment`, `manage_devices`, `manage_signals`, `validate_configuration`, `publish_configuration`, `view_configuration_history` y `view_diagnostics`. Se otorgan solo mediante `RoleAssignment`. `manage_equipment_types` exige alcance de empresa; los demás se evalúan sobre la planta.
+- `DELETE /assets/equipment-types/{id}/` borra solo un tipo que nunca se usó, junto con sus capacidades sin valores, en una sola transacción. Con equipos, valores, historial de equipos o versiones publicadas responde 409 `has_dependents` y se debe desactivar.
+- Un recurso fuera del alcance responde 404. Una referencia ajena dentro del cuerpo responde 400 con un mensaje neutral. Lo visible sin permiso responde 403, auditado como `assets.denied`.
+- `effective_writable` siempre es `false` y no se acepta en el cuerpo. La referencia de perfil de un dispositivo nunca se devuelve completa.
 
 ## Primer usuario
 

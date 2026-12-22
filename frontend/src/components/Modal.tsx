@@ -57,10 +57,11 @@ export function Modal({ title, description, onClose, children, footer, variant =
     };
   }, []);
 
+  // Un diálogo abierto desde una fila no hereda la alineación ni el «sin salto de línea» de la celda.
   const shell =
     variant === "panel"
-      ? "fixed inset-y-0 right-0 flex w-full max-w-2xl flex-col bg-card shadow-2xl"
-      : "relative mx-4 flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl bg-card shadow-2xl";
+      ? "fixed inset-y-0 right-0 flex w-full max-w-2xl flex-col bg-card text-left whitespace-normal shadow-2xl"
+      : "relative mx-4 flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl bg-card text-left whitespace-normal shadow-2xl";
   return (
     <div className={`fixed inset-0 z-50 ${variant === "dialog" ? "grid place-items-center" : ""}`}>
       <div className="absolute inset-0 bg-backdrop" onClick={() => closeRef.current()} aria-hidden="true" />

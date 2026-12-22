@@ -54,6 +54,162 @@ class AuditEvent(models.Model):
         ASSIGNMENT_REVOKED = "security.assignment_revoked", "Asignación de rol retirada"
         AUDIT_VIEWED = "audit.viewed", "Consulta de auditoría"
         AUDIT_EXPORTED = "audit.exported", "Exportación de auditoría"
+        # Sprint 03: catálogos.
+        UNIT_CREATED = "catalog.unit_created", "Unidad creada"
+        UNIT_UPDATED = "catalog.unit_updated", "Unidad modificada"
+        UNIT_ACTIVATED = "catalog.unit_activated", "Unidad activada"
+        UNIT_DEACTIVATED = "catalog.unit_deactivated", "Unidad desactivada"
+        CATEGORY_CREATED = "catalog.category_created", "Categoría creada"
+        CATEGORY_UPDATED = "catalog.category_updated", "Categoría modificada"
+        CATEGORY_ACTIVATED = "catalog.category_activated", "Categoría activada"
+        CATEGORY_DEACTIVATED = "catalog.category_deactivated", "Categoría desactivada"
+        MATERIAL_CREATED = "catalog.material_created", "Material creado"
+        MATERIAL_UPDATED = "catalog.material_updated", "Material modificado"
+        MATERIAL_ACTIVATED = "catalog.material_activated", "Material activado"
+        MATERIAL_DEACTIVATED = "catalog.material_deactivated", "Material desactivado"
+        PRODUCT_CREATED = "catalog.product_created", "Producto creado"
+        PRODUCT_UPDATED = "catalog.product_updated", "Producto modificado"
+        PRODUCT_ACTIVATED = "catalog.product_activated", "Producto activado"
+        PRODUCT_DEACTIVATED = "catalog.product_deactivated", "Producto desactivado"
+        ALTERNATE_CODE_CREATED = "catalog.alternate_code_created", "Código alterno creado"
+        ALTERNATE_CODE_UPDATED = "catalog.alternate_code_updated", "Código alterno modificado"
+        ALTERNATE_CODE_DEACTIVATED = (
+            "catalog.alternate_code_deactivated",
+            "Código alterno desactivado",
+        )
+        IMPORT_VALIDATED = "catalog.import_validated", "Importación validada"
+        IMPORT_EXECUTED = "catalog.import_executed", "Importación ejecutada"
+        IMPORT_FAILED = "catalog.import_failed", "Importación fallida"
+        CATALOG_EXPORTED = "catalog.exported", "Exportación de catálogo"
+        CATALOG_DENIED = "catalog.denied", "Operación de catálogo rechazada"
+        # Sprint 04: recursos industriales.
+        EQUIPMENT_TYPE_CREATED = "assets.equipment_type_created", "Tipo de equipo creado"
+        EQUIPMENT_TYPE_UPDATED = "assets.equipment_type_updated", "Tipo de equipo modificado"
+        EQUIPMENT_TYPE_ACTIVATED = "assets.equipment_type_activated", "Tipo de equipo activado"
+        EQUIPMENT_TYPE_DEACTIVATED = (
+            "assets.equipment_type_deactivated",
+            "Tipo de equipo desactivado",
+        )
+        EQUIPMENT_TYPE_DELETED = "assets.equipment_type_deleted", "Tipo de equipo eliminado"
+        TYPE_CAPABILITY_CREATED = "assets.type_capability_created", "Definición de capacidad creada"
+        TYPE_CAPABILITY_UPDATED = (
+            "assets.type_capability_updated",
+            "Definición de capacidad modificada",
+        )
+        TYPE_CAPABILITY_ACTIVATED = (
+            "assets.type_capability_activated",
+            "Definición de capacidad activada",
+        )
+        TYPE_CAPABILITY_DEACTIVATED = (
+            "assets.type_capability_deactivated",
+            "Definición de capacidad desactivada",
+        )
+        TYPE_CAPABILITY_DELETED = (
+            "assets.type_capability_deleted",
+            "Definición de capacidad eliminada",
+        )
+        EQUIPMENT_CREATED = "assets.equipment_created", "Equipo creado"
+        EQUIPMENT_UPDATED = "assets.equipment_updated", "Equipo modificado"
+        EQUIPMENT_TRANSITIONED = "assets.equipment_transitioned", "Cambio de estado de equipo"
+        EDGE_NODE_CREATED = "assets.edge_node_created", "Nodo edge creado"
+        EDGE_NODE_UPDATED = "assets.edge_node_updated", "Nodo edge modificado"
+        EDGE_NODE_TRANSITIONED = "assets.edge_node_transitioned", "Cambio de estado de nodo edge"
+        DEVICE_CREATED = "assets.device_created", "Dispositivo lógico creado"
+        DEVICE_UPDATED = "assets.device_updated", "Dispositivo lógico modificado"
+        DEVICE_TRANSITIONED = "assets.device_transitioned", "Cambio de estado de dispositivo lógico"
+        CAPABILITIES_REPLACED = "assets.capabilities_replaced", "Capacidades de equipo reemplazadas"
+        DEVICE_ASSOCIATION_CREATED = (
+            "assets.device_association_created",
+            "Asociación de dispositivo creada",
+        )
+        DEVICE_ASSOCIATION_UPDATED = (
+            "assets.device_association_updated",
+            "Asociación de dispositivo modificada",
+        )
+        DEVICE_ASSOCIATION_DEACTIVATED = (
+            "assets.device_association_deactivated",
+            "Asociación de dispositivo desactivada",
+        )
+        SIGNAL_CREATED = "assets.signal_created", "Señal lógica creada"
+        SIGNAL_UPDATED = "assets.signal_updated", "Señal lógica modificada"
+        SIGNAL_ACTIVATED = "assets.signal_activated", "Señal lógica activada"
+        SIGNAL_DEACTIVATED = "assets.signal_deactivated", "Señal lógica desactivada"
+        STATE_MAPPING_CREATED = "assets.state_mapping_created", "Mapeo de estado creado"
+        STATE_MAPPING_UPDATED = "assets.state_mapping_updated", "Mapeo de estado modificado"
+        STATE_MAPPING_DEACTIVATED = (
+            "assets.state_mapping_deactivated",
+            "Mapeo de estado desactivado",
+        )
+        CONFIGURATION_VALIDATED = (
+            "assets.configuration_validated",
+            "Configuración de planta validada",
+        )
+        CONFIGURATION_PUBLISHED = (
+            "assets.configuration_published",
+            "Configuración de planta publicada",
+        )
+        ASSETS_DENIED = "assets.denied", "Operación de recursos rechazada"
+        # Sprint 05: recetas, versiones y aprobación.
+        RECIPE_TYPE_CREATED = "recipes.type_created", "Tipo de receta creado"
+        RECIPE_TYPE_UPDATED = "recipes.type_updated", "Tipo de receta modificado"
+        RECIPE_TYPE_ACTIVATED = "recipes.type_activated", "Tipo de receta activado"
+        RECIPE_TYPE_DEACTIVATED = "recipes.type_deactivated", "Tipo de receta desactivado"
+        RECIPE_CREATED = "recipes.recipe_created", "Receta creada"
+        RECIPE_UPDATED = "recipes.recipe_updated", "Receta modificada"
+        RECIPE_ACTIVATED = "recipes.recipe_activated", "Receta activada"
+        RECIPE_DEACTIVATED = "recipes.recipe_deactivated", "Receta desactivada"
+        RECIPE_VERSION_CREATED = "recipes.version_created", "Versión de receta creada"
+        RECIPE_VERSION_CLONED = "recipes.version_cloned", "Versión de receta clonada"
+        RECIPE_VERSION_UPDATED = "recipes.version_updated", "Versión de receta modificada"
+        RECIPE_COMPONENTS_REPLACED = (
+            "recipes.components_replaced",
+            "Componentes de receta reemplazados",
+        )
+        RECIPE_PARAMETERS_REPLACED = (
+            "recipes.parameters_replaced",
+            "Parámetros de proceso reemplazados",
+        )
+        RECIPE_ATTACHMENT_ADDED = "recipes.attachment_added", "Adjunto de receta cargado"
+        RECIPE_ATTACHMENT_REMOVED = "recipes.attachment_removed", "Adjunto de receta eliminado"
+        RECIPE_VERSION_SUBMITTED = "recipes.version_submitted", "Versión enviada a revisión"
+        RECIPE_VERSION_APPROVED = "recipes.version_approved", "Versión de receta aprobada"
+        RECIPE_VERSION_RETURNED = "recipes.version_returned", "Versión devuelta a borrador"
+        RECIPE_VERSION_REJECTED = "recipes.version_rejected", "Versión de receta rechazada"
+        RECIPE_POLICY_UPDATED = "recipes.policy_updated", "Política de recetas modificada"
+        RECIPE_VERSION_OBSOLETED = "recipes.version_obsoleted", "Versión de receta obsoleta"
+        RECIPES_DENIED = "recipes.denied", "Operación de recetas rechazada"
+        # Sprint 06: órdenes de producción, secuencias, planeación e importación.
+        ORDER_CREATED = "orders.order_created", "Orden de producción creada"
+        ORDER_UPDATED = "orders.order_updated", "Orden de producción modificada"
+        ORDER_PLANNED = "orders.order_planned", "Orden validada y planeada"
+        ORDER_RELEASED = "orders.order_released", "Orden liberada"
+        ORDER_HELD = "orders.order_held", "Orden retenida"
+        ORDER_RESUMED = "orders.order_resumed", "Orden reanudada"
+        ORDER_CANCELLED = "orders.order_cancelled", "Orden cancelada"
+        ORDER_RESCHEDULED = "orders.order_rescheduled", "Orden reprogramada"
+        ORDER_SPLIT = "orders.order_split", "Orden dividida"
+        ORDER_DEVIATION_ACCEPTED = "orders.deviation_accepted", "Desviación contra receta aceptada"
+        SEQUENCE_CREATED = "orders.sequence_created", "Secuencia de órdenes creada"
+        SEQUENCE_UPDATED = "orders.sequence_updated", "Secuencia de órdenes modificada"
+        SEQUENCE_ACTIVATED = "orders.sequence_activated", "Secuencia de órdenes activada"
+        SEQUENCE_RETIRED = "orders.sequence_retired", "Secuencia de órdenes retirada"
+        PLANNING_CHANGED = "orders.planning_changed", "Configuración de planeación modificada"
+        ORDERS_DENIED = "orders.denied", "Operación de órdenes rechazada"
+        ORDER_IMPORT_UPLOADED = (
+            "imports.batch_uploaded",
+            "Archivos de órdenes cargados y analizados",
+        )
+        ORDER_IMPORT_CONFIRMED = "imports.batch_confirmed", "Importación de órdenes confirmada"
+        ORDER_IMPORT_FAILED = "imports.batch_failed", "Importación de órdenes fallida"
+        ORDER_IMPORT_CANCELLED = "imports.batch_cancelled", "Importación de órdenes cancelada"
+        ORDER_IMPORT_EXPIRED = "imports.batch_expired", "Vista previa de importación vencida"
+        IMPORT_PROFILE_CHANGED = "imports.profile_changed", "Perfil de importación modificado"
+        IMPORT_PROFILE_APPROVED = "imports.profile_approved", "Versión de perfil aprobada"
+        IMPORT_PROFILE_RETIRED = "imports.profile_retired", "Versión de perfil retirada"
+        CODE_MAPPING_CHANGED = "imports.mapping_changed", "Equivalencia de código modificada"
+        IMPORT_POLICY_UPDATED = "imports.policy_updated", "Política de importación modificada"
+        IMPORT_FILE_PURGED = "imports.file_purged", "Original de importación eliminado al vencer"
+        IMPORTS_DENIED = "imports.denied", "Operación de importación rechazada"
 
     class Outcome(models.TextChoices):
         SUCCESS = "success", "Éxito"

@@ -3,16 +3,18 @@ import { defineConfig, devices } from "@playwright/test";
 /**
  * Pruebas E2E en navegador real contra Django + PostgreSQL.
  *
- * - Local: con el backend y Vite ya en marcha, `E2E_BASE_URL=http://localhost:5180 npm run e2e`.
+ * - Local: `npm run e2e:local` (`e2e/local.mjs`) crea una base desechable y la elimina al terminar.
  *   `E2E_BROWSER_CHANNEL=chrome` usa el Chrome instalado (no descarga navegadores).
- * - CI: sin E2E_BASE_URL, Playwright arranca Django (puerto 8000) y Vite (5173).
+ * - CI: `npm run e2e` sobre la base desechable del job.
+ * Playwright arranca siempre sus propios Django (E2E_API_PORT, 8000) y Vite (E2E_WEB_PORT, 5173).
  * Credenciales: E2E_USERNAME y E2E_PASSWORD (superusuario creado para la prueba; nunca en Git).
  * Sin reintentos: un fallo intermitente debe verse, no ocultarse.
  * `e2e/db-connections.mjs` falla si el flujo deja conexiones de PostgreSQL abiertas
  * (`E2E_PYTHON` = intérprete del backend; por defecto `python`).
  */
-const external = process.env.E2E_BASE_URL;
-const baseURL = external ?? "http://localhost:5173";
+const apiPort = process.env.E2E_API_PORT || "8000";
+const webPort = process.env.E2E_WEB_PORT || "5173";
+const baseURL = `http://localhost:${webPort}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -32,24 +34,22 @@ export default defineConfig({
     channel: process.env.E2E_BROWSER_CHANNEL || undefined,
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL || undefined } }],
-  webServer: external
-    ? undefined
-    : [
-        {
-          command: `${process.env.E2E_PYTHON || "python"} manage.py runserver 127.0.0.1:8000 --noreload`,
-          cwd: "../backend",
-          // runserver usa un hilo por solicitud: sin conexiones persistentes.
-          env: { POSTGRES_CONN_MAX_AGE: "0" },
-          url: "http://127.0.0.1:8000/api/v1/health/",
-          reuseExistingServer: false,
-          timeout: 60_000,
-        },
-        {
-          command: "npx vite --port 5173 --strictPort",
-          url: "http://localhost:5173",
-          env: { API_PROXY_TARGET: "http://127.0.0.1:8000" },
-          reuseExistingServer: false,
-          timeout: 60_000,
-        },
-      ],
+  webServer: [
+    {
+      command: `${process.env.E2E_PYTHON || "python"} manage.py runserver 127.0.0.1:${apiPort} --noreload`,
+      cwd: "../backend",
+      // runserver usa un hilo por solicitud: sin conexiones persistentes.
+      env: { POSTGRES_CONN_MAX_AGE: "0" },
+      url: `http://127.0.0.1:${apiPort}/api/v1/health/`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      command: `npx vite --port ${webPort} --strictPort`,
+      url: baseURL,
+      env: { API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` },
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+  ],
 });

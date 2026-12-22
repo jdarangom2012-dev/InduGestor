@@ -42,6 +42,11 @@ class UserSerializer(serializers.ModelSerializer[User]):
 
     def get_capabilities(self, user: User) -> dict[str, bool]:
         """Qué pantallas de seguridad mostrar. La autorización real se repite en cada vista."""
+        from apps.assets.access import AssetsAccess
+        from apps.catalog.access import CatalogAccess
+        from apps.imports.access import ImportsAccess
+        from apps.orders.access import OrdersAccess
+        from apps.recipes.access import RecipesAccess
         from apps.security import authz as rules
 
         authz = rules.Authorization.for_user(user)
@@ -53,6 +58,15 @@ class UserSerializer(serializers.ModelSerializer[User]):
             "export_audit": has(rules.PERM_EXPORT_AUDIT),
             "revoke_sessions": has(rules.PERM_REVOKE_SESSIONS),
             "view_organization": has("organization.view_company") or has("organization.view_plant"),
+            # Catálogo (Sprint 03): qué secciones y acciones mostrar.
+            **CatalogAccess.for_user(user).capabilities(),
+            # Recursos industriales (Sprint 04).
+            **AssetsAccess.for_user(user).capabilities(),
+            # Recetas (Sprint 05).
+            **RecipesAccess.for_user(user).capabilities(),
+            # Órdenes e importación (Sprint 06).
+            **OrdersAccess.for_user(user).capabilities(),
+            **ImportsAccess.for_user(user).capabilities(),
         }
 
 

@@ -2,6 +2,8 @@
 # Regenerar tras cambiar dependencias: instalar con `pip install -e ".[dev]"`, probar y
 # copiar aquí las versiones de `pip freeze --exclude-editable`.
 asgiref==3.13.0
+cffi==2.1.1
+cryptography==46.0.7
 Django==6.1.4
 django-cors-headers==4.9.0
 django-environ==0.14.0
@@ -9,6 +11,7 @@ django-jazzmin==4.2.0
 djangorestframework==3.18.3
 psycopg==3.3.10
 psycopg-binary==3.3.10
+pycparser==3.12
 redis==7.4.1
 sqlparse==0.6.1
 tzdata==2026.6

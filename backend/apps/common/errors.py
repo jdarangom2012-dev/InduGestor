@@ -53,8 +53,11 @@ def error_response(
 
 
 def _as_messages(value: Any) -> list[str]:
+    """Mensajes en una lista plana, también los de listas u objetos anidados."""
+    if isinstance(value, dict):
+        value = list(value.values())
     if isinstance(value, list):
-        return [str(item) for item in value]
+        return [message for item in value for message in _as_messages(item)]
     return [str(value)]
 
 
@@ -74,7 +77,7 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response |
         detail = exc.detail
         message = str(detail) if not isinstance(detail, dict | list) else exc.default_detail
         code = exc.get_codes() if not isinstance(exc.detail, dict | list) else exc.default_code
-        body = error_body(django_request, str(code), str(message))
+        body = error_body(django_request, str(code), str(message), getattr(exc, "fields", None))
     else:
         # Http404 y PermissionDenied de Django ya convertidos por DRF.
         status = response.status_code
@@ -128,3 +131,12 @@ class Conflict(exceptions.APIException):
     status_code = 409
     default_detail = "La operación no es posible en el estado actual del recurso."
     default_code = "conflict"
+
+    def __init__(
+        self,
+        detail: Any = None,
+        code: str | None = None,
+        fields: dict[str, list[str]] | None = None,
+    ) -> None:
+        super().__init__(detail, code)
+        self.fields = fields

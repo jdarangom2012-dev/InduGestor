@@ -23,6 +23,16 @@ export const SECURITY_NAV: { label: string; route: Route; icon: typeof Users; vi
 
 export const NO_CAPS: Capabilities = {
   manage_users: false, manage_roles: false, view_audit: false, export_audit: false, revoke_sessions: false, view_organization: false,
+  view_catalog: false, manage_units: false, manage_categories: false, manage_materials: false, manage_products: false,
+  import_catalog: false, export_catalog: false, view_catalog_history: false,
+  view_resources: false, manage_equipment_types: false, manage_equipment: false, manage_devices: false, manage_signals: false,
+  validate_configuration: false, publish_configuration: false, view_configuration_history: false, view_diagnostics: false,
+  view_recipes: false, create_recipes: false, edit_recipe_drafts: false, submit_recipes: false, approve_recipes: false,
+  obsolete_recipes: false, compare_recipes: false, manage_recipe_types: false, manage_recipe_policy: false,
+  view_orders: false, create_orders: false, edit_orders: false, release_orders: false, hold_orders: false, cancel_orders: false,
+  reschedule_orders: false, split_orders: false, manage_order_sequences: false, manage_planning: false,
+  view_imports: false, upload_imports: false, confirm_imports: false, view_import_profiles: false, manage_import_profiles: false,
+  approve_import_profiles: false, manage_code_mappings: false, manage_import_policy: false,
 };
 
 export const control =

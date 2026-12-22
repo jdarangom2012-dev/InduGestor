@@ -1,3 +1,4 @@
+import base64
 import ipaddress
 from pathlib import Path
 
@@ -54,6 +55,11 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.organization",
     "apps.security",
+    "apps.catalog",
+    "apps.assets",
+    "apps.recipes",
+    "apps.orders",
+    "apps.imports",
 ]
 
 MIDDLEWARE = [
@@ -207,10 +213,14 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_THROTTLE_RATES": {
-        "login": "20/min",
+        # Configurable solo para las E2E, que inician muchas sesiones desde la misma IP.
+        "login": env("LOGIN_THROTTLE_RATE", default="20/min"),
         "password_reset": "5/min",
         "invitation": "10/min",
         "audit_export": "10/min",
+        "catalog_export": "10/min",
+        # Cargas de órdenes por usuario (cada una puede analizar hasta 20 MB y 50.000 filas).
+        "import_upload": env("IMPORT_UPLOAD_THROTTLE_RATE", default="10/min"),
     },
     "EXCEPTION_HANDLER": "apps.common.errors.api_exception_handler",
 }
@@ -280,3 +290,36 @@ JAZZMIN_UI_TWEAKS = {
         "success": "btn-success",
     },
 }
+
+# Catálogo (Sprint 03): una validación de importación vence a las N horas sin ejecutarse.
+CATALOG_IMPORT_TTL_HOURS = env.int("CATALOG_IMPORT_TTL_HOURS", default=24)
+# Máximo de filas por exportación CSV de materiales o productos (con los filtros de la lista).
+CATALOG_EXPORT_MAX_ROWS = env.int("CATALOG_EXPORT_MAX_ROWS", default=10_000)
+
+# Importación de órdenes (Sprint 06). Los originales se cifran en reposo con AES-256-GCM.
+# IMPORT_FILES_KEY: 32 bytes en base64 (``python -c "import os,base64;print(base64.b64encode(
+# os.urandom(32)).decode())"``). Obligatoria en producción; en desarrollo y pruebas, sin valor, se
+# deriva de DJANGO_SECRET_KEY. Nunca se guarda en Git.
+# Cambiar la clave deja ilegibles los originales ya guardados: no hay todavía llavero por
+# ``key_id`` ni procedimiento de rotación (deuda registrada en SPRINT-06-ENTREGA.md).
+IMPORT_FILES_KEY = env("IMPORT_FILES_KEY", default="")
+if APP_ENV == "production" and not IMPORT_FILES_KEY:
+    raise ImproperlyConfigured("IMPORT_FILES_KEY debe definirse en producción.")
+if IMPORT_FILES_KEY:
+    # Se valida al arrancar, no en la primera importación.
+    try:
+        _import_key = base64.b64decode(IMPORT_FILES_KEY, validate=True)
+    except ValueError:
+        raise ImproperlyConfigured("IMPORT_FILES_KEY debe estar en base64.") from None
+    if len(_import_key) != 32:
+        raise ImproperlyConfigured("IMPORT_FILES_KEY debe tener 32 bytes (AES-256).")
+    del _import_key
+# Topes globales que ningún perfil puede superar.
+ORDER_IMPORT_MAX_FILE_BYTES = env.int("ORDER_IMPORT_MAX_FILE_BYTES", default=10 * 1024 * 1024)
+ORDER_IMPORT_MAX_ROWS = env.int("ORDER_IMPORT_MAX_ROWS", default=50_000)
+ORDER_IMPORT_MAX_SECONDS = env.int("ORDER_IMPORT_MAX_SECONDS", default=30)
+# Análisis simultáneos por empresa. Una carga que no encuentra cupo responde 409
+# ``import_in_progress`` al instante (bloqueo no bloqueante de PostgreSQL), sin esperar.
+ORDER_IMPORT_MAX_CONCURRENT = env.int("ORDER_IMPORT_MAX_CONCURRENT", default=2)
+if ORDER_IMPORT_MAX_CONCURRENT < 1:
+    raise ImproperlyConfigured("ORDER_IMPORT_MAX_CONCURRENT debe ser 1 o más.")

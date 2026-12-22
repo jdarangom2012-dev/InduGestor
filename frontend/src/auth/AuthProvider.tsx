@@ -8,6 +8,54 @@ export type Capabilities = {
   export_audit: boolean;
   revoke_sessions: boolean;
   view_organization: boolean;
+  // Catálogo (Sprint 03)
+  view_catalog: boolean;
+  manage_units: boolean;
+  manage_categories: boolean;
+  manage_materials: boolean;
+  manage_products: boolean;
+  import_catalog: boolean;
+  export_catalog: boolean;
+  view_catalog_history: boolean;
+  // Recursos industriales (Sprint 04)
+  view_resources: boolean;
+  manage_equipment_types: boolean;
+  manage_equipment: boolean;
+  manage_devices: boolean;
+  manage_signals: boolean;
+  validate_configuration: boolean;
+  publish_configuration: boolean;
+  view_configuration_history: boolean;
+  view_diagnostics: boolean;
+  // Recetas (Sprint 05)
+  view_recipes: boolean;
+  create_recipes: boolean;
+  edit_recipe_drafts: boolean;
+  submit_recipes: boolean;
+  approve_recipes: boolean;
+  obsolete_recipes: boolean;
+  compare_recipes: boolean;
+  manage_recipe_types: boolean;
+  manage_recipe_policy: boolean;
+  // Órdenes e importación (Sprint 06)
+  view_orders: boolean;
+  create_orders: boolean;
+  edit_orders: boolean;
+  release_orders: boolean;
+  hold_orders: boolean;
+  cancel_orders: boolean;
+  reschedule_orders: boolean;
+  split_orders: boolean;
+  manage_order_sequences: boolean;
+  manage_planning: boolean;
+  view_imports: boolean;
+  upload_imports: boolean;
+  confirm_imports: boolean;
+  view_import_profiles: boolean;
+  manage_import_profiles: boolean;
+  approve_import_profiles: boolean;
+  manage_code_mappings: boolean;
+  manage_import_policy: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */

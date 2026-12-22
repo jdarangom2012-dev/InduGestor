@@ -52,6 +52,12 @@ pip install -r requirements-dev.lock    # versiones exactas probadas
 python manage.py migrate
 python manage.py create_demo_user       # o: python manage.py createsuperuser
 python manage.py seed_organization_demo # opcional: dos empresas de demostración y usuarios con alcances distintos
+python manage.py seed_catalog_roles     # permisos de catálogo para los roles base (explícito e idempotente)
+python manage.py seed_catalog_demo      # opcional, tras el anterior: catálogo de demostración
+python manage.py seed_assets_roles      # permisos de recursos industriales y rol «Ingeniero de automatización»
+python manage.py seed_assets_demo       # opcional, tras los anteriores: recursos de demostración
+python manage.py seed_recipes_roles     # permisos de recetas y roles «Formulador» y «Aprobador de recetas»
+python manage.py seed_recipes_demo      # opcional, tras el catálogo de demostración: recetas de demostración
 python manage.py runserver
 
 # En otra terminal
@@ -78,18 +84,17 @@ docker compose --env-file .env -f infra/compose.yaml --profile app config --quie
 
 ### Prueba E2E en navegador (Playwright)
 
-Recorre Empresa → Sede → Planta → Área → Línea → Turno contra Django y PostgreSQL reales. Necesita un superusuario de prueba cuyas credenciales se pasan por variables (nunca en Git):
+Recorre Empresa → Sede → Planta → Área → Línea → Turno contra Django y PostgreSQL reales. Cada ejecución crea la base `indugestor_e2e`, la migra, carga los datos de demostración y la elimina al terminar, aunque una prueba falle. La base de desarrollo no recibe datos de prueba. Las contraseñas se generan en cada ejecución.
 
 ```powershell
 cd frontend
 npx playwright install chromium         # o usa el Chrome instalado con $env:E2E_BROWSER_CHANNEL="chrome"
-$env:E2E_USERNAME="e2e"; $env:E2E_PASSWORD="<clave del superusuario de prueba>"
-npm run e2e                              # arranca Django (:8000) y Vite (:5173)
-# Con los servidores ya en marcha en otros puertos:
-$env:E2E_BASE_URL="http://localhost:5173"; npm run e2e
+$env:E2E_PYTHON="$PWD\..\backend\.venv\Scripts\python.exe"   # intérprete del backend
+npm run e2e:local                        # todas; arranca sus servidores en :8020 y :5180
+npm run e2e:local -- assets              # solo un archivo
 ```
 
-Sin `E2E_PASSWORD` la prueba se omite. En CI se ejecuta en el job `E2E (navegador)` con una base desechable.
+El usuario de PostgreSQL necesita permiso para crear bases, igual que en las pruebas del backend. `npm run e2e` se detiene fuera de CI si la base no termina en `_e2e`. En CI se ejecuta en el job `E2E (navegador)` con una base desechable.
 
 ## Datos de demostración organizacional
 
@@ -99,6 +104,29 @@ Sin `E2E_PASSWORD` la prueba se omite. En CI se ejecuta en el job `E2E (navegado
 - Usuarios `corporativo.a` (Administrador corporativo de DEMO-A), `planta.a` (Administrador de planta de `PN`), `consulta` (Supervisor con acceso de consulta a ambas) y `corporativo.b` (DEMO-B).
 
 Las contraseñas se toman de `DEMO_USER_PASSWORD` o se generan y se muestran una sola vez. Son datos ficticios de prueba: no se cargan en los componentes productivos.
+
+## Catálogos (Sprint 03)
+
+- La migración `catalog.0003_initial_units` crea 6 dimensiones y 15 unidades (masa, volumen, longitud, tiempo, temperatura y conteo). No otorga permisos a ningún rol.
+- `python manage.py seed_catalog_roles` agrega, sin quitar nada, los permisos de catálogo a los roles base: el Administrador corporativo recibe los 8; el Administrador de planta y el Auditor, consulta e historial; Administrador, Supervisor, Calidad y Operario, solo consulta. Se ejecuta a mano porque las migraciones no deben tocar roles productivos.
+- `python manage.py seed_catalog_demo` (requiere `seed_organization_demo`; se niega en producción) crea categorías, materiales y un producto con presentación y código alterno en DEMO-A, y un material en DEMO-B para probar el aislamiento. Con `--csv-dir <carpeta>` escribe `materiales-100-con-errores.csv` (exactamente 5 errores) y `materiales-100-corregido.csv` para la demostración de importación.
+- Revertir la migración de unidades se detiene si ya hay materiales o productos: hay que respaldarlos y eliminarlos antes.
+- Pantallas: menú Maestros › Catálogos (`/#/catalogos/...`). API: `/api/v1/catalog/` (ver OpenAPI).
+
+## Recursos industriales (Sprint 04)
+
+- La migración `catalog.0005_rotational_speed` agrega la dimensión «Velocidad de rotación» con `rpm` (base) y `rps` (60 rpm). Se detiene si ya existe una de esas unidades con otro significado, y no se revierte si está en uso.
+- `python manage.py seed_assets_roles` crea el rol del sistema «Ingeniero de automatización» y agrega, sin quitar nada, los permisos de recursos a los roles base. No asigna roles a usuarios: se hace en Seguridad › Asignaciones.
+- `python manage.py seed_assets_demo` (requiere `seed_organization_demo`; se niega en producción) crea tipos, equipos, un nodo, un dispositivo y señales ficticias en DEMO-A, y un equipo en DEMO-B para probar el aislamiento. Crea los usuarios `ingenieria.a` y `operario.a`, ambos Operario en la Planta Norte, con la contraseña de `DEMO_USER_PASSWORD` o una generada que se muestra una sola vez. No publica ninguna versión.
+- Pantallas: menú Maestros › Recursos industriales (`/#/recursos/...`). API: `/api/v1/assets/` (ver OpenAPI).
+- Publicar una configuración guarda una versión inmutable. No conecta, sincroniza ni activa dispositivos.
+
+## Recetas (Sprint 05)
+
+- `python manage.py seed_recipes_roles` crea los roles del sistema «Formulador» (crea, edita borradores y envía) y «Aprobador de recetas» (aprueba, rechaza y obsoleta), y agrega sin quitar nada la consulta a los roles base. El Operario no recibe permisos de recetas hasta las órdenes (Sprint 06).
+- `python manage.py seed_recipes_demo` (requiere `seed_organization_demo` y `seed_catalog_demo`; se niega en producción) crea en DEMO-A los tipos «MEZCLA» y «PREMEZCLA», la receta `REC-MASA` con una versión 1 de 1.000 kg en borrador, y los usuarios `formulador.a` y `aprobador.a` con alcance corporativo, con la contraseña de `DEMO_USER_PASSWORD` o una generada que se muestra una sola vez. No aprueba nada.
+- Una versión fuera de borrador no cambia: lo garantizan la API (409 `version_not_draft`) y disparadores de PostgreSQL, incluso con SQL directo. Para cambiar una versión aprobada o rechazada se clona.
+- Pantallas: menú Maestros › Recetas (`/#/recetas`). API: `/api/v1/recipe-types/`, `/api/v1/recipes/`, `/api/v1/recipe-versions/` y `/api/v1/catalog/products/{id}/eligible-recipe-versions/` (ver OpenAPI).
 
 ## Endpoints técnicos
 
@@ -130,6 +158,11 @@ Contrato: [`docs/openapi/openapi-v1.yaml`](openapi/openapi-v1.yaml). Todas las r
 | `VITE_API_URL` | `/api/v1` | Base de la API para el frontend |
 | `API_PROXY_TARGET` | `http://localhost:8000` | Destino del proxy de Vite (`http://backend:8000` en Compose) |
 | `BACKEND_PORT` | `8000` | Puerto publicado del backend en Compose |
+| `CATALOG_IMPORT_TTL_HOURS` | `24` | Horas que una importación validada puede ejecutarse; luego vence |
+| `CATALOG_EXPORT_MAX_ROWS` | `10000` | Filas máximas por exportación CSV de materiales o productos |
+| `IMPORT_FILES_KEY` | (derivada de `DJANGO_SECRET_KEY` fuera de producción) | 32 bytes en base64 para cifrar los archivos de importación de órdenes (AES-256-GCM). Obligatoria en producción; nunca en Git |
+| `ORDER_IMPORT_MAX_FILE_BYTES` / `ORDER_IMPORT_MAX_ROWS` / `ORDER_IMPORT_MAX_SECONDS` | `10485760` / `50000` / `30` | Topes de la importación de órdenes que ningún perfil puede superar |
+| `LOGIN_THROTTLE_RATE` | `20/min` | Intentos de inicio de sesión por IP. Solo las E2E lo suben; no lo cambies en producción |
 
 ## Acceso a `ready` y `meta` detrás de un proxy
 

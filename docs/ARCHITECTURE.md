@@ -6,9 +6,10 @@ InduGestor es un MES web centralizado. Varios usuarios acceden al mismo servidor
 
 ```text
 Usuarios -> React -> Django API -> PostgreSQL
-                         ^
                          |
-                    HMI Lite Python -> PLC
+                         +-> Adaptador de ejecucion -> SCADA existente -> PLC
+                         |
+                         +-> HMI Lite Python --------------------------> PLC
 ```
 
 ## Componentes
@@ -18,7 +19,7 @@ Usuarios -> React -> Django API -> PostgreSQL
 - Django: autenticación, autorización, reglas MES, auditoría y API.
 - React + TypeScript: interfaz web adaptable.
 - Tailwind CSS: sistema visual y componentes.
-- PostgreSQL: fuente central de verdad.
+- PostgreSQL: fuente central de verdad y única base transaccional ([ADR-0004](ADR/0004-postgresql-unica-base-transaccional.md)). ERP, SCADA y otros motores (SQL Server, Oracle, SAP) son sistemas externos.
 - Redis: caché, coordinación y trabajos asíncronos; no es fuente de verdad.
 - Worker asíncrono: reportes, importaciones, notificaciones y tareas prolongadas.
 - WebSocket/SSE: actualización de paneles en tiempo real cuando sea necesario.
@@ -31,6 +32,18 @@ Usuarios -> React -> Django API -> PostgreSQL
 - Expone valores normalizados al MES mediante contratos versionados.
 - Usa adaptadores para protocolos y marcas distintas.
 - Ningún fallo del MES o de la interfaz debe detener la lectura local o el PLC.
+
+### Integracion con SCADA existente
+
+Aplica [ADR-0004](ADR/0004-postgresql-unica-base-transaccional.md).
+
+- Cuando la planta ya dispone de SCADA (por ejemplo, InTouch), el SCADA conserva la propiedad de la comunicacion con el PLC. HMI Lite no se instala para duplicar esa funcion.
+- InduGestor recibe y normaliza las ordenes procedentes del ERP, aplica las reglas MES y publica comandos de produccion mediante un adaptador versionado.
+- El adaptador admite, segun la infraestructura del cliente, intercambio por base de datos, API o mensajeria. En instalaciones heredadas puede existir una base de integracion SQL Server aunque PostgreSQL siga siendo la fuente de verdad del MES.
+- Para integracion por base de datos se exponen tablas y vistas de contrato en un esquema o base dedicados. El SCADA nunca consulta ni modifica tablas internas de InduGestor.
+- El SCADA confirma la recepcion y devuelve estados, consumos, cantidades, lotes, tiempos y errores por contratos de entrada controlados. Un worker valida e incorpora esos eventos al MES; no se escriben directamente en el nucleo.
+- Todo mensaje lleva identificador idempotente, version de contrato, fecha UTC, empresa, planta y correlacion. Los reintentos no duplican ordenes ni eventos.
+- Una orden no se considera ejecutada solo porque fue publicada. Los estados `publicada`, `aceptada`, `iniciada`, `terminada` y `rechazada` se confirman explicitamente por el sistema de ejecucion y llegan con el adaptador; mientras no exista, el mensaje queda pendiente de integracion, sin transmitir.
 
 ### PLC
 
@@ -49,6 +62,10 @@ El PLC conserva secuencias, PID, interlocks, paradas de emergencia y cualquier f
 - React no accede directamente al PLC.
 - Django no ejecuta ciclos de lectura PLC dentro de peticiones HTTP.
 - HMI Lite no escribe directamente en tablas internas del MES.
+- Ningun SCADA, ERP, adaptador o base externa escribe directamente en tablas internas del MES.
+- HMI Lite no se conecta al ERP.
+- Las conexiones SQL a fuentes externas (ERP u otras bases del cliente) son de solo lectura, a vistas o procedimientos permitidos, y corren en workers, nunca dentro de peticiones HTTP. Hacia el SCADA solo se escribe en la base o esquema dedicado de integracion ([ADR-0004](ADR/0004-postgresql-unica-base-transaccional.md)).
+- Las vistas de integracion son contratos de compatibilidad y no sustituyen la API ni convierten las tablas internas en una interfaz publica.
 - Las escrituras PLC están deshabilitadas por defecto y requieren lista blanca, permisos y auditoría.
 - Agregar un tag de un protocolo existente es configuración; agregar un protocolo nuevo requiere un adaptador.
 

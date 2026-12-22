@@ -9,7 +9,30 @@ import { ChangePassword } from "./pages/ChangePassword";
 import { Dashboard } from "./pages/Dashboard";
 import { ForgotPassword } from "./pages/ForgotPassword";
 import { Login } from "./pages/Login";
-import { NewOrder } from "./pages/NewOrder";
+import { BatchPage, Imports as OrderImports } from "./pages/orders/Imports";
+import { OrderDetailPage } from "./pages/orders/OrderDetail";
+import { NewOrder } from "./pages/orders/OrderForm";
+import { Orders } from "./pages/orders/Orders";
+import { Conflicts, Queue, Sequences } from "./pages/orders/Planning";
+import { Mappings, Profiles } from "./pages/orders/Profiles";
+import { Categories } from "./pages/catalog/Categories";
+import { Imports } from "./pages/catalog/Imports";
+import { Items } from "./pages/catalog/Items";
+import { Search } from "./pages/catalog/Search";
+import { Units } from "./pages/catalog/Units";
+import { Associations } from "./pages/assets/Associations";
+import { Configuration } from "./pages/assets/Configuration";
+import { Devices } from "./pages/assets/Devices";
+import { Diagnostics } from "./pages/assets/Diagnostics";
+import { EquipmentPage } from "./pages/assets/Equipment";
+import { EquipmentTypes } from "./pages/assets/EquipmentTypes";
+import { Nodes } from "./pages/assets/Nodes";
+import { Signals } from "./pages/assets/Signals";
+import { Compare } from "./pages/recipes/Compare";
+import { EligibleVersions } from "./pages/recipes/Eligible";
+import { RecipeTypes } from "./pages/recipes/RecipeTypes";
+import { Recipes } from "./pages/recipes/Recipes";
+import { VersionPage } from "./pages/recipes/Version";
 import { MasterList } from "./pages/organization/MasterList";
 import { OrgTree } from "./pages/organization/OrgTree";
 import type { EntityKey } from "./pages/organization/entities";
@@ -38,6 +61,17 @@ const titles: Record<Route, string> = {
   "/maestros/organizacion/turnos": "Turnos",
   "/perfil": "Mi perfil", "/activar": "Activar cuenta", "/seguridad/usuarios": "Usuarios", "/seguridad/roles": "Roles y permisos",
   "/seguridad/asignaciones": "Asignaciones", "/seguridad/sesiones": "Sesiones", "/seguridad/auditoria": "Auditoría",
+  "/catalogos/unidades": "Unidades y conversor", "/catalogos/categorias-materiales": "Categorías de materiales",
+  "/catalogos/categorias-productos": "Categorías de productos", "/catalogos/materiales": "Materiales (catálogo)",
+  "/catalogos/productos": "Productos", "/catalogos/importaciones": "Importaciones", "/catalogos/busqueda": "Búsqueda en catálogos",
+  "/recursos/equipos": "Equipos", "/recursos/tipos": "Tipos de equipo", "/recursos/nodos": "Nodos edge",
+  "/recursos/dispositivos": "Dispositivos lógicos", "/recursos/senales": "Señales lógicas", "/recursos/asociaciones": "Asociaciones",
+  "/recursos/configuracion": "Configuración de planta", "/recursos/diagnostico": "Diagnóstico de configuración",
+  "/recetas": "Recetas", "/recetas/tipos": "Tipos de receta", "/recetas/version": "Versión de receta", "/recetas/comparar": "Comparar versiones",
+  "/recetas/elegibles": "Versiones elegibles",
+  "/ordenes/detalle": "Orden", "/ordenes/cola": "Cola por línea", "/ordenes/conflictos": "Conflictos de planeación",
+  "/ordenes/importaciones": "Importación de órdenes", "/ordenes/importaciones/lote": "Lote de importación",
+  "/ordenes/perfiles": "Perfiles de importación", "/ordenes/equivalencias": "Equivalencias de códigos", "/ordenes/secuencias": "Secuencias de numeración",
 };
 
 const masters: Partial<Record<Route, EntityKey>> = {
@@ -51,7 +85,16 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/maestros/organizacion") return <OrgTree params={params} />;
   const entity = masters[route];
   if (entity) return <MasterList key={entity} entity={entity} params={params} />;
-  if (route === "/ordenes/nueva") return <NewOrder />;
+  if (route === "/ordenes") return <Orders params={params} />;
+  if (route === "/ordenes/nueva") return <NewOrder params={params} />;
+  if (route === "/ordenes/detalle") return <OrderDetailPage key={params.get("id") ?? ""} params={params} />;
+  if (route === "/ordenes/cola") return <Queue params={params} />;
+  if (route === "/ordenes/conflictos") return <Conflicts params={params} />;
+  if (route === "/ordenes/secuencias") return <Sequences params={params} />;
+  if (route === "/ordenes/importaciones") return <OrderImports params={params} />;
+  if (route === "/ordenes/importaciones/lote") return <BatchPage key={params.get("id") ?? ""} params={params} />;
+  if (route === "/ordenes/perfiles") return <Profiles params={params} />;
+  if (route === "/ordenes/equivalencias") return <Mappings params={params} />;
   if (route === "/configuracion") return <Settings />;
   if (route === "/cambiar-clave") return <ChangePassword />;
   if (route === "/sistema") return <SystemStatus />;
@@ -61,6 +104,26 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/seguridad/asignaciones") return <Assignments params={params} />;
   if (route === "/seguridad/sesiones") return <Sessions params={params} />;
   if (route === "/seguridad/auditoria") return <Audit params={params} />;
+  if (route === "/catalogos/unidades") return <Units params={params} />;
+  if (route === "/catalogos/categorias-materiales") return <Categories key="material" kind="material" params={params} />;
+  if (route === "/catalogos/categorias-productos") return <Categories key="product" kind="product" params={params} />;
+  if (route === "/catalogos/materiales") return <Items key="material" kind="material" params={params} />;
+  if (route === "/catalogos/productos") return <Items key="product" kind="product" params={params} />;
+  if (route === "/catalogos/importaciones") return <Imports params={params} />;
+  if (route === "/catalogos/busqueda") return <Search params={params} />;
+  if (route === "/recursos/equipos") return <EquipmentPage params={params} />;
+  if (route === "/recursos/tipos") return <EquipmentTypes params={params} />;
+  if (route === "/recursos/nodos") return <Nodes params={params} />;
+  if (route === "/recursos/dispositivos") return <Devices params={params} />;
+  if (route === "/recursos/senales") return <Signals params={params} />;
+  if (route === "/recursos/asociaciones") return <Associations params={params} />;
+  if (route === "/recursos/configuracion") return <Configuration params={params} />;
+  if (route === "/recursos/diagnostico") return <Diagnostics params={params} />;
+  if (route === "/recetas") return <Recipes params={params} />;
+  if (route === "/recetas/tipos") return <RecipeTypes params={params} />;
+  if (route === "/recetas/version") return <VersionPage params={params} />;
+  if (route === "/recetas/comparar") return <Compare params={params} />;
+  if (route === "/recetas/elegibles") return <EligibleVersions params={params} />;
   return <Placeholder title={titles[route]} />;
 }
 
