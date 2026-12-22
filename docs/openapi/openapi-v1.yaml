@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: InduGestor MES API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     API v1 del servidor central Django. Toda API funcional vive bajo `/api/v1/`.
 
@@ -21,6 +21,10 @@ info:
     lógicos, señales lógicas y configuración de planta versionada. Es información estática: no hay
     conexión con equipos, direcciones, valores actuales ni escrituras, y publicar no sincroniza
     nada. Los campos no reconocidos del cuerpo y de la consulta responden 400.
+    Desde el Sprint 05, recetas (`/recipe-types/`, `/recipes/`, `/recipe-versions/`): versiones con
+    flujo borrador → en revisión → aprobada | rechazada y aprobada → obsoleta, hash canónico SHA-256
+    al aprobar, contenido inmutable fuera del borrador (garantizado también por PostgreSQL),
+    escalado proporcional con línea de balance explícita y comparador.
 
     Autenticación (Sprint 02): sesión de Django con cookie HttpOnly y CSRF (`X-CSRFToken` en
     escrituras). Sin JWT ni tokens en el cliente. Sin sesión: 401 en toda la API; sin permiso: 403.
@@ -6471,6 +6475,936 @@ paths:
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
         "404": { "$ref": "#/components/responses/NotFound" }
+  /recipe-types/:
+    get:
+      operationId: list_recipe_types
+      tags: [Tipos de receta]
+      summary: Lista de tipos de receta
+      description: "Requiere `recipes.view`."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "Solo activos o inactivos."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Búsqueda parcial (máximo 100 caracteres)."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos: `code`, `name`, `is_active`, `created_at`, `updated_at`; `-` descendente."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de tipos."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/RecipeType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_recipe_type
+      tags: [Tipos de receta]
+      summary: Crear tipo de receta
+      description: "`recipes.manage_types` con alcance corporativo. Código único por empresa e inmutable. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeTypeWrite" }
+      responses:
+        "201":
+          description: "Registro creado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-types/{id}/:
+    get:
+      operationId: get_recipe_type
+      tags: [Tipos de receta]
+      summary: Detalle de un tipo
+      description: "Requiere `recipes.view` en su alcance."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_recipe_type
+      tags: [Tipos de receta]
+      summary: Editar un tipo
+      description: "`recipes.manage_types`. `code` y `company` son inmutables. La política nueva aplica a borradores y revisiones; las versiones aprobadas conservan su copia. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeTypeUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-types/{id}/activate/:
+    post:
+      operationId: activate_recipe_type
+      tags: [Tipos de receta]
+      summary: Activar un tipo
+      description: "`recipes.manage_types`. Motivo obligatorio y auditado. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-types/{id}/deactivate/:
+    post:
+      operationId: deactivate_recipe_type
+      tags: [Tipos de receta]
+      summary: Desactivar un tipo
+      description: "`recipes.manage_types`. Motivo obligatorio y auditado. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipes/:
+    get:
+      operationId: list_recipes
+      tags: [Recetas]
+      summary: Lista de recetas
+      description: "Requiere `recipes.view`. Con alcance de planta solo se ven las recetas activas."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: product
+          in: query
+          description: "Producto."
+          schema: { type: string, format: uuid }
+        - name: recipe_type
+          in: query
+          description: "Tipo de receta."
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          description: "Solo activas o inactivas."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Código o nombre de la receta o del producto."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos: `code`, `name`, `product`, `recipe_type`, `is_active`, `created_at`, `updated_at`."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de recetas."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Recipe" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_recipe
+      tags: [Recetas]
+      summary: Crear receta
+      description: "`recipes.create` con alcance corporativo. Producto y tipo de la misma empresa (referencia ajena: 400 neutral). Código único por empresa. Requiere la cabecera `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeWrite" }
+      responses:
+        "201":
+          description: "Registro creado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Recipe" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipes/{id}/:
+    get:
+      operationId: get_recipe
+      tags: [Recetas]
+      summary: Detalle de una receta
+      description: "Requiere `recipes.view` en su alcance."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Recipe" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_recipe
+      tags: [Recetas]
+      summary: Editar una receta
+      description: "`recipes.create`. Solo `name` y `description`: `code`, `company`, `product` y `recipe_type` son inmutables (también en PostgreSQL). Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Recipe" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipes/{id}/activate/:
+    post:
+      operationId: activate_recipe
+      tags: [Recetas]
+      summary: Activar una receta
+      description: "`recipes.create`. Motivo obligatorio y auditado. Las versiones existentes se conservan. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Recipe" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipes/{id}/deactivate/:
+    post:
+      operationId: deactivate_recipe
+      tags: [Recetas]
+      summary: Desactivar una receta
+      description: "`recipes.create`. Motivo obligatorio y auditado. Las versiones existentes se conservan. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Recipe" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipes/{id}/versions/:
+    get:
+      operationId: list_recipe_versions_of_recipe
+      tags: [Recetas]
+      summary: Versiones de una receta
+      description: "Requiere `recipes.view`. Con alcance de planta solo aprobadas y obsoletas."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          description: "Estado."
+          schema: { type: string, enum: [draft, in_review, approved, rejected, obsolete] }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de versiones."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/RecipeVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    post:
+      operationId: create_recipe_version
+      tags: [Recetas]
+      summary: Crear versión en borrador
+      description: "`recipes.create`. Crea la siguiente versión vacía en borrador. La receta debe estar activa. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeVersionWrite" }
+      responses:
+        "201":
+          description: "Borrador creado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeVersionDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-versions/:
+    get:
+      operationId: list_recipe_versions
+      tags: [Versiones de receta]
+      summary: Lista de versiones
+      description: "Requiere `recipes.view`. Con alcance de planta solo aprobadas y obsoletas de recetas activas."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: recipe
+          in: query
+          description: "Receta."
+          schema: { type: string, format: uuid }
+        - name: product
+          in: query
+          description: "Producto."
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          description: "Estado."
+          schema: { type: string, enum: [draft, in_review, approved, rejected, obsolete] }
+        - name: search
+          in: query
+          description: "Código o nombre de la receta o código del producto."
+          schema: { type: string }
+        - name: ordering
+          in: query
+          description: "Campos: `recipe`, `version_no`, `status`, `effective_from`, `created_at`, `updated_at`."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Página de versiones."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/RecipeVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /recipe-versions/{id}/:
+    get:
+      operationId: get_recipe_version
+      tags: [Versiones de receta]
+      summary: Detalle de una versión
+      description: "Cabecera, política (del tipo o copiada al aprobar), componentes con porcentaje informativo, parámetros, adjuntos, decisiones, problemas pendientes (borrador y revisión) y capacidades."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeVersionDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_recipe_version
+      tags: [Versiones de receta]
+      summary: Editar la cabecera de un borrador
+      description: "`recipes.edit_draft`. Solo en borrador (409 `version_not_draft`; PostgreSQL también lo impide). Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeVersionUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeVersionDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-versions/{id}/components/:
+    put:
+      operationId: replace_recipe_components
+      tags: [Versiones de receta]
+      summary: Reemplazar los componentes
+      description: "`recipes.edit_draft`. Transaccional: todas las líneas o ninguna. Valida material y unidad activos, unidad convertible (`uom_not_convertible`), tolerancias (`invalid_tolerance`), una sola línea de balance (`multiple_balance_lines`), líneas distinguibles y la política de materiales repetidos (`repeated_material`). Los problemas por línea vienen en `fields` como `components.<línea>`. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeComponents" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeVersionDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-versions/{id}/parameters/:
+    put:
+      operationId: replace_recipe_parameters
+      tags: [Versiones de receta]
+      summary: Reemplazar los parámetros
+      description: "`recipes.edit_draft`. Transaccional. Código único por versión sin distinguir mayúsculas; mínimo ≤ objetivo ≤ máximo. Sin direcciones, registros ni datos de conexión. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeParameters" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeVersionDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-versions/{id}/attachments/:
+    post:
+      operationId: add_recipe_attachment
+      tags: [Versiones de receta]
+      summary: Agregar un adjunto
+      description: "`recipes.edit_draft`. Multipart. PDF, PNG, JPG, TXT o CSV de hasta 10 MB; se verifica el contenido. Los vinculantes entran en el hash por su SHA-256. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { "$ref": "#/components/schemas/RecipeAttachmentUpload" }
+      responses:
+        "201":
+          description: "Adjunto agregado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeAttachment" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-versions/{id}/clone/:
+    post:
+      operationId: clone_recipe_version
+      tags: [Versiones de receta]
+      summary: Clonar una versión
+      description: "`recipes.create`. Crea la siguiente versión en borrador con la cabecera, componentes, parámetros y adjuntos de la origen (cualquier estado). Es la forma de corregir una versión rechazada o cambiar una aprobada. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeClone" }
+      responses:
+        "201":
+          description: "Borrador creado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeVersionDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-versions/{id}/submit/:
+    post:
+      operationId: submit_recipe_version
+      tags: [Versiones de receta]
+      summary: Enviar a revisión
+      description: "`recipes.submit`. De borrador a en revisión si no hay problemas (409 con el código del problema o `invalid_content`). Congela el contenido. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeComment" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeVersionDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-versions/{id}/approve/:
+    post:
+      operationId: approve_recipe_version
+      tags: [Versiones de receta]
+      summary: Aprobar
+      description: "`recipes.approve`. De en revisión a aprobada. Con control dual (política del tipo, activo por defecto) quien creó, editó o envió la versión recibe 403 `dual_control`. Copia la política, calcula el hash canónico (SHA-256, esquema 1) y registra la decisión. Vigencia solapada con otra aprobada: 409 `effective_overlap`. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeComment" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeVersionDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-versions/{id}/reject/:
+    post:
+      operationId: reject_recipe_version
+      tags: [Versiones de receta]
+      summary: Rechazar
+      description: "`recipes.approve` con control dual. Motivo obligatorio (mínimo 10 caracteres). La versión rechazada no cambia más: se corrige clonándola. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeVersionDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-versions/{id}/obsolete/:
+    post:
+      operationId: obsolete_recipe_version
+      tags: [Versiones de receta]
+      summary: Marcar obsoleta
+      description: "`recipes.obsolete`. Solo desde aprobada; motivo obligatorio y auditado. No es reversible y conserva contenido, hash e historial. Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/RecipeReason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeVersionDetail" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-versions/{id}/validate/:
+    get:
+      operationId: validate_recipe_version
+      tags: [Versiones de receta]
+      summary: Validar el contenido
+      description: "Requiere `recipes.view`. Lista los problemas que impedirían enviar o aprobar, sin cambiar nada."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeValidation" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /recipe-versions/{id}/scale/:
+    get:
+      operationId: scale_recipe_version
+      tags: [Versiones de receta]
+      summary: Escalar a otra cantidad
+      description: "Requiere `recipes.view`. Proporcional a la cantidad base, con 6 decimales y redondeo por línea según la unidad. El residuo nunca se asigna solo: lo absorbe la línea de balance si existe y queda en su tolerancia (`balance_line_out_of_tolerance`); sin ella, un residuo mayor que la tolerancia de la suma responde 409 `rounding_residual_out_of_tolerance`. Fuera del rango de escalado de la versión: 409 `quantity_out_of_range`. Cantidad o unidad no válidas: 400. Solo consulta."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - name: quantity
+          in: query
+          required: true
+          description: "Cantidad pedida (texto decimal, mayor que cero)."
+          schema: { type: string }
+        - name: uom
+          in: query
+          description: "Unidad de la cantidad pedida (convertible con la base). Por defecto, la unidad base."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeScale" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-versions/{id}/compare/:
+    get:
+      operationId: compare_recipe_versions
+      tags: [Versiones de receta]
+      summary: Comparar dos versiones
+      description: "`recipes.compare` en la empresa de ambas. Misma empresa (si no, 400). Diferencias de cabecera, líneas por número, totales por material en la unidad base, parámetros por código y adjuntos por SHA-256. Solo informa."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - name: other
+          in: query
+          required: true
+          description: "La otra versión."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeComparison" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /recipe-attachments/{id}/:
+    delete:
+      operationId: delete_recipe_attachment
+      tags: [Adjuntos de receta]
+      summary: Quitar un adjunto
+      description: "`recipes.edit_draft`. Solo en borrador (409 `version_not_draft`). Requiere la cabecera `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Eliminado.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /recipe-attachments/{id}/download/:
+    get:
+      operationId: download_recipe_attachment
+      tags: [Adjuntos de receta]
+      summary: Descargar un adjunto
+      description: "Requiere `recipes.view`. Descarga con `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, CSP `sandbox` y sin caché."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Archivo.
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /catalog/products/{id}/eligible-recipe-versions/:
+    get:
+      operationId: eligible_recipe_versions
+      tags: [Recetas]
+      summary: Versiones elegibles de un producto
+      description: "Requiere `recipes.view`. Versiones aprobadas de recetas activas cuya vigencia incluye la fecha (límites incluidos). Sin fecha se usa la fecha local de la empresa."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - name: date
+          in: query
+          description: "Fecha AAAA-MM-DD."
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/RecipeEligible" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
 components:
   headers:
     XRequestId:
@@ -8274,3 +9208,293 @@ components:
         changes: { type: object }
         correlation_id: { type: string }
         company_id: { type: [string, 'null'], format: uuid }
+    RecipeReason:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 10, maxLength: 500 }
+    RecipeComment:
+      type: object
+      additionalProperties: false
+      properties:
+        comment: { type: string, maxLength: 500 }
+    RecipeTypeWrite:
+      type: object
+      additionalProperties: false
+      required: [company, code, name]
+      properties:
+        company: { type: string, format: uuid }
+        code: { type: string, maxLength: 50 }
+        name: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 1000 }
+        sum_rule: { type: string, enum: [equal_base, none], default: equal_base, description: "equal_base: la suma de componentes (en la unidad base) debe igualar la cantidad base dentro de la tolerancia." }
+        sum_tolerance_percent: { type: string, default: "0", description: "Porcentaje de la cantidad base (texto decimal). 0 exige suma exacta." }
+        allow_repeated_materials: { type: boolean, default: false, description: "Un material en varias líneas distinguibles por fase o secuencia." }
+        require_dual_control: { type: boolean, default: true, description: "Quien crea, edita o envía no aprueba ni rechaza." }
+    RecipeTypeUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 1000 }
+        sum_rule: { type: string, enum: [equal_base, none] }
+        sum_tolerance_percent: { type: string }
+        allow_repeated_materials: { type: boolean }
+        require_dual_control: { type: boolean }
+    RecipeType:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        company_detail: { type: object }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        is_active: { type: boolean }
+        sum_rule: { type: string, enum: [equal_base, none] }
+        sum_tolerance_percent: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        allow_repeated_materials: { type: boolean }
+        require_dual_control: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+        capabilities: { type: object, properties: { change: { type: boolean } } }
+    RecipeWrite:
+      type: object
+      additionalProperties: false
+      required: [company, code, name, product, recipe_type]
+      properties:
+        company: { type: string, format: uuid }
+        code: { type: string, maxLength: 50 }
+        name: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 1000 }
+        product: { type: string, format: uuid }
+        recipe_type: { type: string, format: uuid }
+    RecipeUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 1000 }
+    Recipe:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        company_detail: { type: object }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        product: { type: string, format: uuid }
+        product_detail: { type: object }
+        recipe_type: { type: string, format: uuid }
+        recipe_type_detail: { type: object }
+        is_active: { type: boolean }
+        versions_count: { type: integer }
+        approved_count: { type: integer }
+        latest_version: { type: [object, 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+        capabilities: { type: object, properties: { change: { type: boolean }, create_version: { type: boolean } } }
+    RecipeVersionWrite:
+      type: object
+      additionalProperties: false
+      required: [base_quantity, base_uom, effective_from]
+      properties:
+        base_quantity: { type: string, description: "Texto decimal mayor que cero (lote nominal). Nunca número JSON." }
+        base_uom: { type: string, format: uuid }
+        expected_yield_percent: { type: [string, 'null'], description: "Informativo, (0, 100]. No altera la suma ni el escalado." }
+        min_scale_quantity: { type: [string, 'null'] }
+        max_scale_quantity: { type: [string, 'null'] }
+        effective_from: { type: string, format: date }
+        effective_to: { type: [string, 'null'], format: date, description: "Incluida. Vacía: sin fecha final." }
+        change_summary: { type: string, maxLength: 1000 }
+    RecipeVersionUpdate:
+      allOf:
+        - { "$ref": "#/components/schemas/RecipeVersionWrite" }
+      description: "Mismos campos que la creación; todos opcionales."
+    RecipeClone:
+      type: object
+      additionalProperties: false
+      properties:
+        effective_from: { type: string, format: date }
+        effective_to: { type: [string, 'null'], format: date }
+        change_summary: { type: string, maxLength: 1000 }
+    RecipeVersion:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        recipe: { type: object }
+        product: { type: object }
+        version_no: { type: integer }
+        status: { type: string, enum: [draft, in_review, approved, rejected, obsolete] }
+        status_label: { type: string }
+        base_quantity: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        base_uom: { type: object }
+        expected_yield_percent: { type: [string, 'null'], pattern: '^-?\\d+(\\.\\d+)?$' }
+        min_scale_quantity: { type: [string, 'null'], pattern: '^-?\\d+(\\.\\d+)?$' }
+        max_scale_quantity: { type: [string, 'null'], pattern: '^-?\\d+(\\.\\d+)?$' }
+        effective_from: { type: string, format: date }
+        effective_to: { type: [string, 'null'], format: date }
+        change_summary: { type: string }
+        content_hash: { type: string, description: "SHA-256 hexadecimal del contenido canónico; vacío hasta aprobar." }
+        hash_schema: { type: [integer, 'null'] }
+        cloned_from: { type: [object, 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        created_by: { type: string }
+        submitted_by: { type: string }
+        submitted_at: { type: [string, 'null'], format: date-time }
+        approved_by: { type: string }
+        approved_at: { type: [string, 'null'], format: date-time }
+        obsoleted_by: { type: string }
+        obsoleted_at: { type: [string, 'null'], format: date-time }
+    RecipeIssue:
+      type: object
+      properties:
+        code: { type: string }
+        message: { type: string }
+        line_no: { type: [integer, 'null'] }
+    RecipeVersionDetail:
+      allOf:
+        - { "$ref": "#/components/schemas/RecipeVersion" }
+        - type: object
+          properties:
+            policy: { type: object, description: "sum_rule, sum_tolerance_percent, allow_repeated_materials, require_dual_control y source (snapshot o recipe_type)." }
+            total: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+            components: { type: array, items: { "$ref": "#/components/schemas/RecipeComponent" } }
+            parameters: { type: array, items: { "$ref": "#/components/schemas/RecipeParameter" } }
+            attachments: { type: array, items: { "$ref": "#/components/schemas/RecipeAttachment" } }
+            decisions: { type: array, items: { type: object } }
+            issues: { type: array, items: { "$ref": "#/components/schemas/RecipeIssue" } }
+            capabilities: { type: object, additionalProperties: { type: boolean } }
+    RecipeComponentRow:
+      type: object
+      additionalProperties: false
+      required: [line_no, material, quantity, uom]
+      properties:
+        line_no: { type: integer, minimum: 1 }
+        sequence: { type: integer, minimum: 1, description: "Por defecto, el número de línea." }
+        phase: { type: string, maxLength: 50 }
+        material: { type: string, format: uuid }
+        quantity: { type: string, description: "Texto decimal mayor que cero, proporcional a la cantidad base." }
+        uom: { type: string, format: uuid }
+        tolerance_mode: { type: string, enum: [percentage, absolute], default: percentage }
+        lower_tolerance: { type: string, default: "0" }
+        upper_tolerance: { type: string, default: "0" }
+        optional: { type: boolean, default: false }
+        is_balance: { type: boolean, default: false, description: "Como máximo una por versión: absorbe el residuo de redondeo al escalar." }
+    RecipeComponents:
+      type: object
+      additionalProperties: false
+      required: [components]
+      properties:
+        components: { type: array, maxItems: 500, items: { "$ref": "#/components/schemas/RecipeComponentRow" } }
+    RecipeComponent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        line_no: { type: integer }
+        sequence: { type: integer }
+        phase: { type: string }
+        material: { type: object }
+        quantity: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        uom: { type: object }
+        percent: { type: [string, 'null'], description: "Solo de consulta: cantidad en la unidad base sobre la cantidad base." }
+        tolerance_mode: { type: string, enum: [percentage, absolute] }
+        lower_tolerance: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        upper_tolerance: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        optional: { type: boolean }
+        is_balance: { type: boolean }
+    RecipeParameterRow:
+      type: object
+      additionalProperties: false
+      required: [code, name, target, min_value, max_value]
+      properties:
+        code: { type: string, maxLength: 50 }
+        name: { type: string, maxLength: 200 }
+        equipment_type: { type: [string, 'null'], format: uuid }
+        target: { type: string }
+        min_value: { type: string }
+        max_value: { type: string }
+        uom: { type: [string, 'null'], format: uuid }
+    RecipeParameters:
+      type: object
+      additionalProperties: false
+      required: [parameters]
+      properties:
+        parameters: { type: array, maxItems: 200, items: { "$ref": "#/components/schemas/RecipeParameterRow" } }
+    RecipeParameter:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        equipment_type: { type: [object, 'null'] }
+        target: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        min_value: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        max_value: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        uom: { type: [object, 'null'] }
+    RecipeAttachmentUpload:
+      type: object
+      required: [file, document_type]
+      properties:
+        file: { type: string, format: binary }
+        document_type: { type: string, enum: [specification, procedure, safety, quality, other] }
+        is_binding: { type: string, enum: ["true", "false"], default: "true" }
+    RecipeAttachment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        file_name: { type: string }
+        document_type: { type: string }
+        document_type_label: { type: string }
+        content_type: { type: string }
+        size: { type: integer }
+        sha256: { type: string }
+        is_binding: { type: boolean }
+        created_at: { type: string, format: date-time }
+        created_by: { type: string }
+    RecipeValidation:
+      type: object
+      properties:
+        valid: { type: boolean }
+        issues: { type: array, items: { "$ref": "#/components/schemas/RecipeIssue" } }
+    RecipeScale:
+      type: object
+      properties:
+        version: { type: object }
+        requested_quantity: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        requested_uom: { type: object }
+        quantity: { type: string, description: "Cantidad pedida en la unidad base." }
+        base_quantity: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        base_uom: { type: object }
+        factor: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        exact_total: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        total: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        residual: { type: string, description: "Total exacto menos la suma de líneas redondeadas antes del ajuste." }
+        residual_tolerance: { type: string, pattern: '^-?\\d+(\\.\\d+)?$' }
+        balance_line: { type: [integer, 'null'] }
+        lines: { type: array, items: { type: object } }
+    RecipeComparison:
+      type: object
+      properties:
+        base: { "$ref": "#/components/schemas/RecipeVersion" }
+        other: { "$ref": "#/components/schemas/RecipeVersion" }
+        same_content: { type: boolean }
+        summary: { type: object, additionalProperties: { type: integer } }
+        header: { type: array, items: { type: object } }
+        lines: { type: array, items: { type: object } }
+        materials: { type: array, items: { type: object } }
+        parameters: { type: array, items: { type: object } }
+        attachments: { type: array, items: { type: object } }
+    RecipeEligible:
+      type: object
+      properties:
+        product: { type: object }
+        date: { type: string, format: date }
+        results: { type: array, items: { "$ref": "#/components/schemas/RecipeVersion" } }

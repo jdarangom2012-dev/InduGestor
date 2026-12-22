@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Cog, Factory, Library, Lock, LogOut, Network, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
+import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Cog, Factory, FlaskConical, Library, Lock, LogOut, Network, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { ORG_NAV } from "../org/navigation";
 import { ASSETS_NAV } from "../pages/assets/common";
 import { CATALOG_NAV } from "../pages/catalog/common";
+import { RECIPES_NAV } from "../pages/recipes/common";
 import { NO_CAPS, SECURITY_NAV } from "../pages/security/common";
 import { href, type Route } from "../router";
 import { ContextSelector } from "./ContextSelector";
@@ -43,6 +44,13 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
   useEffect(() => {
     if (inAssets) setAssetsOpen(true);
   }, [inAssets]);
+  // Recetas: visibles con `view_recipes`.
+  const recipes = RECIPES_NAV.filter((item) => item.visible(user?.capabilities ?? NO_CAPS));
+  const inRecipes = route.startsWith("/recetas");
+  const [recipesOpen, setRecipesOpen] = useState(inRecipes);
+  useEffect(() => {
+    if (inRecipes) setRecipesOpen(true);
+  }, [inRecipes]);
   const inSecurity = route.startsWith("/seguridad");
   const [securityOpen, setSecurityOpen] = useState(inSecurity);
   useEffect(() => {
@@ -164,6 +172,32 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
                   <ul id="nav-assets" className="mt-1 space-y-1 border-l border-white/10 pl-3 ml-6">
                     {assets.map(({ label, route: target }) => {
                       const active = route === target;
+                      return (
+                        <li key={target}>
+                          <a href={href(target)} onClick={close} aria-current={active ? "page" : undefined} className={`${link(active)} min-h-10 py-2`}>{label}</a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </>
+            )}
+            {recipes.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setRecipesOpen((value) => !value)}
+                  aria-expanded={recipesOpen}
+                  aria-controls="nav-recipes"
+                  className={`${link(false)} mt-1 w-full justify-between`}
+                >
+                  <span className="flex items-center gap-3"><FlaskConical size={19} aria-hidden="true" />Recetas</span>
+                  <ChevronDown size={16} className={`transition-transform ${recipesOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                </button>
+                {recipesOpen && (
+                  <ul id="nav-recipes" className="mt-1 space-y-1 border-l border-white/10 pl-3 ml-6">
+                    {recipes.map(({ label, route: target }) => {
+                      const active = route === target || (target === "/recetas" && (route === "/recetas/version" || route === "/recetas/comparar"));
                       return (
                         <li key={target}>
                           <a href={href(target)} onClick={close} aria-current={active ? "page" : undefined} className={`${link(active)} min-h-10 py-2`}>{label}</a>
