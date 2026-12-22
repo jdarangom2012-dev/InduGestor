@@ -12,7 +12,7 @@ Ejecutar manualmente órdenes liberadas desde una interfaz táctil, registrando 
 
 - Este sprint implementa solamente el modo `manual_terminal`: el operador declara en InduGestor lo ocurrido en planta. Ninguna acción escribe tags, direcciones, registros o comandos en un PLC.
 - Cada línea tiene un único propietario de ejecución efectivo: `manual_terminal`, `existing_scada` o `hmi_lite`. La terminal solo permite operar cuando el modo es `manual_terminal`.
-- La ausencia de un `ExecutionRoute` activo en Sprint 06 significa `manual_terminal`. Una ruta `existing_scada` o `hmi_lite` significa control externo. Cambiar el modo con una ejecución abierta responde `409 active_run`.
+- La ausencia de un `ExecutionRoute` activo en Sprint 06 significa `manual_terminal`. Una ruta `existing_scada` o `hmi_lite` significa control externo. Cambiar el modo con una ejecución abierta responde `409 active_run`. El bloqueo se aplica tanto en los servicios de ejecución como en la administración de rutas: crear, activar, desactivar o cambiar el destino de una línea con una ejecución abierta responde `409 active_run`.
 - En una línea `existing_scada` o `hmi_lite`, este sprint permite consultar orden, lote y timeline, pero toda acción manual responde `409 execution_owned_externally`. Los eventos automáticos llegarán mediante un futuro adaptador.
 - `ProductionOrder` conserva la planeación; `ProductionRun` representa una ejecución real. Una orden puede generar varias ejecuciones o lotes, pero solo una ejecución no terminal por orden a la vez.
 - Cada `ProductionRun` corresponde exactamente a un `Batch`. Para producir otro lote se crea otra ejecución de la misma orden por la cantidad pendiente.
@@ -47,7 +47,7 @@ Ejecutar manualmente órdenes liberadas desde una interfaz táctil, registrando 
 - Resumen de lote y desviaciones antes de confirmar cierre.
 - Indicador permanente del modo de ejecución. En SCADA/HMI Lite muestra «Control externo; solo consulta».
 - Estado de conectividad con el servidor sin afirmar conexión con PLC o SCADA.
-- Componente moderno de progreso para operaciones largas. En la carga de órdenes muestra porcentaje real de transferencia y después un stepper de estados: «Subiendo archivos», «Validando», «Analizando», «Vista previa lista» o «Con errores». No muestra porcentajes ficticios durante etapas sin avance medible.
+- Componente moderno de progreso para operaciones largas. En la carga de órdenes muestra porcentaje real solo durante la transferencia HTTP y después un stepper indeterminado («Validando», «Analizando») hasta mostrar la vista previa o los errores. No muestra porcentajes ficticios durante etapas sin avance medible.
 
 Requisitos comunes: filtros en URL, paginación de servidor, ordenamiento seguro, estados de carga/vacío/error/sin conexión/sin permiso, accesibilidad de teclado, confirmación de acciones críticas y diseño táctil para terminales.
 
@@ -69,11 +69,15 @@ Usar UUID público, UTC, Decimal, restricciones e índices de base de datos, sna
 ### Estados
 
 - `ProductionRun`: `running`, `paused`, `completed`, `aborted`. `start-run` crea la ejecución directamente en `running`.
+- La primera ejecución de una orden exige la orden en `released`. Una ejecución posterior admite la orden en `in_progress`, siempre que tenga cantidad pendiente y no exista otra ejecución abierta de esa orden.
 - Transiciones: `running → paused|completed|aborted`; `paused → running|aborted`.
 - `completed` y `aborted` son finales e inmutables.
-- Una orden pasa de `released` a `in_progress` al iniciar su primera ejecución. Pasa a `completed` únicamente cuando no queda cantidad pendiente y no existen ejecuciones abiertas.
+- Una orden pasa de `released` a `in_progress` al iniciar su primera ejecución. Al completar una ejecución:
+  - si la producción buena neta alcanza la cantidad planeada, la orden pasa a `completed` en la misma transacción;
+  - si queda cantidad pendiente, la orden permanece `in_progress` y puede iniciar otro lote con una nueva ejecución.
 - `ProductionOrder.produced_quantity` es la suma neta de declaraciones buenas; rechazo y reproceso se informan pero no satisfacen por sí solos la cantidad planeada.
-- Abortar una ejecución no cancela automáticamente la orden: el supervisor decide si queda retenida para reprogramar o si se cancela mediante la acción de órdenes y su motivo.
+- Abortar una ejecución mueve atómicamente la orden de `in_progress` a `held`. El aborto nunca cancela automáticamente la orden.
+- Desde `held`, el supervisor puede reanudar la orden hacia `planned` para volver a liberarla, o cancelarla mediante la acción existente de órdenes del Sprint 06, con su motivo.
 
 ### Snapshots obligatorios al iniciar
 
@@ -92,6 +96,7 @@ Los snapshots son inmutables. Cambios posteriores en maestros, receta, turno u o
 - POST /production-runs/{id}/pause, resume, declare, complete, abort.
 - GET /production-runs/{id}/timeline/.
 - POST /production-runs/{id}/operators/.
+- POST /production-runs/{id}/handover/ para confirmar el cambio de turno y el equipo de operadores.
 - GET/POST /api/v1/execution-reasons/ para administrar causas corporativas.
 - GET /api/v1/production-orders/{id}/runs/ y GET /api/v1/batches/.
 
@@ -104,18 +109,22 @@ Las acciones mutables de ejecución requieren `Idempotency-Key`. Repetir la mism
 - Una línea tiene máximo una ejecución activa. Ampliar este límite requiere una decisión arquitectónica posterior.
 - Inicio bloquea snapshot de orden, receta, línea y turno.
 - Eventos son append-only y usan hora del servidor; hora del dispositivo se conserva como metadato.
-- Cantidad declarada no puede ser negativa; corrección crea evento compensatorio.
+- Una declaración normal contiene cantidades mayores o iguales a cero y al menos una positiva. Las correcciones siguen la regla de compensación descrita abajo.
 - Completar exige resolver pausas abiertas y campos obligatorios.
 - Abortar requiere supervisor y motivo; no elimina eventos.
 - Botones previenen doble envío mediante idempotency key.
-- Solo se inicia una orden `released`, de la misma línea de la terminal, con cantidad pendiente y sin otra ejecución abierta incompatible.
+- Solo se inicia una orden de la misma línea de la terminal, con cantidad pendiente y sin otra ejecución abierta de la orden ni de la línea. La primera ejecución exige la orden en `released`; las siguientes, la orden en `in_progress`.
 - El inicio bloquea orden, línea y ejecuciones abiertas para impedir doble inicio concurrente.
 - El turno se determina con la hora del servidor y la zona horaria de la planta. Si no existe uno vigente, el inicio responde `409 no_active_shift`; un supervisor puede seleccionar explícitamente un turno válido, dejando motivo y auditoría.
-- Un turno que cruza medianoche pertenece a la fecha local en la que comenzó. El cambio de turno no cierra el lote automáticamente; registra un evento y exige confirmar el nuevo equipo de operadores.
+- Un turno que cruza medianoche pertenece a la fecha local en la que comenzó. El cambio de turno no cierra el lote automáticamente; registra un evento y deja un handover pendiente. La primera acción posterior al cambio de turno responde `409 handover_required` hasta que se confirme el turno y el equipo de operadores con `POST /production-runs/{id}/handover/`.
 - Código de lote generado por una secuencia configurable por planta. Valor inicial recomendado: `LOT-00001`, sin reinicio. Se admite código externo manual si la política de empresa lo permite y es único por empresa + planta.
 - Una orden puede ejecutarse en varios lotes. Cada categoría mantiene un neto no negativo. La cantidad buena neta no supera la cantidad asignada más la tolerancia corporativa; rechazo y reproceso se registran aparte y no reducen el pendiente de producto bueno.
 - La cantidad asignada a una ejecución es positiva y no supera el pendiente de la orden. Completar normalmente exige que la cantidad buena neta alcance lo asignado. Un supervisor puede cerrar corto dentro de la tolerancia aprobada o con desviación y motivo explícitos; el faltante permanece pendiente en la orden.
-- `good_qty`, `rejected_qty` y `rework_qty` son movimientos positivos. Una corrección usa cantidades firmadas compensatorias, referencia la declaración original y exige permiso y motivo.
+- Declaraciones y correcciones:
+  - Una declaración normal registra `good_qty`, `rejected_qty` y `rework_qty` mayores o iguales a cero, con al menos una positiva.
+  - Una corrección puede contener movimientos positivos o negativos. Referencia obligatoriamente una declaración previa de la misma ejecución y exige `execution.correct_declaration` y motivo.
+  - Ninguna corrección puede dejar negativo el acumulado de ninguna categoría de la ejecución.
+  - La declaración original permanece inmutable; la corrección es un registro nuevo y append-only.
 - Todas las cantidades usan unidades compatibles con la orden y se normalizan a su unidad para validar límites. No se permite conversión entre dimensiones.
 - Pausar exige causa activa; reanudar cierra exactamente una pausa abierta. PostgreSQL impide más de una pausa abierta por ejecución.
 - Completar exige ejecución en curso, sin pausa abierta, al menos una declaración, cantidades netas no negativas, campos obligatorios del lote y resumen confirmado.
@@ -124,14 +133,19 @@ Las acciones mutables de ejecución requieren `Idempotency-Key`. Repetir la mism
 - Abortar exige supervisor, causa y comentario cuando la causa lo requiera. Conserva lote, declaraciones, pausas y eventos.
 - Los eventos tienen secuencia monotónica por ejecución asignada bajo bloqueo; `created_at` y UUID no sustituyen esa secuencia.
 - Los payloads tienen esquema versionado y lista cerrada por tipo. React no puede enviar JSON arbitrario para guardarlo como evento.
-- El progreso de una importación se reconstruye consultando el lote existente; recargar o cerrar la pantalla no reinicia ni duplica la carga. Un reintento usa idempotencia y nunca crea dos lotes accidentalmente.
+- Progreso de la carga de órdenes. El importador del Sprint 06 analiza de forma síncrona y no publica progreso interno; este sprint no lo cambia:
+  - Se muestra porcentaje real únicamente durante la transferencia HTTP.
+  - Después se muestra un stepper indeterminado: «Validando» y «Analizando».
+  - Al terminar se muestra la vista previa o los errores.
+  - Si la respuesta se pierde por una recarga, la pantalla consulta los lotes recientes y reconcilia por usuario, archivos/SHA-256 y fecha. Si el servidor completó la carga, abre el lote encontrado; si no existe, permite reintentar. La protección de duplicados del Sprint 06 evita crear dos órdenes.
+  - No se agregan worker, SSE ni progreso porcentual ficticio.
 
 ## Permisos y auditoría
 
 - execution.operate_line, supervise, correct_declaration, abort y view_timeline.
 - execution.manage_reasons y execution.assign_operators.
-- Operador limitado a líneas asignadas.
-- El permiso se concede con el alcance de planta existente. Al iniciar, el operador queda asignado a la ejecución; después solo operadores asignados pueden actuar. Un supervisor puede agregar o retirar operadores con vigencia, sin borrar el historial.
+- `execution.operate_line` tiene alcance de planta, con el `RoleAssignment` existente. No se agrega un nuevo alcance de autorización por línea.
+- Al iniciar, el operador queda asignado a la ejecución; después solo los operadores asignados a esa ejecución pueden operarla. Un supervisor puede agregar o retirar operadores con vigencia, sin borrar el historial.
 - Correcciones y abortos requieren permiso reforzado.
 
 Registrar actor o fuente, contexto, acción, entidad, estado anterior/posterior permitido, resultado, motivo y correlation_id. No registrar secretos ni payloads industriales sensibles sin redacción.
@@ -140,7 +154,7 @@ Registrar actor o fuente, contexto, acción, entidad, estado anterior/posterior 
 
 - Doble inicio concurrente.
 - Idempotencia de acciones repetidas.
-- Pausa/reanudación y cruce de turno.
+- Pausa/reanudación, cruce de turno y handover pendiente (`409 handover_required`).
 - Declaraciones y compensaciones.
 - Cierre con validaciones pendientes.
 - Usabilidad táctil y recuperación tras recarga.
@@ -152,9 +166,12 @@ Registrar actor o fuente, contexto, acción, entidad, estado anterior/posterior 
 - Turnos normales, cruce de medianoche, hueco sin turno y cambio durante un lote.
 - Unidades convertibles, dimensión incompatible, redondeo y tolerancia.
 - Lotes múltiples para una orden y consecutivo de lote concurrente.
-- Corrección compensatoria sin editar ni borrar la declaración original.
+- Corrección compensatoria sin editar ni borrar la declaración original; rechazo de una corrección que deja negativo un acumulado; declaración normal con cantidad negativa o todas en cero rechazada.
+- Segunda ejecución de una orden `in_progress` con pendiente; orden `completed` al alcanzar la cantidad planeada.
+- Aborto: la orden pasa a `held`; reanudación a `planned` y cancelación desde `held`.
+- Cambio de `ExecutionRoute` con ejecución abierta bloqueado desde ejecución y desde la administración de rutas.
 - Integridad por SQL directo: transiciones, snapshots, eventos/declaraciones append-only, una pausa abierta y relaciones de empresa/planta/línea.
-- Progreso de importación: porcentaje de subida, transición a análisis indeterminado, resultado final, error recuperable, recarga de pantalla y accesibilidad con `aria-live`/`progressbar`.
+- Progreso de importación: porcentaje de subida, transición a análisis indeterminado, resultado final, error recuperable, reconciliación tras recarga (lote encontrado y reintento sin duplicar) y accesibilidad con `aria-live`/`progressbar`.
 
 Incluir unitarias, API, integración, permisos negativos, concurrencia cuando aplique, build frontend y regresión de flujos anteriores.
 
@@ -167,7 +184,7 @@ Incluir unitarias, API, integración, permisos negativos, concurrencia cuando ap
 - Intentar operar una línea configurada para SCADA y recibir `409 execution_owned_externally`.
 - Cruzar un cambio de turno sin perder la ejecución ni el lote.
 - Corregir una declaración con movimiento compensatorio y mostrar ambos eventos.
-- Cargar una orden y demostrar el progreso de subida, análisis y llegada a la vista previa sin doble creación.
+- Cargar una orden y demostrar el progreso de subida, análisis y llegada a la vista previa; recargar durante el análisis y recuperar el lote o reintentar sin doble creación.
 
 La demostración debe partir de datos semilla documentados y entregar evidencia de pruebas.
 
