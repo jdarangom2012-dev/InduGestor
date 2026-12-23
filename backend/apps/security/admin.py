@@ -28,6 +28,72 @@ class ReadOnlyAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         return False
 
 
+def _can_manage_users(request: HttpRequest) -> bool:
+    authorization = rules.Authorization.for_user(request.user)
+    return authorization.is_superuser or authorization.has_perm(rules.PERM_MANAGE_USERS)
+
+
+def _assignments_in_scope(
+    request: HttpRequest, queryset: QuerySet[RoleAssignment]
+) -> QuerySet[RoleAssignment]:
+    authorization = rules.Authorization.for_user(request.user)
+    if authorization.is_superuser:
+        return queryset
+    return queryset.filter(
+        authorization.scope_q(
+            rules.PERM_MANAGE_USERS, company_path="company_id", plant_path="plant_id"
+        )
+    )
+
+
+class PlantByCompanySelect(forms.Select):
+    """Lista de plantas que muestra solo las de la empresa elegida en el mismo formulario.
+
+    Cada opción lleva la empresa de su planta; ``plant-by-company.js`` oculta las demás al
+    cambiar la empresa. La validación del formulario y PostgreSQL siguen rechazando una
+    planta de otra empresa.
+    """
+
+    class Media:
+        js = ("admin/plant-by-company.js",)
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.attrs["data-plant-by-company"] = "1"
+
+    def create_option(self, name: str, value: Any, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        option = super().create_option(name, value, *args, **kwargs)
+        instance = getattr(value, "instance", None)
+        if instance is not None:
+            option["attrs"]["data-company"] = str(instance.company_id)
+        return option
+
+
+def _limit_scope_choices(
+    field: str, authorization: rules.Authorization, kwargs: dict[str, Any]
+) -> None:
+    """Empresas, plantas y roles que quien administra puede ofrecer en una asignación."""
+    if field == "plant":
+        kwargs["widget"] = PlantByCompanySelect
+        kwargs.setdefault("queryset", Plant.objects.all())
+    if field == "role":
+        kwargs["queryset"] = Role.objects.filter(is_active=True).select_related("group")
+    elif authorization.is_superuser:
+        return
+    elif field == "company":
+        company_ids = {
+            grant.company_id
+            for grant in authorization.grants
+            if rules.PERM_MANAGE_USERS in grant.perms
+        }
+        kwargs["queryset"] = Company.objects.filter(pk__in=company_ids)
+    elif field == "plant":
+        kwargs["queryset"] = Plant.objects.filter(
+            Q(company_id__in=authorization.companies_with(rules.PERM_MANAGE_USERS))
+            | Q(pk__in=authorization.plants_with(rules.PERM_MANAGE_USERS))
+        )
+
+
 @admin.register(Role)
 class RoleAdmin(ReadOnlyAdmin):
     list_display = ("code", "group", "system_role", "is_active")
@@ -79,6 +145,17 @@ class RoleAssignmentAdminForm(forms.ModelForm):
         valid_until = data.get("valid_until")
         if valid_until is not None and valid_until <= valid_from:
             self.add_error("valid_until", "Debe ser posterior al inicio de la vigencia.")
+        if (
+            self.instance._state.adding
+            and RoleAssignment.objects.filter(
+                user=data["user"],
+                role=data["role"],
+                company=company,
+                plant=plant,
+                status=RoleAssignment.Status.ACTIVE,
+            ).exists()
+        ):
+            raise ValidationError("El usuario ya tiene ese rol activo en ese alcance.")
         try:
             authorization = services.fresh_authz(self.request.user)
             if not self.instance._state.adding:
@@ -126,21 +203,10 @@ class RoleAssignmentAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         return RequestForm
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[RoleAssignment]:
-        queryset = super().get_queryset(request)
-        authorization = rules.Authorization.for_user(request.user)
-        if authorization.is_superuser:
-            return queryset
-        return queryset.filter(
-            authorization.scope_q(
-                rules.PERM_MANAGE_USERS,
-                company_path="company_id",
-                plant_path="plant_id",
-            )
-        )
+        return _assignments_in_scope(request, super().get_queryset(request))
 
     def has_module_permission(self, request: HttpRequest) -> bool:
-        authorization = rules.Authorization.for_user(request.user)
-        return authorization.is_superuser or authorization.has_perm(rules.PERM_MANAGE_USERS)
+        return _can_manage_users(request)
 
     def has_view_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         if not self.has_module_permission(request):
@@ -200,20 +266,8 @@ class RoleAssignmentAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
     def formfield_for_foreignkey(self, db_field: Any, request: HttpRequest, **kwargs: Any) -> Any:
         authorization = rules.Authorization.for_user(request.user)
-        if db_field.name == "company" and not authorization.is_superuser:
-            company_ids = {
-                grant.company_id
-                for grant in authorization.grants
-                if rules.PERM_MANAGE_USERS in grant.perms
-            }
-            kwargs["queryset"] = Company.objects.filter(pk__in=company_ids)
-        elif db_field.name == "plant" and not authorization.is_superuser:
-            kwargs["queryset"] = Plant.objects.filter(
-                Q(company_id__in=authorization.companies_with(rules.PERM_MANAGE_USERS))
-                | Q(pk__in=authorization.plants_with(rules.PERM_MANAGE_USERS))
-            )
-        elif db_field.name == "role":
-            kwargs["queryset"] = Role.objects.filter(is_active=True).select_related("group")
+        if db_field.name in ("company", "plant", "role"):
+            _limit_scope_choices(db_field.name, authorization, kwargs)
         elif db_field.name == "user" and not authorization.is_superuser:
             kwargs["queryset"] = (
                 User.objects.filter(
@@ -263,3 +317,181 @@ class UserSessionAdmin(ReadOnlyAdmin):
     list_display = ("user", "created_at", "last_seen_at", "ip_address", "revoked_at")
     exclude = ("key_hash",)
     search_fields = ("user__username",)
+
+
+# --- Empresas y roles desde la ficha del usuario ----------------------------------------------
+#
+# En InduGestor un usuario no tiene un campo "empresa": su empresa (o planta) es el alcance de
+# sus asignaciones de rol vigentes. Estas dos secciones las muestran y permiten agregarlas en la
+# ficha del usuario con las mismas reglas, servicios y auditoría que Seguridad > Asignaciones.
+
+
+class UserAssignmentsInline(admin.TabularInline):  # type: ignore[type-arg]
+    """Asignaciones del usuario (consulta). Se modifican o retiran en su propia ficha."""
+
+    model = RoleAssignment
+    fk_name = "user"
+    verbose_name = "empresa y rol asignado"
+    verbose_name_plural = "Empresas y roles asignados"
+    fields = ("role", "company", "plant", "valid_until", "status")
+    readonly_fields = fields
+    extra = 0
+    can_delete = False
+    show_change_link = True
+    ordering = ("status", "-valid_from")
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[RoleAssignment]:
+        queryset = super().get_queryset(request).select_related("role__group", "company", "plant")
+        return _assignments_in_scope(request, queryset)
+
+    def has_view_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return _can_manage_users(request)
+
+    def has_add_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+
+class NewUserAssignmentForm(forms.ModelForm):
+    """Nueva asignación desde la ficha del usuario (el usuario es el de la ficha)."""
+
+    class Meta:
+        model = RoleAssignment
+        fields = ("role", "company", "plant", "valid_from", "valid_until")
+
+    def __init__(self, *args: Any, request: HttpRequest | None = None, **kwargs: Any) -> None:
+        self.request = request
+        super().__init__(*args, **kwargs)
+        self.fields["company"].required = False
+        self.fields["company"].help_text = "Con una planta, se toma la empresa de la planta."
+        self.fields["plant"].help_text = "Vacío: toda la empresa (alcance corporativo)."
+        self.fields["valid_from"].required = False
+        self.fields["valid_from"].help_text = "Vacío: desde ahora."
+
+    def clean(self) -> dict[str, Any]:
+        data = super().clean()
+        role = data.get("role")
+        if role is None:
+            return data
+        company = data.get("company")
+        plant = data.get("plant")
+        if plant is not None:
+            if company is not None and plant.company_id != company.pk:
+                self.add_error("plant", "La planta no pertenece a la empresa seleccionada.")
+            company = plant.company
+            data["company"] = company
+        if company is None:
+            self.add_error("company", "Selecciona una empresa o una planta.")
+            return data
+        valid_from = data.get("valid_from") or timezone.now()
+        valid_until = data.get("valid_until")
+        if valid_until is not None and valid_until <= valid_from:
+            self.add_error("valid_until", "Debe ser posterior al inicio de la vigencia.")
+        target = self.instance.user
+        duplicate = RoleAssignment.objects.filter(
+            user=target,
+            role=role,
+            company=company,
+            plant=plant,
+            status=RoleAssignment.Status.ACTIVE,
+        )
+        if target.pk and duplicate.exists():
+            raise ValidationError("El usuario ya tiene ese rol activo en ese alcance.")
+        if self.request is not None:
+            try:
+                rules.check_assignment(
+                    services.fresh_authz(self.request.user),
+                    target,
+                    role,
+                    company.pk,
+                    plant.pk if plant else None,
+                )
+            except rules.Denied as error:
+                raise ValidationError(error.message) from error
+        return data
+
+
+class NewUserAssignmentInline(admin.StackedInline):  # type: ignore[type-arg]
+    """Agrega empresas (o plantas) con su rol al usuario. Se guarda con ``create_assignment``."""
+
+    model = RoleAssignment
+    fk_name = "user"
+    form = NewUserAssignmentForm
+    verbose_name = "nueva empresa y rol"
+    verbose_name_plural = "Asignar empresa y rol"
+    fields = ("role", "company", "plant", "valid_from", "valid_until")
+    extra = 1
+    can_delete = False
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[RoleAssignment]:
+        return super().get_queryset(request).none()
+
+    def get_formset(self, request: HttpRequest, obj: Any = None, **kwargs: Any) -> Any:
+        formset = super().get_formset(request, obj, **kwargs)
+        base_form = formset.form
+
+        class RequestForm(base_form):  # type: ignore[valid-type,misc]
+            def __init__(self, *args: Any, **form_kwargs: Any) -> None:
+                form_kwargs["request"] = request
+                super().__init__(*args, **form_kwargs)
+
+        formset.form = RequestForm
+        return formset
+
+    def formfield_for_foreignkey(self, db_field: Any, request: HttpRequest, **kwargs: Any) -> Any:
+        if db_field.name in ("company", "plant", "role"):
+            _limit_scope_choices(db_field.name, rules.Authorization.for_user(request.user), kwargs)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def formfield_for_dbfield(self, db_field: Any, request: HttpRequest, **kwargs: Any) -> Any:
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        # Empresas, plantas y roles se crean en sus propias pantallas, no desde aquí.
+        widget = getattr(field, "widget", None)
+        for flag in ("can_add_related", "can_change_related", "can_delete_related"):
+            if hasattr(widget, flag):
+                setattr(widget, flag, False)
+        if hasattr(widget, "can_view_related"):
+            widget.can_view_related = False
+        return field
+
+    def has_view_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return _can_manage_users(request)
+
+    def has_add_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return _can_manage_users(request) and not (obj is not None and obj.pk == request.user.pk)
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+
+def save_new_assignments(request: HttpRequest, formset: Any) -> None:
+    """Crea las asignaciones del formulario con el servicio (reglas, bloqueo y auditoría)."""
+    created = []
+    for form in formset.forms:
+        if not form.has_changed() or not getattr(form, "cleaned_data", None):
+            continue
+        data = form.cleaned_data
+        created.append(
+            services.create_assignment(
+                request,
+                request.user,
+                formset.instance,
+                data["role"],
+                company_id=data["company"].pk,
+                plant_id=data["plant"].pk if data.get("plant") else None,
+                valid_from=data.get("valid_from"),
+                valid_until=data.get("valid_until"),
+            )
+        )
+    # Lo que el admin de Django usa para el mensaje del historial.
+    formset.new_objects = created
+    formset.changed_objects = []
+    formset.deleted_objects = []
