@@ -73,6 +73,11 @@ COMPANY_LEVEL_PERMS = frozenset(
         # Sprint 08: los tipos de estación son de la empresa; ubicaciones, política, movimientos,
         # consumos y trazabilidad se aplican por planta.
         "inventory.manage_station_types",
+        # Sprint 09: los planes y las reglas de secuencia son de la empresa; inspecciones,
+        # decisiones, no conformidades, política y limpiezas se aplican por planta.
+        "quality.design_plan",
+        "quality.approve_plan",
+        "quality.manage_sequence_rules",
     }
 )
 # Crear empresas no tiene alcance previo: reservado al superusuario.
@@ -290,6 +295,7 @@ ASSIGNABLE_APPS = (
     "imports",
     "execution",
     "inventory",
+    "quality",
 )
 
 
