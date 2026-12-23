@@ -103,6 +103,37 @@ La demostración debe partir de datos semilla documentados y entregar evidencia 
 - **Códigos de barras**: la recepción, el consumo y la terminal aceptan escanear la etiqueta del lote como alternativa a escribir el código. Un código desconocido responde `400` neutral.
 - Pruebas: capacidad excedida, ruta deshabilitada, aviso de componente sin ubicación, propietario mezclado, conciliación por bache y escaneo de lote válido, desconocido y de otra empresa.
 
+## Ajustes de importación de órdenes (decisión de Juan, 2026-12-22)
+
+El motor de perfiles del Sprint 06 se amplía con **destinos opcionales**. Cada empresa decide en la versión de su perfil si los asigna y desde qué columna, campo JSON o nodo XML; un destino no asignado se ignora. No se agrega código específico de un ERP ni de un cliente: las mismas columnas pueden significar otra cosa en otra empresa.
+
+- **Encabezado**:
+  - `erp_batch_code`: código del lote del producto terminado que asigna el ERP.
+  - `planned_cycles`: baches planificados por el ERP.
+  - `recipe`: código de receta del ERP.
+  - `storage_location`: ubicación de destino del producto.
+- **Detalle**:
+  - `lot`: lote de material previsto para el componente.
+  - `phase`: fase u operación del componente, como texto.
+  - `storage_location`: ubicación de origen del componente.
+- `recipe` y `storage_location` se resuelven con tablas de equivalencia por empresa: nuevos tipos de `CodeMapping` `recipe` y `storage_location`. Un código sin equivalencia es error en la vista previa; la importación no crea maestros.
+- `recipe` elige la receta cuya versión aprobada y vigente se usa para comparar la orden. Si no hay versión elegible para el producto, es error. Sin `recipe` se conserva el comportamiento del Sprint 06.
+- `erp_batch_code` se usa como código del lote al iniciar la ejecución (Sprint 07), con la unicidad por planta. Un código repetido es error en la vista previa y otra vez al iniciar (`409 batch_code_taken`).
+- `planned_cycles` se guarda como referencia. Los baches siguen calculándose con la capacidad del equipo (ADR-0005); si difieren, la vista previa y la terminal muestran un aviso, no un bloqueo.
+- `lot` es el lote **previsto**, no una reserva. La terminal lo propone al consumir. Consumir otro lote se permite si cumple las reglas de calidad, vencimiento y propietario, y la conciliación muestra la diferencia entre lote previsto y lote real. Un lote previsto que aún no existe en inventario se conserva como texto y se avisa.
+- Una misma posición con varios lotes, como dos renglones del mismo material, se conserva como varias líneas de requerimiento con la misma posición. La conciliación las agrupa por posición.
+- Los valores importados quedan en el snapshot de la orden y de sus requerimientos. Cambiar el perfil o las equivalencias no altera órdenes ya importadas.
+- Pruebas:
+  - Un perfil del Sprint 06 sin los destinos nuevos sigue funcionando igual.
+  - Dos empresas con columnas distintas para el mismo dato.
+  - Receta o ubicación sin equivalencia.
+  - Lote ERP repetido.
+  - Baches distintos a los calculados.
+  - Lote previsto inexistente.
+  - Consumo de un lote distinto al previsto.
+  - Posición repetida con dos lotes.
+  - Todo con archivos ficticios con la forma de encabezado y detalle; nunca archivos reales de clientes.
+
 ## Fuera de alcance
 
 - Valoración contable y costeo.
