@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Ban, CheckCircle2, CirclePause, CirclePlay, ClipboardList, Lock, PackagePlus, Play, RefreshCw, Users, UserRoundCheck } from "lucide-react";
+import { Ban, CheckCircle2, CirclePause, CirclePlay, ClipboardList, Lock, PackagePlus, Play, RefreshCw, ScanLine, Users, UserRoundCheck } from "lucide-react";
 import type { Page } from "../../api/catalog";
 import { EXTERNAL_MODE, formatTime, type QueueItem, type Run, type TerminalLine, type TerminalState } from "../../api/execution";
 import { Alert } from "../../components/Alert";
@@ -10,6 +10,7 @@ import { useApi } from "../../hooks/useApi";
 import { href } from "../../router";
 import { PlantSelect, usePlant, useNotice } from "../assets/common";
 import { fieldError, useCaps } from "../catalog/common";
+import { ConsumeDialog } from "../inventory/Consumption";
 import { NoAccess } from "../security/common";
 import { ActionDialog, F, ExecutionLayout, OfflineBanner, ReasonSelect, RunStatusBadge, decimalText, qty, useOnline } from "./common";
 
@@ -52,10 +53,11 @@ function LinePicker({ params }: { params: URLSearchParams }) {
   );
 }
 
-type Dialog = "declare" | "resume" | "pause" | "complete" | "abort" | "operators" | "handover" | null;
+type Dialog = "declare" | "consume" | "resume" | "pause" | "complete" | "abort" | "operators" | "handover" | null;
 
 function LineTerminal({ line }: { line: string }) {
   const { tick, done, view: notice } = useNotice();
+  const user = useCaps();
   const [poll, setPoll] = useState(0);
   const state = useApi<TerminalState>(`/terminals/${line}/state/`, tick + poll);
   const online = useOnline();
@@ -135,6 +137,7 @@ function LineTerminal({ line }: { line: string }) {
           {s.manual && (
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               <TouchButton icon={PackagePlus} label="Declarar" disabled={!online || !canOperate || blocked || run.status !== "running"} onClick={() => setDialog("declare")} />
+              {user.record_consumption && <TouchButton icon={ScanLine} label="Consumo" disabled={!online || blocked} onClick={() => setDialog("consume")} />}
               {run.status === "running"
                 ? <TouchButton icon={CirclePause} label="Pausar" disabled={!online || !canOperate} onClick={() => setDialog("pause")} />
                 : <TouchButton icon={CirclePlay} label="Reanudar" disabled={!online || !canOperate || blocked} onClick={() => setDialog("resume")} />}
@@ -168,6 +171,7 @@ function LineTerminal({ line }: { line: string }) {
       )}
 
       {starting && <StartDialog state={s} order={starting} onClose={() => setStarting(null)} onDone={(r) => finish(`Lote ${r.batch.code} iniciado.`)} />}
+      {run && dialog === "consume" && <ConsumeDialog run={run} onClose={() => setDialog(null)} onDone={(c) => finish(`Consumo registrado: lote ${c.lot.lot_code}.`)} />}
       {run && dialog === "declare" && <DeclareDialog state={s} run={run} onClose={() => setDialog(null)} onDone={() => finish("Cantidad declarada.")} />}
       {run && dialog === "resume" && (
         <ActionDialog<Run> title="Reanudar" description="Cierra la pausa abierta y la ejecución continúa." submitLabel="Reanudar" path={`/production-runs/${run.id}/resume/`} body={() => ({})} onClose={() => setDialog(null)} onDone={() => finish("Ejecución reanudada.")}>

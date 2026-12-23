@@ -50,6 +50,8 @@ class MappingKind(models.TextChoices):
     PLANT = "plant", "Planta"
     LINE = "line", "Línea"
     ORDER_TYPE = "order_type", "Tipo de orden"
+    RECIPE = "recipe", "Receta"
+    STORAGE_LOCATION = "storage_location", "Ubicación de inventario"
 
 
 class BatchStatus(models.TextChoices):
@@ -254,7 +256,8 @@ class ImportProfileVersion(ImportsModel):
 
 
 class CodeMapping(ImportsModel):
-    """Equivalencia de un código externo con uno interno (unidad, planta, línea o tipo)."""
+    """Equivalencia de un código externo con uno interno (unidad, planta, línea, tipo de orden,
+    receta o ubicación de inventario)."""
 
     entity_type = "code_mapping"
 
@@ -262,7 +265,7 @@ class CodeMapping(ImportsModel):
     system = models.CharField("sistema", max_length=SYSTEM_MAX)
     kind = models.CharField("tipo", max_length=20, choices=MappingKind.choices)
     external_code = models.CharField("código externo", max_length=EXTERNAL_MAX)
-    # Unidad, planta o línea: su UUID. Tipo de orden: el texto interno.
+    # Unidad, planta, línea, receta o ubicación: su UUID. Tipo de orden: el texto interno.
     internal_id = models.UUIDField("registro interno", null=True, blank=True)
     internal_value = models.CharField("valor interno", max_length=EXTERNAL_MAX, blank=True)
     is_active = models.BooleanField("activa", default=True)

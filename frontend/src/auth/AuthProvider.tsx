@@ -62,6 +62,16 @@ export type Capabilities = {
   supervise_execution: boolean;
   manage_execution_reasons: boolean;
   manage_execution_policy: boolean;
+  // Terceros, inventario operativo y trazabilidad (Sprint 08)
+  manage_third_parties: boolean;
+  view_inventory: boolean;
+  move_inventory: boolean;
+  adjust_inventory: boolean;
+  manage_inventory_locations: boolean;
+  manage_station_types: boolean;
+  record_consumption: boolean;
+  approve_consumption: boolean;
+  view_traceability: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */

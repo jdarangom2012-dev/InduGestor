@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Boxes, ChevronRight, FolderTree, Package, Ruler, Search, Upload } from "lucide-react";
+import { Boxes, ChevronRight, FolderTree, Handshake, Package, Ruler, Search, Upload } from "lucide-react";
 import type { HistoryEvent, Page } from "../../api/catalog";
 import type { Capabilities } from "../../auth/AuthProvider";
 import { useAuth } from "../../auth/AuthProvider";
@@ -20,6 +20,7 @@ export const CATALOG_NAV: { label: string; route: Route; icon: typeof Boxes; vis
   { label: "Categorías de productos", route: "/catalogos/categorias-productos", icon: FolderTree, visible: (c) => c.view_catalog },
   { label: "Unidades y conversor", route: "/catalogos/unidades", icon: Ruler, visible: (c) => c.view_catalog },
   { label: "Importaciones", route: "/catalogos/importaciones", icon: Upload, visible: (c) => c.import_catalog },
+  { label: "Terceros", route: "/catalogos/terceros", icon: Handshake, visible: (c) => c.view_catalog },
   { label: "Búsqueda", route: "/catalogos/busqueda", icon: Search, visible: (c) => c.view_catalog },
 ];
 

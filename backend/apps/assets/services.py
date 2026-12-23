@@ -518,6 +518,8 @@ EQUIPMENT_FIELDS = (
     "installation_date",
     "cycle_capacity",
     "cycle_capacity_uom",
+    "storage_capacity",
+    "storage_capacity_uom",
 )
 
 

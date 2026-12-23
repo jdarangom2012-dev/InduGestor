@@ -342,6 +342,21 @@ def order_data(order: ProductionOrder, access: Any, *, detail: bool = False) -> 
                     if order.deviation_accepted_at
                     else None,
                 },
+                # Sprint 08: destinos opcionales del perfil de importación.
+                "erp": {
+                    "batch_code": order.erp_batch_code or None,
+                    "planned_cycles": order.erp_planned_cycles,
+                    "recipe_code": order.erp_recipe_code or None,
+                    "destination_location": (
+                        {
+                            "id": str(order.destination_location_id),
+                            "code": order.destination_location.code,
+                        }
+                        if order.destination_location_id
+                        else None
+                    ),
+                },
+                "inventory_warnings": component_warnings(order),
                 "released_by": user_name(order.released_by),
                 "released_at": order.released_at.isoformat() if order.released_at else None,
                 "children": [
@@ -366,7 +381,26 @@ def requirement_data(item: Any) -> dict[str, Any]:
         "uom": unit_ref(item.uom),
         "source": item.source,
         "source_row": item.source_row,
+        "planned_lot": item.planned_lot or None,
+        "phase": item.phase or None,
+        "location": (
+            {"id": str(item.location_id), "code": item.location.code} if item.location_id else None
+        ),
     }
+
+
+def component_warnings(order: ProductionOrder) -> list[dict[str, Any]]:
+    """Componentes sin ubicación de proceso en la línea (Sprint 08). Solo antes de terminar."""
+    if order.line_id is None or order.status not in (
+        OrderStatus.DRAFT,
+        OrderStatus.PLANNED,
+        OrderStatus.RELEASED,
+        OrderStatus.HELD,
+    ):
+        return []
+    from apps.inventory.services import component_location_issues
+
+    return component_location_issues(order)[0]
 
 
 def history_data(item: Any) -> dict[str, Any]:

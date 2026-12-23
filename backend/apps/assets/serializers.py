@@ -360,6 +360,14 @@ class EquipmentSerializer(AssetSerializer):
         required=False,
     )
     cycle_capacity_uom = Visible(UnitOfMeasure, allow_null=True, required=False)
+    storage_capacity = serializers.DecimalField(
+        max_digits=DECIMAL_DIGITS,
+        decimal_places=DECIMAL_PLACES,
+        min_value=Decimal("0.000001"),
+        allow_null=True,
+        required=False,
+    )
+    storage_capacity_uom = Visible(UnitOfMeasure, allow_null=True, required=False)
     plant_detail = serializers.SerializerMethodField()
     area_detail = serializers.SerializerMethodField()
     line_detail = serializers.SerializerMethodField()
@@ -396,6 +404,8 @@ class EquipmentSerializer(AssetSerializer):
             "installation_date",
             "cycle_capacity",
             "cycle_capacity_uom",
+            "storage_capacity",
+            "storage_capacity_uom",
             *COMMON,
         ]
         read_only_fields = READ_ONLY
@@ -413,6 +423,14 @@ class EquipmentSerializer(AssetSerializer):
         if (capacity is None) != (unit is None):
             raise serializers.ValidationError(
                 {"cycle_capacity": ["Indica la capacidad por ciclo junto con su unidad."]}
+            )
+        capacity = attrs.get("storage_capacity", getattr(self.instance, "storage_capacity", None))
+        unit = attrs.get(
+            "storage_capacity_uom", getattr(self.instance, "storage_capacity_uom", None)
+        )
+        if (capacity is None) != (unit is None):
+            raise serializers.ValidationError(
+                {"storage_capacity": ["Indica la capacidad de almacenamiento junto con su unidad."]}
             )
         return attrs
 

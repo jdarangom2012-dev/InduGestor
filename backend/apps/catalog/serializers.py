@@ -20,7 +20,9 @@ from .models import (
     DECIMAL_DIGITS,
     DECIMAL_PLACES,
     DISPLAY_DECIMALS_MAX,
+    NAME_MAX,
     SHELF_LIFE_MAX,
+    TAX_ID_MAX,
     AlternateCode,
     CatalogImport,
     Dimension,
@@ -28,8 +30,10 @@ from .models import (
     Material,
     MaterialCategory,
     MaterialType,
+    PersonType,
     Product,
     ProductCategory,
+    ThirdParty,
     UnitOfMeasure,
 )
 from .validators import clean_code, clean_reason, clean_single_line, clean_text
@@ -575,3 +579,67 @@ class ImportRowSerializer(serializers.ModelSerializer[ImportRowResult]):
         model = ImportRowResult
         fields = ["id", "row_number", "identifier", "status", "operation", "data", "errors"]
         read_only_fields = fields
+
+
+# --- Terceros (Sprint 08) -------------------------------------------------------------------------
+
+
+class ThirdPartySerializer(serializers.ModelSerializer[ThirdParty]):
+    code = CodeField()
+    name = TextField(NAME_MAX)
+    person_type = serializers.ChoiceField(choices=PersonType.choices)
+    tax_id = serializers.RegexField(
+        r"^[A-Za-z0-9][A-Za-z0-9.-]{0,29}$",
+        max_length=TAX_ID_MAX,
+        required=False,
+        allow_blank=True,
+        error_messages={"invalid": "Solo letras, dígitos, punto y guion."},
+    )
+    country = serializers.RegexField(
+        r"^[A-Z]{2}$",
+        required=False,
+        allow_blank=True,
+        error_messages={"invalid": "Código ISO de dos letras mayúsculas, por ejemplo CO."},
+    )
+    company = ScopedRelated(Company)
+    company_detail = serializers.SerializerMethodField()
+    capabilities = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ThirdParty
+        fields = [
+            "id",
+            "company",
+            "company_detail",
+            "code",
+            "name",
+            "person_type",
+            "tax_id",
+            "country",
+            "is_active",
+            "created_at",
+            "updated_at",
+            "capabilities",
+        ]
+        read_only_fields = ["id", "is_active", "created_at", "updated_at"]
+
+    def get_fields(self) -> dict[str, Any]:
+        fields = super().get_fields()
+        if self.instance is not None and not isinstance(self.instance, list | tuple):
+            fields["company"].read_only = True
+            fields["code"].read_only = True
+        return fields
+
+    def get_company_detail(self, obj: ThirdParty) -> dict[str, Any]:
+        return company_ref(obj.company)
+
+    def get_capabilities(self, obj: ThirdParty) -> dict[str, bool]:
+        from .access import MANAGE_THIRD_PARTIES
+
+        access = get_access(self.context["request"])
+        manage = access.can(MANAGE_THIRD_PARTIES, obj.company_id)
+        return {
+            "change": manage,
+            "change_status": manage,
+            "view_history": access.can_view_history(obj.company_id),
+        }

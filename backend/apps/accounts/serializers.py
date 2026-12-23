@@ -46,6 +46,7 @@ class UserSerializer(serializers.ModelSerializer[User]):
         from apps.catalog.access import CatalogAccess
         from apps.execution.access import ExecutionAccess
         from apps.imports.access import ImportsAccess
+        from apps.inventory.access import InventoryAccess
         from apps.orders.access import OrdersAccess
         from apps.recipes.access import RecipesAccess
         from apps.security import authz as rules
@@ -70,6 +71,8 @@ class UserSerializer(serializers.ModelSerializer[User]):
             **ImportsAccess.for_user(user).capabilities(),
             # Ejecución manual y terminal (Sprint 07).
             **ExecutionAccess.for_user(user).user_capabilities(),
+            # Inventario operativo y trazabilidad (Sprint 08).
+            **InventoryAccess.for_user(user).user_capabilities(),
         }
 
 

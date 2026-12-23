@@ -303,9 +303,13 @@ function MappingForm({ item, company, onClose, onSaved }: { item: Mapping | null
   const units = useApi<Page<Unit>>(form.kind === "unit" ? "/catalog/units/?page_size=100&is_active=true&ordering=code" : null);
   const plants = useApi<Page<Ref>>(form.kind === "plant" || form.kind === "line" ? `/plants/?company=${company}&page_size=100&ordering=code` : null);
   const lines = useApi<Page<Ref>>(form.kind === "line" ? `/lines/?company=${company}&page_size=100&ordering=code` : null);
+  const recipes = useApi<Page<Ref>>(form.kind === "recipe" ? `/recipes/?company=${company}&page_size=100` : null);
+  const locations = useApi<Page<Ref>>(form.kind === "storage_location" ? "/storage-locations/?active=true&page_size=100" : null);
   const options: [string, string][] = form.kind === "unit" ? (units.data?.results ?? []).map((u) => [u.id, `${u.symbol} · ${u.name}`])
     : form.kind === "plant" ? (plants.data?.results ?? []).map((p) => [p.id, p.name])
-      : form.kind === "line" ? (lines.data?.results ?? []).map((l) => [l.id, `${l.code} · ${l.name}`]) : [];
+      : form.kind === "line" ? (lines.data?.results ?? []).map((l) => [l.id, `${l.code} · ${l.name}`])
+        : form.kind === "recipe" ? (recipes.data?.results ?? []).map((r) => [r.id, `${r.code} · ${r.name}`])
+          : form.kind === "storage_location" ? (locations.data?.results ?? []).map((l) => [l.id, `${l.code} · ${l.name}`]) : [];
   return (
     <RecordForm
       title={item ? `Modificar ${item.external_code}` : "Nueva equivalencia"}

@@ -42,8 +42,10 @@ from .models import (
     Material,
     MaterialCategory,
     MaterialType,
+    PersonType,
     Product,
     ProductCategory,
+    ThirdParty,
     UnitOfMeasure,
 )
 from .serializers import (
@@ -56,6 +58,7 @@ from .serializers import (
     ProductCategorySerializer,
     ProductSerializer,
     ReasonSerializer,
+    ThirdPartySerializer,
     UnitSerializer,
 )
 
@@ -733,3 +736,55 @@ class AlternateCodeViewSet(CatalogViewSet):
             request._request, self.access, self.get_object(), self.reason()
         )
         return Response(self.get_serializer(code).data)
+
+
+# --- Terceros (Sprint 08) -------------------------------------------------------------------------
+
+
+class ThirdPartyViewSet(CatalogViewSet):
+    model = ThirdParty
+    entity_type = "third_party"
+    serializer_class = ThirdPartySerializer
+    select = ["company"]
+    search_fields = ["code", "name", "tax_id"]
+    allowed_filters = {*CatalogViewSet.allowed_filters, "company", "person_type"}
+
+    def extra_filters(self, queryset: QuerySet[Any], params: Any) -> QuerySet[Any]:
+        if params.get("company"):
+            queryset = queryset.filter(company_id=parse_uuid("company", params["company"]))
+        if params.get("person_type"):
+            if params["person_type"] not in PersonType.values:
+                raise ValidationError({"person_type": ["Valor no permitido."]})
+            queryset = queryset.filter(person_type=params["person_type"])
+        return queryset
+
+    def create(self, request: Request) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        party = services.create_third_party(
+            request._request, self.access, dict(serializer.validated_data)
+        )
+        return Response(self.get_serializer(party).data, status=status.HTTP_201_CREATED)
+
+    def partial_update(self, request: Request, pk: str | None = None) -> Response:
+        party = self.get_object()
+        serializer = self.get_serializer(party, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        party = services.update_third_party(
+            request._request, self.access, party, dict(serializer.validated_data)
+        )
+        return Response(self.get_serializer(party).data)
+
+    @action(detail=True, methods=["post"])
+    def activate(self, request: Request, pk: str | None = None) -> Response:
+        party = services.set_third_party_active(
+            request._request, self.access, self.get_object(), True, self.reason()
+        )
+        return Response(self.get_serializer(party).data)
+
+    @action(detail=True, methods=["post"])
+    def deactivate(self, request: Request, pk: str | None = None) -> Response:
+        party = services.set_third_party_active(
+            request._request, self.access, self.get_object(), False, self.reason()
+        )
+        return Response(self.get_serializer(party).data)

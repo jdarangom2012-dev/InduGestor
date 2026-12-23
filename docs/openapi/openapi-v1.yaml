@@ -9990,6 +9990,1284 @@ paths:
         "403": { "$ref": "#/components/responses/Forbidden" }
         "404": { "$ref": "#/components/responses/NotFound" }
         "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/third-parties/:
+    get:
+      operationId: list_third_parties
+      tags: [Terceros]
+      summary: Terceros
+      description: "Lectura del catálogo, por empresa. Filtros `company`, `person_type`."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: person_type
+          in: query
+          description: "natural o legal."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ThirdParty" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_third_party
+      tags: [Terceros]
+      summary: Crear tercero
+      description: "`catalog.manage_third_parties` (alcance corporativo). Código único por empresa (`duplicate_code`). Requiere `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ThirdPartyWrite" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ThirdParty" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/third-parties/{id}/:
+    get:
+      operationId: get_third_party
+      tags: [Terceros]
+      summary: Tercero
+      description: "Lectura del catálogo."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ThirdParty" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_third_party
+      tags: [Terceros]
+      summary: Modificar tercero
+      description: "`catalog.manage_third_parties`. Nombre, tipo de persona, identificación y país."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ThirdPartyWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ThirdParty" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/third-parties/{id}/activate/:
+    post:
+      operationId: activate_third_party
+      tags: [Terceros]
+      summary: Activar tercero
+      description: "`catalog.manage_third_parties`. Motivo de 10 a 500 caracteres."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Reason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ThirdParty" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/third-parties/{id}/deactivate/:
+    post:
+      operationId: deactivate_third_party
+      tags: [Terceros]
+      summary: Desactivar tercero
+      description: "`catalog.manage_third_parties`. Motivo de 10 a 500 caracteres."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Reason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ThirdParty" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /catalog/third-parties/{id}/history/:
+    get:
+      operationId: third_party_history
+      tags: [Terceros]
+      summary: Historial del tercero
+      description: "Lectura del catálogo. Eventos de auditoría del tercero."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/AuditEventPage" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /inventory-policies/{id}/:
+    get:
+      operationId: get_inventory_policy
+      tags: [Inventario]
+      summary: Política de inventario de una planta
+      description: "Lectura de inventario: `inventory.view`, `move`, `adjust`, `record_consumption` o `manage_locations` en la planta. `id` es la planta. Sin registro rigen los valores por defecto (`configured: false`)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InventoryPolicy" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    put:
+      operationId: update_inventory_policy
+      tags: [Inventario]
+      summary: Modificar política de inventario
+      description: "`inventory.manage_policy` en la planta. Al cambiar `allow_negative_line` se ajustan las ubicaciones de línea. Requiere `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/InventoryPolicyWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InventoryPolicy" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /station-types/:
+    get:
+      operationId: list_station_types
+      tags: [Inventario]
+      summary: Tipos de estación
+      description: "Tipos de estación de las empresas visibles. Filtros `company`, `active`."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: active
+          in: query
+          description: "true o false."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/StationType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_station_type
+      tags: [Inventario]
+      summary: Crear tipo de estación
+      description: "`inventory.manage_station_types` (alcance corporativo). Requiere `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StationTypeWrite" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/StationType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /station-types/{id}/:
+    patch:
+      operationId: update_station_type
+      tags: [Inventario]
+      summary: Modificar tipo de estación
+      description: "`inventory.manage_station_types`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StationTypeWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/StationType" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /storage-locations/:
+    get:
+      operationId: list_storage_locations
+      tags: [Inventario]
+      summary: Ubicaciones
+      description: "Lectura de inventario: `inventory.view`, `move`, `adjust`, `record_consumption` o `manage_locations` en la planta. Incluye `level` (saldo total; en una ubicación de proceso es el nivel del recipiente)."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: line
+          in: query
+          description: "Línea."
+          schema: { type: string, format: uuid }
+        - name: material
+          in: query
+          description: "Material asignado."
+          schema: { type: string, format: uuid }
+        - name: kind
+          in: query
+          description: "warehouse, line o process."
+          schema: { type: string }
+        - name: active
+          in: query
+          description: "true o false."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/StorageLocation" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_storage_location
+      tags: [Inventario]
+      summary: Crear ubicación
+      description: "`inventory.manage_locations`. Una ubicación de línea indica su línea; un recipiente (equipo con capacidad de almacenamiento) solo en ubicaciones de proceso. Conflictos: `duplicate_code`, `equipment_in_use`. Requiere `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StorageLocationWrite" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/StorageLocation" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /storage-locations/{id}/:
+    get:
+      operationId: get_storage_location
+      tags: [Inventario]
+      summary: Ubicación
+      description: "Lectura de inventario: `inventory.view`, `move`, `adjust`, `record_consumption` o `manage_locations` en la planta. Incluye saldos por lote y capacidades."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/StorageLocation" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_storage_location
+      tags: [Inventario]
+      summary: Modificar ubicación
+      description: "`inventory.manage_locations`. El tipo no cambia. Conflictos: `location_not_empty`, `location_has_other_material`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/StorageLocationWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/StorageLocation" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /transfer-routes/:
+    get:
+      operationId: list_transfer_routes
+      tags: [Inventario]
+      summary: Rutas de traslado
+      description: "Lectura de inventario: `inventory.view`, `move`, `adjust`, `record_consumption` o `manage_locations` en la planta. Rutas lógicas: no guardan tags ni bits."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: source
+          in: query
+          description: "Origen."
+          schema: { type: string, format: uuid }
+        - name: target
+          in: query
+          description: "Destino."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/TransferRoute" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_transfer_route
+      tags: [Inventario]
+      summary: Crear ruta
+      description: "`inventory.manage_locations`. Origen y destino de la misma planta (`duplicate_route`). Requiere `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/TransferRouteWrite" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/TransferRoute" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /transfer-routes/{id}/:
+    patch:
+      operationId: update_transfer_route
+      tags: [Inventario]
+      summary: Habilitar o deshabilitar ruta
+      description: "`inventory.manage_locations`. Solo `is_enabled`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/TransferRouteWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/TransferRoute" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /inventory-lots/:
+    get:
+      operationId: list_inventory_lots
+      tags: [Inventario]
+      summary: Lotes
+      description: "Lotes de las empresas con alguna planta visible."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: material
+          in: query
+          description: "Material."
+          schema: { type: string, format: uuid }
+        - name: product
+          in: query
+          description: "Producto."
+          schema: { type: string, format: uuid }
+        - name: owner
+          in: query
+          description: "Propietario."
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          description: "available, quarantine o blocked."
+          schema: { type: string }
+        - name: q
+          in: query
+          description: "Código de lote contiene."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/InventoryLot" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /inventory-lots/scan/:
+    get:
+      operationId: scan_inventory_lot
+      tags: [Inventario]
+      summary: Escanear etiqueta
+      description: "Lotes de la empresa de la planta con ese código, con su saldo en la planta y los motivos que exigen excepción. Código desconocido: 400 neutral."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: code
+          in: query
+          description: "Código leído."
+          schema: { type: string }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InventoryLotList" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /inventory-lots/{id}/:
+    get:
+      operationId: get_inventory_lot
+      tags: [Inventario]
+      summary: Lote
+      description: "Incluye saldos en las plantas visibles."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InventoryLot" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /inventory-lots/{id}/set-status/:
+    post:
+      operationId: set_inventory_lot_status
+      tags: [Inventario]
+      summary: Cambiar estado del lote
+      description: "`inventory.adjust` en una planta de la empresa. Disponible, cuarentena o bloqueado con motivo. Requiere `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/LotStatusWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InventoryLot" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /inventory-balances/:
+    get:
+      operationId: list_inventory_balances
+      tags: [Inventario]
+      summary: Saldos
+      description: "Lectura de inventario: `inventory.view`, `move`, `adjust`, `record_consumption` o `manage_locations` en la planta. Saldo por ubicación y lote en la unidad base. Sin `zero=true` se omiten los saldos en cero."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: location
+          in: query
+          description: "Ubicación."
+          schema: { type: string, format: uuid }
+        - name: lot
+          in: query
+          description: "Lote."
+          schema: { type: string, format: uuid }
+        - name: material
+          in: query
+          description: "Material."
+          schema: { type: string, format: uuid }
+        - name: product
+          in: query
+          description: "Producto."
+          schema: { type: string, format: uuid }
+        - name: kind
+          in: query
+          description: "Tipo de ubicación."
+          schema: { type: string }
+        - name: zero
+          in: query
+          description: "true incluye saldos en cero."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/InventoryBalance" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /inventory-movements/:
+    get:
+      operationId: list_inventory_movements
+      tags: [Inventario]
+      summary: Movimientos
+      description: "Lectura de inventario: `inventory.view`, `move`, `adjust`, `record_consumption` o `manage_locations` en la planta. Solo inserción; una corrección es un contramovimiento."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: lot
+          in: query
+          description: "Lote."
+          schema: { type: string, format: uuid }
+        - name: location
+          in: query
+          description: "Origen o destino."
+          schema: { type: string, format: uuid }
+        - name: run
+          in: query
+          description: "Ejecución."
+          schema: { type: string, format: uuid }
+        - name: type
+          in: query
+          description: "Tipo de movimiento."
+          schema: { type: string }
+        - name: source
+          in: query
+          description: "manual, hmi_lite o existing_scada."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/InventoryMovement" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /inventory-movements/{id}/:
+    get:
+      operationId: get_inventory_movement
+      tags: [Inventario]
+      summary: Movimiento
+      description: "Lectura de inventario: `inventory.view`, `move`, `adjust`, `record_consumption` o `manage_locations` en la planta."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InventoryMovement" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /inventory-movements/receive/:
+    post:
+      operationId: receive_inventory
+      tags: [Inventario]
+      summary: Recepción
+      description: "`inventory.move`. Crea el lote si no existe (material o producto + `lot_code`; vencimiento obligatorio si el material lo controla). Con `source_batch` es entrada de producción. Conflictos: `location_over_capacity`, `location_material_mismatch`, `lot_owner_mismatch`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/InventoryMove" }
+      responses:
+        "201":
+          description: "Movimiento registrado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InventoryMovement" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /inventory-movements/issue/:
+    post:
+      operationId: issue_inventory
+      tags: [Inventario]
+      summary: Entrega a línea
+      description: "`inventory.move`. De bodega a ubicación de línea o de proceso. Conflictos: `insufficient_balance`, `route_disabled`, `location_over_capacity`, `location_material_mismatch`, `location_inactive`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/InventoryMove" }
+      responses:
+        "201":
+          description: "Movimiento registrado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InventoryMovement" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /inventory-movements/transfer/:
+    post:
+      operationId: transfer_inventory
+      tags: [Inventario]
+      summary: Traslado
+      description: "`inventory.move`. Entre dos ubicaciones de la planta. Mismos conflictos que la entrega. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/InventoryMove" }
+      responses:
+        "201":
+          description: "Movimiento registrado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InventoryMovement" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /inventory-movements/return/:
+    post:
+      operationId: return_inventory
+      tags: [Inventario]
+      summary: Devolución
+      description: "`inventory.move`. De línea o proceso a bodega. Conflicto: `insufficient_balance`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/InventoryMove" }
+      responses:
+        "201":
+          description: "Movimiento registrado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InventoryMovement" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /inventory-movements/adjust-in/:
+    post:
+      operationId: adjust_inventory_in
+      tags: [Inventario]
+      summary: Ajuste positivo
+      description: "`inventory.adjust`. Motivo obligatorio. `location` indica la ubicación. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/InventoryMove" }
+      responses:
+        "201":
+          description: "Movimiento registrado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InventoryMovement" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /inventory-movements/adjust-out/:
+    post:
+      operationId: adjust_inventory_out
+      tags: [Inventario]
+      summary: Ajuste negativo
+      description: "`inventory.adjust`. Motivo obligatorio (vaciado forzado, merma, corte). Conflicto: `insufficient_balance`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/InventoryMove" }
+      responses:
+        "201":
+          description: "Movimiento registrado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InventoryMovement" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /inventory-movements/{id}/reverse/:
+    post:
+      operationId: reverse_inventory_movement
+      tags: [Inventario]
+      summary: Contramovimiento
+      description: "`inventory.adjust`. Motivo obligatorio. Un consumo se corrige desde `material-consumptions` (`consumption_reversal_required`); un contramovimiento no se revierte; `already_reversed`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Reason" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InventoryMovement" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-runs/{id}/consumptions/:
+    get:
+      operationId: list_run_consumptions
+      tags: [Inventario]
+      summary: Consumos de una ejecución
+      description: "Lectura de inventario: `inventory.view`, `move`, `adjust`, `record_consumption` o `manage_locations` en la planta. `pending=true` lista los que esperan validación."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - name: pending
+          in: query
+          description: "true o false."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/MaterialConsumption" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    post:
+      operationId: record_consumption
+      tags: [Inventario]
+      summary: Registrar consumo manual
+      description: "`inventory.record_consumption`. Lote por id, por `lot_code` (escaneo) o el de la línea del requerimiento. Ubicación por defecto: la del requerimiento, la de proceso con ese material en la línea o la de línea. Conflictos: `execution_owned_externally` (la línea es de HMI Lite o del SCADA), `run_closed`, `exception_required` (lote bloqueado, en cuarentena o vencido, o propietario mixto: se autoriza con `inventory.approve_exception` y `exception_reason`), `insufficient_balance`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ConsumptionWrite" }
+      responses:
+        "201":
+          description: "Consumo registrado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/MaterialConsumption" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-runs/{id}/reconciliation/:
+    get:
+      operationId: run_reconciliation
+      tags: [Inventario]
+      summary: Conciliación teórico-real
+      description: "`inventory.view_traceability`. Teórico = requerimiento × (buena + rechazo + reproceso) / cantidad planeada de la orden; por línea, bache y tipo de estación, con la tolerancia de la planta."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Reconciliation" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /material-consumptions/:
+    get:
+      operationId: list_material_consumptions
+      tags: [Inventario]
+      summary: Consumos
+      description: "Lectura de inventario: `inventory.view`, `move`, `adjust`, `record_consumption` o `manage_locations` en la planta."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: run
+          in: query
+          description: "Ejecución."
+          schema: { type: string, format: uuid }
+        - name: lot
+          in: query
+          description: "Lote."
+          schema: { type: string, format: uuid }
+        - name: pending
+          in: query
+          description: "true o false."
+          schema: { type: string }
+        - name: source
+          in: query
+          description: "Origen."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/MaterialConsumption" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /material-consumptions/{id}/:
+    get:
+      operationId: get_material_consumption
+      tags: [Inventario]
+      summary: Consumo
+      description: "Lectura de inventario: `inventory.view`, `move`, `adjust`, `record_consumption` o `manage_locations` en la planta."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/MaterialConsumption" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /material-consumptions/{id}/reverse/:
+    post:
+      operationId: reverse_material_consumption
+      tags: [Inventario]
+      summary: Corregir consumo
+      description: "`inventory.approve_exception`. Motivo obligatorio. Contramovimiento que devuelve el lote a su ubicación y genealogía negativa. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Reason" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/MaterialConsumption" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /material-consumptions/{id}/validate/:
+    post:
+      operationId: validate_material_consumption
+      tags: [Inventario]
+      summary: Validar consumo automático
+      description: "`inventory.approve_exception`. Solo consumos que esperan validación (`not_pending`, `already_validated`). No modifica el consumo. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Comment" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/MaterialConsumption" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /traceability/backward/:
+    get:
+      operationId: trace_backward
+      tags: [Inventario]
+      summary: Genealogía hacia atrás
+      description: "`inventory.view_traceability`. Del lote producido a los lotes consumidos y, por lotes fabricados en planta, a sus insumos (hasta 12 niveles)."
+      parameters:
+        - name: batch
+          in: query
+          description: "Lote producido."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Genealogy" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /traceability/forward/:
+    get:
+      operationId: trace_forward
+      tags: [Inventario]
+      summary: Genealogía hacia adelante
+      description: "`inventory.view_traceability`. Del lote consumido a los lotes producidos que lo usaron y sus siguientes productos."
+      parameters:
+        - name: lot
+          in: query
+          description: "Lote de inventario."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Genealogy" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /traceability/export/:
+    get:
+      operationId: trace_export
+      tags: [Inventario]
+      summary: Exportar genealogía
+      description: "`inventory.export_traceability`. CSV UTF-8 con BOM; auditado como `inventory.traceability_exported`."
+      parameters:
+        - name: batch
+          in: query
+          description: "Lote producido."
+          schema: { type: string, format: uuid }
+        - name: lot
+          in: query
+          description: "Lote de inventario."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "CSV."
+          content:
+            text/csv:
+              schema: { type: string }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
 components:
   headers:
     XRequestId:
@@ -12836,3 +14114,268 @@ components:
       properties:
         mode: { type: string, enum: [continuous, cycles] }
         cycle_equipment: { type: [string, "null"], format: uuid }
+    ThirdParty:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: object }
+        code: { type: string }
+        name: { type: string }
+        person_type: { type: string, enum: [natural, legal] }
+        tax_id: { type: string }
+        country: { type: string, pattern: "^[A-Z]{2}$" }
+        is_active: { type: boolean }
+        capabilities: { type: object }
+    ThirdPartyWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        company: { type: string, format: uuid }
+        code: { type: string, maxLength: 40 }
+        name: { type: string, maxLength: 150 }
+        person_type: { type: string, enum: [natural, legal] }
+        tax_id: { type: string, maxLength: 30 }
+        country: { type: string, pattern: "^[A-Z]{2}$" }
+    AuditEventPage:
+      type: object
+      properties:
+        count: { type: integer }
+        results: { type: array, items: { type: object } }
+    Reason:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 10, maxLength: 500 }
+    Comment:
+      type: object
+      additionalProperties: false
+      properties:
+        comment: { type: string, maxLength: 500 }
+    InventoryPolicy:
+      type: object
+      properties:
+        plant: { type: string, format: uuid }
+        allow_negative_line: { type: boolean }
+        require_routes: { type: boolean }
+        validate_automatic: { type: boolean }
+        require_component_location: { type: boolean }
+        consumption_tolerance: { type: string, description: "Porcentaje 0 a 100." }
+        configured: { type: boolean }
+        capabilities: { type: object }
+    InventoryPolicyWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        allow_negative_line: { type: boolean }
+        require_routes: { type: boolean }
+        validate_automatic: { type: boolean }
+        require_component_location: { type: boolean }
+        consumption_tolerance: { type: string }
+    StationType:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        is_active: { type: boolean }
+    StationTypeWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        company: { type: string, format: uuid }
+        code: { type: string, maxLength: 40 }
+        name: { type: string, maxLength: 150 }
+        is_active: { type: boolean }
+    StorageLocation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        plant: { type: object }
+        code: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [warehouse, line, process] }
+        line: { type: [object, "null"] }
+        equipment: { type: [object, "null"], description: "Recipiente con capacidad de almacenamiento." }
+        assigned_material: { type: [object, "null"] }
+        exclusive_material: { type: boolean }
+        allow_negative: { type: boolean }
+        is_active: { type: boolean }
+        level: { type: string }
+        balances: { type: array, items: { type: object } }
+        capabilities: { type: object }
+    StorageLocationWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        plant: { type: string, format: uuid }
+        code: { type: string, maxLength: 40 }
+        name: { type: string, maxLength: 150 }
+        kind: { type: string, enum: [warehouse, line, process] }
+        line: { type: [string, "null"], format: uuid }
+        equipment: { type: [string, "null"], format: uuid }
+        assigned_material: { type: [string, "null"], format: uuid }
+        exclusive_material: { type: boolean }
+        is_active: { type: boolean }
+    TransferRoute:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plant: { type: string, format: uuid }
+        source: { type: object }
+        target: { type: object }
+        is_enabled: { type: boolean }
+    TransferRouteWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        plant: { type: string, format: uuid }
+        source: { type: string, format: uuid }
+        target: { type: string, format: uuid }
+        is_enabled: { type: boolean }
+    InventoryLot:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        lot_code: { type: string }
+        material: { type: [object, "null"] }
+        product: { type: [object, "null"] }
+        uom: { type: string, description: "Unidad base." }
+        owner: { type: [object, "null"] }
+        expiry_date: { type: [string, "null"], format: date }
+        status: { type: string, enum: [available, quarantine, blocked] }
+        source_batch: { type: [object, "null"] }
+        created_at: { type: string, format: date-time }
+        balances: { type: array, items: { type: object } }
+        plant_balance: { type: string }
+        problems: { type: array, items: { type: string, enum: [lot_status, lot_expired] } }
+    InventoryLotList:
+      type: object
+      properties:
+        results: { type: array, items: { "$ref": "#/components/schemas/InventoryLot" } }
+    LotStatusWrite:
+      type: object
+      additionalProperties: false
+      required: [status, reason]
+      properties:
+        status: { type: string, enum: [available, quarantine, blocked] }
+        reason: { type: string, minLength: 10, maxLength: 500 }
+    InventoryBalance:
+      type: object
+      properties:
+        location: { type: object }
+        lot: { "$ref": "#/components/schemas/InventoryLot" }
+        quantity: { type: string }
+        updated_at: { type: string, format: date-time }
+    InventoryMovement:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plant: { type: string, format: uuid }
+        movement_type: { type: string, enum: [receipt, production, issue, transfer, return, consumption, adjust_in, adjust_out, reversal] }
+        lot: { type: object }
+        item: { type: object }
+        from_location: { type: [object, "null"] }
+        to_location: { type: [object, "null"] }
+        quantity: { type: string, description: "Unidad base, 6 decimales." }
+        uom: { type: string }
+        entered_quantity: { type: string }
+        entered_uom: { type: string }
+        run: { type: [string, "null"], format: uuid }
+        reverses: { type: [string, "null"], format: uuid }
+        reversed: { type: boolean }
+        reason: { type: string }
+        reference: { type: string }
+        source: { type: string, enum: [manual, hmi_lite, existing_scada] }
+        actor: { type: [object, "null"] }
+        approved_by: { type: [object, "null"] }
+        created_at: { type: string, format: date-time }
+    InventoryMove:
+      type: object
+      additionalProperties: false
+      required: [plant, quantity, uom]
+      properties:
+        plant: { type: string, format: uuid }
+        lot: { type: [string, "null"], format: uuid }
+        material: { type: [string, "null"], format: uuid }
+        product: { type: [string, "null"], format: uuid }
+        lot_code: { type: string, maxLength: 60 }
+        owner: { type: [string, "null"], format: uuid }
+        expiry_date: { type: [string, "null"], format: date }
+        source_batch: { type: [string, "null"], format: uuid }
+        from_location: { type: [string, "null"], format: uuid }
+        to_location: { type: [string, "null"], format: uuid }
+        location: { type: [string, "null"], format: uuid }
+        quantity: { type: string }
+        uom: { type: string, format: uuid }
+        reason: { type: string, maxLength: 500 }
+        reference: { type: string, maxLength: 100 }
+    MaterialConsumption:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        run: { type: string, format: uuid }
+        batch: { type: string, format: uuid }
+        requirement_line_no: { type: [integer, "null"] }
+        material: { type: object }
+        lot: { type: object }
+        location: { type: object }
+        quantity: { type: string }
+        uom: { type: string }
+        entered_quantity: { type: string }
+        entered_uom: { type: string }
+        cycle_no: { type: [integer, "null"] }
+        station_type: { type: [object, "null"] }
+        source: { type: string, enum: [manual, hmi_lite, existing_scada] }
+        requires_validation: { type: boolean }
+        validated: { type: boolean }
+        validated_by: { type: [object, "null"] }
+        reverses: { type: [string, "null"], format: uuid }
+        reversed: { type: boolean }
+        exceptions: { type: array, items: { type: string, enum: [lot_status, lot_expired, mixed_owner] } }
+        exception_reason: { type: string }
+        approved_by: { type: [object, "null"] }
+        reason: { type: string }
+        recorded_by: { type: [object, "null"] }
+        recorded_at: { type: string, format: date-time }
+    ConsumptionWrite:
+      type: object
+      additionalProperties: false
+      required: [quantity, uom]
+      properties:
+        requirement_line_no: { type: [integer, "null"], minimum: 1 }
+        material: { type: [string, "null"], format: uuid }
+        lot: { type: [string, "null"], format: uuid }
+        lot_code: { type: string, maxLength: 60 }
+        location: { type: [string, "null"], format: uuid }
+        quantity: { type: string }
+        uom: { type: string, format: uuid }
+        cycle_no: { type: [integer, "null"], minimum: 1 }
+        station_type: { type: [string, "null"], format: uuid }
+        exception_reason: { type: string, maxLength: 500 }
+    Reconciliation:
+      type: object
+      properties:
+        run: { type: string, format: uuid }
+        batch: { type: object }
+        produced: { type: string }
+        assigned: { type: string }
+        order_planned: { type: string }
+        uom: { type: string }
+        tolerance: { type: string }
+        pending_validation: { type: integer }
+        lines: { type: array, items: { type: object } }
+        unplanned: { type: array, items: { type: object } }
+        cycles: { type: array, items: { type: object } }
+        stations: { type: array, items: { type: object } }
+    Genealogy:
+      type: object
+      properties:
+        root: { type: string }
+        nodes: { type: array, items: { type: object } }
+        edges: { type: array, items: { type: object } }
+        hidden: { type: integer }
+        truncated: { type: boolean }

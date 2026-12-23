@@ -34,6 +34,7 @@ MANAGE_CATEGORIES = "catalog.manage_categories"
 MANAGE_UNITS = "catalog.manage_units"
 IMPORT = "catalog.import_catalog"
 EXPORT = "catalog.export_catalog"
+MANAGE_THIRD_PARTIES = "catalog.manage_third_parties"
 
 CATALOG_PERMS = (
     VIEW,
@@ -44,6 +45,7 @@ CATALOG_PERMS = (
     IMPORT,
     EXPORT,
     VIEW_HISTORY,
+    MANAGE_THIRD_PARTIES,
 )
 
 
@@ -148,6 +150,7 @@ class CatalogAccess:
             "manage_categories": self.any_company_with(MANAGE_CATEGORIES),
             "manage_materials": self.any_company_with(MANAGE_MATERIALS),
             "manage_products": self.any_company_with(MANAGE_PRODUCTS),
+            "manage_third_parties": self.any_company_with(MANAGE_THIRD_PARTIES),
             "import_catalog": self.any_company_with(IMPORT),
             "export_catalog": self.any_company_with(EXPORT),
             "view_catalog_history": self.is_superuser or bool(self.history_companies),

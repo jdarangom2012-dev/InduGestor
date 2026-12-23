@@ -40,6 +40,7 @@ PERMISSIONS = [
     ("import_catalog", "Validar y ejecutar importaciones de catálogo"),
     ("export_catalog", "Exportar catálogos"),
     ("view_history", "Consultar el historial del catálogo"),
+    ("manage_third_parties", "Administrar terceros: clientes, proveedores y propietarios"),
 ]
 
 
@@ -587,3 +588,58 @@ class ImportRowResult(UUIDModel):
         indexes = [
             models.Index(fields=["catalog_import", "status"], name="cat_imp_row_status_idx"),
         ]
+
+
+# --- Terceros (ADR-0005, implementado en el Sprint 08) --------------------------------------------
+
+
+class PersonType(models.TextChoices):
+    NATURAL = "natural", "Persona natural"
+    LEGAL = "legal", "Persona jurídica"
+
+
+TAX_ID_MAX = 30
+
+
+class ThirdParty(CatalogModel):
+    """Cliente, proveedor o propietario de material (maquila). Catálogo opcional por empresa.
+
+    Inactivo no se ofrece en registros nuevos, pero el histórico lo conserva (``PROTECT``).
+    """
+
+    entity_type = "third_party"
+    catalog_type = "third_party"
+
+    company = models.ForeignKey(
+        Company, verbose_name="empresa", on_delete=models.PROTECT, related_name="+"
+    )
+    code = models.CharField("código", max_length=CODE_MAX)
+    name = models.CharField("nombre", max_length=NAME_MAX)
+    person_type = models.CharField("tipo de persona", max_length=10, choices=PersonType.choices)
+    tax_id = models.CharField("identificación tributaria", max_length=TAX_ID_MAX, blank=True)
+    country = models.CharField("país (ISO 3166-1 alfa-2)", max_length=2, blank=True)
+
+    class Meta:
+        verbose_name = "tercero"
+        verbose_name_plural = "terceros"
+        ordering = ["code"]
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint("company", Lower("code"), name="cat_tp_code_ci_uniq"),
+            models.UniqueConstraint(fields=["id", "company"], name="cat_tp_id_company_uniq"),
+            _code_check("cat_tp_code_valid"),
+            _trimmed_check("cat_tp_name_valid", "name", NAME_MAX),
+            models.CheckConstraint(
+                condition=Q(person_type__in=[choice.value for choice in PersonType]),
+                name="cat_tp_person_type_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(country="") | Q(country__regex=r"^[A-Z]{2}$"),
+                name="cat_tp_country_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(tax_id="") | Q(tax_id__regex=r"^[A-Za-z0-9][A-Za-z0-9.-]{0,29}$"),
+                name="cat_tp_tax_id_valid",
+            ),
+        ]
+        indexes = [models.Index(fields=["company", "is_active"], name="cat_tp_company_active_idx")]

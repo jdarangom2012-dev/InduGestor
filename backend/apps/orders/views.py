@@ -317,7 +317,7 @@ class ProductionOrderViewSet(OrdersViewSet):
     @action(detail=True, methods=["get"])
     def requirements(self, request: Request, pk: str | None = None) -> Response:
         order = self.get_object()
-        items = order.requirements.select_related("material", "uom").order_by("line_no")
+        items = order.requirements.select_related("material", "uom", "location").order_by("line_no")
         return Response(
             {
                 "order": str(order.pk),

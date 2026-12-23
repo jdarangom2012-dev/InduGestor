@@ -39,7 +39,14 @@ Un campo es ``{"source": ..., "transforms": [...], "validations": [...], "lookup
   ``concat`` {sources, separator}, ``substring`` {start, length}.
 - ``validations``: ``required``, ``length`` {min, max}, ``pattern`` {regex}, ``range`` {min, max}.
 - ``lookup`` (equivalencia): ``alternate_code`` o ``code`` para producto y material;
-  ``mapping`` o ``code`` para unidad, planta y línea; ``mapping`` para el tipo de orden.
+  ``mapping`` o ``code`` para unidad, planta, línea, receta y ubicación; ``mapping`` para el
+  tipo de orden.
+
+Destinos opcionales (Sprint 08): en el encabezado ``erp_batch_code`` (lote del ERP),
+``planned_cycles`` (baches del ERP), ``recipe`` (receta que elige la versión que se compara) y
+``storage_location`` (destino); en el detalle ``lot`` (lote previsto, no es reserva), ``phase``
+y ``storage_location`` (origen). Cada empresa decide en su perfil si los asigna; sin asignar se
+ignoran y la importación se comporta como en el Sprint 06.
 
 En ``single`` con TXT o CSV, ``records`` separa cabeceras y detalles por un campo de tipo; sin
 ``records`` cada fila es un componente que repite los campos de su cabecera (deben coincidir).
@@ -73,6 +80,11 @@ HEADER_TARGETS = {
     "planned_start": "datetime",
     "planned_end": "datetime",
     "priority": "integer",
+    # Sprint 08: destinos opcionales. Sin asignar se ignoran.
+    "erp_batch_code": "text",
+    "planned_cycles": "integer",
+    "recipe": "recipe",
+    "storage_location": "storage_location",
 }
 DETAIL_TARGETS = {
     "external_no": "text",
@@ -81,6 +93,10 @@ DETAIL_TARGETS = {
     "description": "text",
     "quantity": "decimal",
     "uom": "unit",
+    # Sprint 08: lote previsto (no es reserva), fase y ubicación de origen.
+    "lot": "text",
+    "phase": "text",
+    "storage_location": "storage_location",
 }
 REQUIRED_HEADER = ("external_no", "product", "quantity", "uom")
 REQUIRED_DETAIL = ("material", "quantity", "uom")
@@ -90,6 +106,8 @@ LOOKUPS = {
     "unit": ("mapping", "code"),
     "plant": ("mapping", "code"),
     "line": ("mapping", "code"),
+    "recipe": ("mapping", "code"),
+    "storage_location": ("mapping", "code"),
 }
 DEFAULT_LOOKUP = {
     "product": "alternate_code",
@@ -97,6 +115,8 @@ DEFAULT_LOOKUP = {
     "unit": "mapping",
     "plant": "mapping",
     "line": "mapping",
+    "recipe": "mapping",
+    "storage_location": "mapping",
 }
 TRANSFORMS = {
     "trim": set(),

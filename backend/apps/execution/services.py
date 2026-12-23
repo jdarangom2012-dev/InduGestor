@@ -475,6 +475,26 @@ def _start_slot(
     return slot
 
 
+def expected_cycles(line: ProductionLine, quantity: Decimal, uom: Any) -> int | None:
+    """Baches que calcularía InduGestor para ``quantity`` en ``line`` (``None`` si la línea es
+    continua o no hay capacidad convertible). Lo usa la vista previa de importación (Sprint 08)."""
+    config = line_config(line)
+    if config is None or config.mode == LineMode.CONTINUOUS:
+        return None
+    equipment = config.cycle_equipment
+    if (
+        equipment is None
+        or equipment.cycle_capacity is None
+        or equipment.cycle_capacity_uom is None
+    ):
+        return None
+    unit = equipment.cycle_capacity_uom
+    if unit.dimension_id != uom.dimension_id:
+        return None
+    capacity = q(to_unit(equipment.cycle_capacity, unit, uom))
+    return math.ceil(quantity / capacity) if capacity > 0 else None
+
+
 def _cycles(
     line: ProductionLine, order: ProductionOrder, quantity: Decimal
 ) -> tuple[str, Decimal | None, int | None, dict[str, Any]]:
@@ -537,6 +557,7 @@ def _snapshot(
             "external_no": order.external_no or None,
             "source_system": order.source_system or None,
             "planned_quantity": fixed(order.planned_quantity),
+            "erp_planned_cycles": order.erp_planned_cycles,
         },
         "product": {
             "id": str(order.product_id),
@@ -560,8 +581,16 @@ def _snapshot(
                 },
                 "quantity": fixed(r.quantity),
                 "uom": r.uom.code,
+                "position": r.position or None,
+                "planned_lot": r.planned_lot or None,
+                "phase": r.phase or None,
+                "location": (
+                    {"id": str(r.location_id), "code": r.location.code} if r.location_id else None
+                ),
             }
-            for r in order.requirements.select_related("material", "uom").order_by("line_no")
+            for r in order.requirements.select_related("material", "uom", "location").order_by(
+                "line_no"
+            )
         ],
         "shift": {
             "id": str(slot.shift.pk),
@@ -643,6 +672,9 @@ def start_run(
                     code="external_batch_code_not_allowed",
                 )
             code, external = data.batch_code, True
+        elif order.erp_batch_code and not ProductionRun.objects.filter(order=order).exists():
+            # Sprint 08: el lote que asignó el ERP identifica la primera ejecución de la orden.
+            code, external = order.erp_batch_code, True
         else:
             code, external = issue_batch_code(plant, local_day), False
         version = order.recipe_version

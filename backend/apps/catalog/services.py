@@ -38,6 +38,7 @@ from .models import (
     MaterialCategory,
     Product,
     ProductCategory,
+    ThirdParty,
     UnitOfMeasure,
 )
 
@@ -71,6 +72,10 @@ CONSTRAINTS: dict[str, tuple[str, str]] = {
     "cat_pcat_no_cycle": ("category_cycle", "La categoría no puede quedar dentro de su rama."),
     "cat_mcat_max_depth": ("max_depth", f"La jerarquía supera {MAX_DEPTH} niveles."),
     "cat_pcat_max_depth": ("max_depth", f"La jerarquía supera {MAX_DEPTH} niveles."),
+    "cat_tp_code_ci_uniq": (
+        "duplicate_code",
+        "Ya existe un tercero con este código en la empresa.",
+    ),
     "cat_alt_no_overlap": (
         "alternate_code_overlap",
         "Ese sistema y código ya están vigentes en otro registro durante ese periodo.",
@@ -662,3 +667,56 @@ def deactivate_alternate_code(
             owner_code=owner.code,
         )
     return code
+
+
+# --- Terceros (Sprint 08) ------------------------------------------------------------------------
+
+THIRD_PARTY_ACTIONS = (Action.THIRD_PARTY_ACTIVATED, Action.THIRD_PARTY_DEACTIVATED)
+THIRD_PARTY_FIELDS = ("name", "person_type", "tax_id", "country")
+
+
+def create_third_party(
+    request: HttpRequest, access: CatalogAccess, data: dict[str, Any]
+) -> ThirdParty:
+    company: Company = data["company"]
+    _require(access, perms.MANAGE_THIRD_PARTIES, company.pk, ThirdParty.entity_type, "create")
+    with transaction.atomic():
+        company = Company.objects.select_for_update().get(pk=company.pk)
+        _active_company(company)
+        party = ThirdParty(created_by=request.user, updated_by=request.user, **data)
+        _save(party)
+        audit(
+            request,
+            Action.THIRD_PARTY_CREATED,
+            party,
+            changes=changes_between({}, snapshot(party)),
+        )
+    return party
+
+
+def update_third_party(
+    request: HttpRequest, access: CatalogAccess, party: ThirdParty, data: dict[str, Any]
+) -> ThirdParty:
+    _require(
+        access, perms.MANAGE_THIRD_PARTIES, party.company_id, party.entity_type, "update", party
+    )
+    with transaction.atomic():
+        party = ThirdParty.objects.select_for_update().get(pk=party.pk)
+        before = snapshot(party)
+        _set_fields(party, data, THIRD_PARTY_FIELDS)
+        party.updated_by = request.user
+        _save(party)
+        changes = changes_between(before, snapshot(party))
+        if changes:
+            audit(request, Action.THIRD_PARTY_UPDATED, party, changes=changes)
+    return party
+
+
+def set_third_party_active(
+    request: HttpRequest, access: CatalogAccess, party: ThirdParty, active: bool, reason: str
+) -> ThirdParty:
+    op = "activate" if active else "deactivate"
+    _require(access, perms.MANAGE_THIRD_PARTIES, party.company_id, party.entity_type, op, party)
+    with transaction.atomic():
+        party = ThirdParty.objects.select_for_update().get(pk=party.pk)
+        return _status_change(request, party, active, reason, THIRD_PARTY_ACTIONS)

@@ -151,9 +151,10 @@ def test_same_order_no_same_plant_rejected_by_postgresql(env: dict[str, Any]) ->
         "INSERT INTO orders_productionorder (id, company_id, plant_id, order_no, origin, product_id,"
         " planned_quantity, produced_quantity, uom_id, priority, status, deviation_status,"
         " deviation_summary, notes, status_reason, deviation_reason, source_system, external_no,"
-        " external_type, content_hash, created_at, updated_at) SELECT gen_random_uuid(), company_id,"
-        " plant_id, order_no, origin, product_id, planned_quantity, 0, uom_id, priority, 'draft',"
-        " 'none', '[]', '', '', '', '', '', '', '', now(), now() FROM orders_productionorder WHERE id = %s",
+        " external_type, content_hash, erp_batch_code, erp_recipe_code, created_at, updated_at)"
+        " SELECT gen_random_uuid(), company_id, plant_id, order_no, origin, product_id,"
+        " planned_quantity, 0, uom_id, priority, 'draft', 'none', '[]', '', '', '', '', '', '', '',"
+        " '', '', now(), now() FROM orders_productionorder WHERE id = %s",
         [order.pk],
     )
 
