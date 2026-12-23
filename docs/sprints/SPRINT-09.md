@@ -101,6 +101,19 @@ La demostración debe partir de datos semilla documentados y entregar evidencia 
 - Se implementa en el punto de extensión de inicio que deja el Sprint 07.
 - Pruebas: regla por receta y por material, alcance por línea, limpieza registrada y vencida, y concurrencia entre dos inicios.
 
+## Decisiones de producto (aprobadas por Juan, 2026-12-23)
+
+1. **Etapas.** En proceso (durante la ejecución o por bache) y producto terminado (el lote producido). La inspección de materia prima en la recepción queda fuera de este sprint.
+2. **Muestreo.** El plan fija la frecuencia: una vez por lote, cada N baches, cada X minutos de ejecución o manual. La bandeja de pendientes se calcula al consultar; no hay proceso en segundo plano.
+3. **Lote pendiente.** El lote producido entra al inventario en cuarentena. Liberado pasa a disponible y bloqueado a bloqueado. Una política por planta permite consumir lotes pendientes; por defecto no.
+4. **Fuera de rango.** El resultado es no conforme automáticamente. Un parámetro crítico bloquea el lote de inmediato; si no es crítico, queda para revisión humana. Una muestra nueva conforme no libera el lote por sí sola.
+5. **Tipos de resultado.** Numérico (límites inclusivos o exclusivos, con unidad), sí o no, texto y lista de opciones.
+6. **Evidencias.** PDF, JPG y PNG hasta 10 MB, guardadas en el servidor. Se valida el tipo real del archivo, no solo la extensión. Sin antivirus.
+7. **Quién decide.** Calidad registra, bloquea y libera. La liberación condicional y la anulación de un bloqueo exigen motivo y un permiso especial (`quality.override_block`), que tienen el Administrador corporativo y el nuevo rol «Jefe de calidad».
+8. **No conformidades.** Severidad menor, mayor o crítica. Disposición reproceso, desecho, uso con condición o devolución al proveedor. Estado abierta, en tratamiento o cerrada.
+
+**Reglas de secuencia.** Una limpieza exigida es una limpieza registrada en la línea después de la última ejecución y antes del nuevo inicio. La regla puede fijar, opcionalmente, cuántas horas vale la limpieza.
+
 ## Fuera de alcance
 
 - LIMS completo y calibración de instrumentos.
