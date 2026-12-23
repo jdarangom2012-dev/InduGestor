@@ -11268,6 +11268,1023 @@ paths:
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
         "404": { "$ref": "#/components/responses/NotFound" }
+  /quality-policies/{id}/:
+    get:
+      operationId: get_quality_policy
+      tags: [Calidad]
+      summary: Política de calidad de una planta
+      description: "Lectura de calidad: `quality.view` o cualquier permiso de calidad en la planta. Producción consulta; calidad modifica. `id` es la planta. Sin registro rige el valor por defecto (no se consumen lotes pendientes)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/QualityPolicy" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    put:
+      operationId: update_quality_policy
+      tags: [Calidad]
+      summary: Modificar política de calidad
+      description: "`quality.manage_policy` en la planta. `allow_pending_consumption` deja disponibles los lotes producidos pendientes de calidad. Requiere `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/QualityPolicyWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/QualityPolicy" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /quality-plans/:
+    get:
+      operationId: list_quality_plans
+      tags: [Calidad]
+      summary: Planes de calidad
+      description: "Lectura de planes y reglas: cualquier permiso de calidad en la empresa. Filtros `company`, `product`, `stage`, `active`, `search`."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: product
+          in: query
+          description: "Producto."
+          schema: { type: string, format: uuid }
+        - name: stage
+          in: query
+          description: "in_process o finished."
+          schema: { type: string }
+        - name: active
+          in: query
+          description: "true o false."
+          schema: { type: string }
+        - name: search
+          in: query
+          description: "Código, nombre o producto."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/QualityPlan" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_quality_plan
+      tags: [Calidad]
+      summary: Crear plan de calidad
+      description: "`quality.design_plan` (alcance corporativo). Nace con la versión 1 en borrador. Un plan activo por producto y etapa (`duplicate_plan`); código único por empresa (`duplicate_code`). Requiere `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/QualityPlanCreate" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/QualityPlan" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /quality-plans/{id}/:
+    get:
+      operationId: get_quality_plan
+      tags: [Calidad]
+      summary: Plan de calidad
+      description: "Lectura de planes y reglas: cualquier permiso de calidad en la empresa. Incluye versiones y `capabilities` (design, approve)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/QualityPlan" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_quality_plan
+      tags: [Calidad]
+      summary: Modificar plan
+      description: "`quality.design_plan`. Nombre y estado activo; producto y etapa no cambian."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/QualityPlanUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/QualityPlan" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /quality-plans/{id}/new-version/:
+    post:
+      operationId: new_quality_plan_version
+      tags: [Calidad]
+      summary: Nueva versión
+      description: "`quality.design_plan`. Copia la última versión como borrador. Conflicto: `open_version_exists`, `plan_inactive`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/QualityPlanVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /quality-plan-versions/{id}/:
+    get:
+      operationId: get_quality_plan_version
+      tags: [Calidad]
+      summary: Versión de plan
+      description: "Lectura de planes y reglas: cualquier permiso de calidad en la empresa. Parámetros, frecuencia, vigencia y huella SHA-256 (`content_hash`) desde el envío."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/QualityPlanVersion" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_quality_plan_version
+      tags: [Calidad]
+      summary: Guardar borrador
+      description: "`quality.design_plan`. Solo en borrador (`version_not_draft`; PostgreSQL también lo impide). `parameters` reemplaza la lista completa y se valida por tipo: límites solo numéricos y con mínimo ≤ máximo; lista con 2 a 30 opciones y al menos una conforme. Requiere `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/QualityPlanVersionWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/QualityPlanVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /quality-plan-versions/{id}/submit/:
+    post:
+      operationId: submit_quality_plan_version
+      tags: [Calidad]
+      summary: Enviar a aprobación
+      description: "`quality.design_plan`. Exige al menos un parámetro (`plan_without_parameters`) y calcula la huella. Conflicto: `invalid_transition`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/QualityPlanVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /quality-plan-versions/{id}/approve/:
+    post:
+      operationId: approve_quality_plan_version
+      tags: [Calidad]
+      summary: Aprobar versión
+      description: "`quality.approve_plan` (Jefe de calidad o Administrador corporativo). La aprobada anterior pasa a obsoleta; la versión aprobada es inmutable. Conflicto: `invalid_transition`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Comment" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/QualityPlanVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /quality-plan-versions/{id}/return/:
+    post:
+      operationId: return_quality_plan_version
+      tags: [Calidad]
+      summary: Devolver a borrador
+      description: "`quality.approve_plan`. Comentario obligatorio. Conflicto: `invalid_transition`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Comment" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/QualityPlanVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /quality-plan-versions/{id}/obsolete/:
+    post:
+      operationId: obsolete_quality_plan_version
+      tags: [Calidad]
+      summary: Declarar obsoleta
+      description: "`quality.approve_plan`. Motivo obligatorio. Conflicto: `invalid_transition`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Reason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/QualityPlanVersion" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /inspections/:
+    get:
+      operationId: list_inspections
+      tags: [Calidad]
+      summary: Inspecciones
+      description: "Lectura de calidad: `quality.view` o cualquier permiso de calidad en la planta. Producción consulta; calidad modifica. Filtros `plant`, `batch`, `stage`, `status`, `conformity`."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: batch
+          in: query
+          description: "Lote producido."
+          schema: { type: string, format: uuid }
+        - name: stage
+          in: query
+          description: "in_process o finished."
+          schema: { type: string }
+        - name: status
+          in: query
+          description: "open o completed."
+          schema: { type: string }
+        - name: conformity
+          in: query
+          description: "pending, conform, nonconform o review."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/Inspection" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_inspection
+      tags: [Calidad]
+      summary: Crear inspección (muestra)
+      description: "`quality.inspect` en la planta del lote. Copia la versión aprobada vigente del plan (`no_approved_plan` si no hay). Lote ajeno: 400 neutral. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/InspectionCreate" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Inspection" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /inspections/{id}/:
+    get:
+      operationId: get_inspection
+      tags: [Calidad]
+      summary: Inspección
+      description: "Lectura de calidad: `quality.view` o cualquier permiso de calidad en la planta. Producción consulta; calidad modifica. Parámetros de la copia del plan con su resultado y evidencias."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Inspection" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /inspections/{id}/results/:
+    post:
+      operationId: record_inspection_results
+      tags: [Calidad]
+      summary: Registrar resultados
+      description: "`quality.inspect`. Un resultado por parámetro y muestra (`result_already_recorded`); inspección completada: `inspection_completed`. La conformidad la calcula el servidor; un parámetro crítico no conforme bloquea el lote con una decisión automática. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/InspectionResults" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Inspection" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /inspections/{id}/evidences/:
+    post:
+      operationId: add_inspection_evidence
+      tags: [Calidad]
+      summary: Cargar evidencia
+      description: "`quality.inspect`. PDF, JPG o PNG hasta 10 MB; se valida la firma real del contenido. Máximo 10 por inspección (`too_many_evidences`); archivo repetido: `duplicate_evidence`. Requiere `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/InspectionEvidence" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /inspections/{id}/complete/:
+    post:
+      operationId: complete_inspection
+      tags: [Calidad]
+      summary: Completar inspección
+      description: "`quality.inspect`. Exige los parámetros obligatorios (`results_incomplete`). Conformidad de la muestra: no conforme si algún resultado lo es; revisión si alguno requiere revisión humana. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Comment" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Inspection" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /inspection-evidences/{id}/download/:
+    get:
+      operationId: download_inspection_evidence
+      tags: [Calidad]
+      summary: Descargar evidencia
+      description: "Lectura de calidad en la planta de la inspección. Respuesta con `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment` y CSP restrictiva."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Archivo."
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /batches/{id}/quality/:
+    get:
+      operationId: get_batch_quality
+      tags: [Calidad]
+      summary: Calidad del lote
+      description: "Lectura de calidad: `quality.view` o cualquier permiso de calidad en la planta. Producción consulta; calidad modifica. Estado, requisitos pendientes para liberar, inspecciones, historial de decisiones y no conformidades."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/BatchQuality" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /batches/{id}/quality-decision/:
+    post:
+      operationId: decide_batch_quality
+      tags: [Calidad]
+      summary: Decidir el lote
+      description: "Bloquear o liberar: `quality.decide`; liberar con condición: `quality.override_block` y motivo. Bloquear exige motivo. Liberar exige la ejecución cerrada (`run_open`) y, por cada etapa con plan aprobado, la última inspección completada no conforme ausente (`release_requirements_not_met`). `expected_status` detecta cambios concurrentes (`quality_status_changed`); mismo estado: `same_status`. Las decisiones no se sobrescriben y actualizan el lote de inventario producido. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/QualityDecisionWrite" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/BatchQuality" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /quality/pending/:
+    get:
+      operationId: quality_pending
+      tags: [Calidad]
+      summary: Bandeja de pendientes
+      description: "Lectura de calidad: `quality.view` o cualquier permiso de calidad en la planta. Producción consulta; calidad modifica. Se calcula al consultar según la frecuencia del plan (por lote, cada N baches, cada X minutos o manual) y los lotes terminados que esperan decisión. `plant` obligatorio."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta (obligatorio)."
+          schema: { type: string, format: uuid }
+        - name: line
+          in: query
+          description: "Línea."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/QualityPending" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /non-conformances/:
+    get:
+      operationId: list_non_conformances
+      tags: [Calidad]
+      summary: No conformidades
+      description: "Lectura de calidad: `quality.view` o cualquier permiso de calidad en la planta. Producción consulta; calidad modifica. Filtros `plant`, `batch`, `status`, `severity`, `search`."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: batch
+          in: query
+          description: "Lote."
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          description: "open, in_treatment o closed."
+          schema: { type: string }
+        - name: severity
+          in: query
+          description: "minor, major o critical."
+          schema: { type: string }
+        - name: search
+          in: query
+          description: "Código, descripción o lote."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/NonConformance" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: open_non_conformance
+      tags: [Calidad]
+      summary: Abrir no conformidad
+      description: "`quality.inspect` en la planta. Código NC-00001 consecutivo por planta. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/NonConformanceCreate" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/NonConformance" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /non-conformances/{id}/:
+    get:
+      operationId: get_non_conformance
+      tags: [Calidad]
+      summary: No conformidad
+      description: "Lectura de calidad: `quality.view` o cualquier permiso de calidad en la planta. Producción consulta; calidad modifica."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/NonConformance" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /non-conformances/{id}/treat/:
+    post:
+      operationId: treat_non_conformance
+      tags: [Calidad]
+      summary: Pasar a tratamiento
+      description: "`quality.decide`. Disposición obligatoria. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/NonConformanceTreat" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/NonConformance" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /non-conformances/{id}/close/:
+    post:
+      operationId: close_non_conformance
+      tags: [Calidad]
+      summary: Cerrar no conformidad
+      description: "`quality.decide`. Comentario y disposición obligatorios; cerrada es definitiva (`nonconformance_closed`). Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/NonConformanceClose" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/NonConformance" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /sequence-rules/:
+    get:
+      operationId: list_sequence_rules
+      tags: [Calidad]
+      summary: Reglas de secuencia
+      description: "Lectura de planes y reglas: cualquier permiso de calidad en la empresa. Filtros `company`, `line` (incluye las de todas las líneas), `active`, `search`."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: line
+          in: query
+          description: "Línea."
+          schema: { type: string, format: uuid }
+        - name: active
+          in: query
+          description: "true o false."
+          schema: { type: string }
+        - name: search
+          in: query
+          description: "Código o descripción."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/SequenceRule" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_sequence_rule
+      tags: [Calidad]
+      summary: Crear regla de secuencia
+      description: "`quality.manage_sequence_rules` (alcance corporativo). Origen: receta o material anterior (uno solo); destino: receta. Acción `block` (409 `sequence_restricted` al iniciar) o `require_cleaning` (409 `cleaning_required` sin limpieza posterior a la última ejecución y vigente). Mismo código: versión siguiente y la anterior se desactiva. Requiere `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/SequenceRuleWrite" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/SequenceRule" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /sequence-rules/{id}/:
+    get:
+      operationId: get_sequence_rule
+      tags: [Calidad]
+      summary: Regla de secuencia
+      description: "Lectura de planes y reglas: cualquier permiso de calidad en la empresa."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/SequenceRule" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /sequence-rules/{id}/deactivate/:
+    post:
+      operationId: deactivate_sequence_rule
+      tags: [Calidad]
+      summary: Desactivar regla
+      description: "`quality.manage_sequence_rules`. Motivo obligatorio. Las reglas no se borran."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/Reason" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/SequenceRule" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /cleaning-records/:
+    get:
+      operationId: list_cleaning_records
+      tags: [Calidad]
+      summary: Limpiezas de línea
+      description: "Lectura de calidad: `quality.view` o cualquier permiso de calidad en la planta. Producción consulta; calidad modifica. Filtros `plant`, `line`."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: line
+          in: query
+          description: "Línea."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/CleaningRecord" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: record_cleaning
+      tags: [Calidad]
+      summary: Registrar limpieza
+      description: "`quality.record_cleaning` en la planta. Fin no futuro y no anterior al inicio; responsable por defecto el usuario. Solo inserción. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/CleaningRecordWrite" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/CleaningRecord" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /cleaning-records/{id}/:
+    get:
+      operationId: get_cleaning_record
+      tags: [Calidad]
+      summary: Limpieza
+      description: "Lectura de calidad: `quality.view` o cualquier permiso de calidad en la planta. Producción consulta; calidad modifica."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/CleaningRecord" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
 components:
   headers:
     XRequestId:
@@ -14379,3 +15396,315 @@ components:
         edges: { type: array, items: { type: object } }
         hidden: { type: integer }
         truncated: { type: boolean }
+    QualityPolicy:
+      type: object
+      properties:
+        plant: { type: string, format: uuid }
+        allow_pending_consumption: { type: boolean }
+        updated_at: { type: [string, "null"], format: date-time }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    QualityPolicyWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        allow_pending_consumption: { type: boolean }
+    QualityParameter:
+      type: object
+      properties:
+        position: { type: integer }
+        code: { type: string }
+        name: { type: string }
+        method: { type: string }
+        data_type: { type: string, enum: [numeric, boolean, text, option] }
+        uom: { type: [object, "null"] }
+        target: { type: [string, "null"] }
+        min_value: { type: [string, "null"] }
+        max_value: { type: [string, "null"] }
+        min_inclusive: { type: boolean }
+        max_inclusive: { type: boolean }
+        expected_boolean: { type: [boolean, "null"] }
+        options: { type: array, items: { type: object, properties: { value: { type: string }, conforming: { type: boolean } } } }
+        required: { type: boolean }
+        critical: { type: boolean }
+    QualityParameterWrite:
+      type: object
+      additionalProperties: false
+      required: [code, name, data_type]
+      properties:
+        code: { type: string, maxLength: 40 }
+        name: { type: string, maxLength: 150 }
+        method: { type: string, maxLength: 150 }
+        data_type: { type: string, enum: [numeric, boolean, text, option] }
+        uom: { type: [string, "null"], format: uuid }
+        target: { type: [string, "null"] }
+        min_value: { type: [string, "null"] }
+        max_value: { type: [string, "null"] }
+        min_inclusive: { type: boolean }
+        max_inclusive: { type: boolean }
+        expected_boolean: { type: [boolean, "null"] }
+        options: { type: array, items: { type: object, required: [value, conforming], properties: { value: { type: string, maxLength: 100 }, conforming: { type: boolean } } } }
+        required: { type: boolean }
+        critical: { type: boolean }
+    QualityPlanVersionSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        version_no: { type: integer }
+        status: { type: string, enum: [draft, submitted, approved, obsolete] }
+        frequency: { type: string, enum: [per_batch, every_n_cycles, every_minutes, manual] }
+        frequency_value: { type: [integer, "null"] }
+        effective_from: { type: string, format: date }
+        effective_to: { type: [string, "null"], format: date }
+        approved_at: { type: [string, "null"], format: date-time }
+    QualityPlan:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        product: { type: object }
+        stage: { type: string, enum: [in_process, finished] }
+        code: { type: string }
+        name: { type: string }
+        is_active: { type: boolean }
+        approved_version: { oneOf: [{ "$ref": "#/components/schemas/QualityPlanVersionSummary" }, { type: "null" }] }
+        open_version: { oneOf: [{ "$ref": "#/components/schemas/QualityPlanVersionSummary" }, { type: "null" }] }
+        versions: { type: array, items: { "$ref": "#/components/schemas/QualityPlanVersionSummary" } }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    QualityPlanCreate:
+      type: object
+      additionalProperties: false
+      required: [company, product, stage, code, name]
+      properties:
+        company: { type: string, format: uuid }
+        product: { type: string, format: uuid }
+        stage: { type: string, enum: [in_process, finished] }
+        code: { type: string, maxLength: 40 }
+        name: { type: string, maxLength: 150 }
+    QualityPlanUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 150 }
+        is_active: { type: boolean }
+    QualityPlanVersion:
+      allOf:
+        - { "$ref": "#/components/schemas/QualityPlanVersionSummary" }
+        - type: object
+          properties:
+            plan: { type: object }
+            product: { type: object }
+            change_summary: { type: string }
+            content_hash: { type: string }
+            parameters: { type: array, items: { "$ref": "#/components/schemas/QualityParameter" } }
+            capabilities: { type: object, additionalProperties: { type: boolean } }
+    QualityPlanVersionWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        frequency: { type: string, enum: [per_batch, every_n_cycles, every_minutes, manual] }
+        frequency_value: { type: [integer, "null"], minimum: 1 }
+        effective_from: { type: string, format: date }
+        effective_to: { type: [string, "null"], format: date }
+        change_summary: { type: string, maxLength: 500 }
+        parameters: { type: array, maxItems: 100, items: { "$ref": "#/components/schemas/QualityParameterWrite" } }
+    Inspection:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plant: { type: string, format: uuid }
+        batch: { type: object }
+        run: { type: [string, "null"], format: uuid }
+        stage: { type: string, enum: [in_process, finished] }
+        plan: { type: object }
+        version: { type: object }
+        sample_code: { type: string }
+        cycle_no: { type: [integer, "null"] }
+        sampling_time: { type: string, format: date-time }
+        inspector: { type: [object, "null"] }
+        status: { type: string, enum: [open, completed] }
+        conformity: { type: string, enum: [pending, conform, nonconform, review] }
+        comment: { type: string }
+        completed_at: { type: [string, "null"], format: date-time }
+        parameters: { type: array, items: { type: object } }
+        evidences: { type: array, items: { "$ref": "#/components/schemas/InspectionEvidence" } }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    InspectionCreate:
+      type: object
+      additionalProperties: false
+      required: [batch, stage]
+      properties:
+        batch: { type: string, format: uuid }
+        stage: { type: string, enum: [in_process, finished] }
+        sample_code: { type: string, maxLength: 60 }
+        cycle_no: { type: [integer, "null"], minimum: 1 }
+        sampling_time: { type: [string, "null"], format: date-time }
+        comment: { type: string, maxLength: 500 }
+    InspectionResults:
+      type: object
+      additionalProperties: false
+      required: [results]
+      properties:
+        results:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [parameter, value]
+            properties:
+              parameter: { type: string }
+              value: { description: "Número como texto (hasta 6 decimales), true/false, texto o una de las opciones." }
+    InspectionEvidence:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        file_name: { type: string }
+        content_type: { type: string, enum: [application/pdf, image/png, image/jpeg] }
+        size: { type: integer }
+        sha256: { type: string }
+        uploaded_by: { type: [object, "null"] }
+        uploaded_at: { type: string, format: date-time }
+    QualityDecision:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        batch: { type: string, format: uuid }
+        status: { type: string, enum: [released, blocked, conditionally_released] }
+        previous_status: { type: string }
+        reason: { type: string }
+        override: { type: boolean }
+        automatic: { type: boolean }
+        inspection: { type: [string, "null"], format: uuid }
+        actor: { type: [object, "null"] }
+        created_at: { type: string, format: date-time }
+    QualityDecisionWrite:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [released, blocked, conditionally_released] }
+        reason: { type: string, maxLength: 500 }
+        expected_status: { type: string, enum: [pending, released, blocked, conditionally_released] }
+        inspection: { type: [string, "null"], format: uuid }
+    BatchQuality:
+      type: object
+      properties:
+        batch: { type: object }
+        release_problems: { type: array, items: { type: string } }
+        decisions: { type: array, items: { "$ref": "#/components/schemas/QualityDecision" } }
+        inspections: { type: array, items: { "$ref": "#/components/schemas/Inspection" } }
+        non_conformances: { type: array, items: { "$ref": "#/components/schemas/NonConformance" } }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    QualityPending:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              kind: { type: string, enum: [sample, decision] }
+              stage: { type: [string, "null"], enum: [in_process, finished, null] }
+              due: { type: integer }
+              plan: { type: [object, "null"] }
+              batch: { type: object }
+              run: { type: object }
+              line: { type: object }
+              order: { type: object }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    NonConformance:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plant: { type: string, format: uuid }
+        code: { type: string }
+        batch: { type: [object, "null"] }
+        inspection: { type: [string, "null"], format: uuid }
+        severity: { type: string, enum: [minor, major, critical] }
+        description: { type: string }
+        disposition: { type: [string, "null"], enum: [rework, scrap, use_as_is, return_to_supplier, null] }
+        status: { type: string, enum: [open, in_treatment, closed] }
+        treatment: { type: string }
+        closing_comment: { type: string }
+        opened_by: { type: [object, "null"] }
+        created_at: { type: string, format: date-time }
+        closed_at: { type: [string, "null"], format: date-time }
+    NonConformanceCreate:
+      type: object
+      additionalProperties: false
+      required: [plant, severity, description]
+      properties:
+        plant: { type: string, format: uuid }
+        severity: { type: string, enum: [minor, major, critical] }
+        description: { type: string, minLength: 10, maxLength: 2000 }
+        batch: { type: [string, "null"], format: uuid }
+        inspection: { type: [string, "null"], format: uuid }
+    NonConformanceTreat:
+      type: object
+      additionalProperties: false
+      required: [disposition]
+      properties:
+        disposition: { type: string, enum: [rework, scrap, use_as_is, return_to_supplier] }
+        treatment: { type: string, maxLength: 2000 }
+    NonConformanceClose:
+      type: object
+      additionalProperties: false
+      required: [comment]
+      properties:
+        comment: { type: string, maxLength: 500 }
+        disposition: { type: string, enum: [rework, scrap, use_as_is, return_to_supplier] }
+    SequenceRule:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        code: { type: string }
+        version_no: { type: integer }
+        line: { type: [object, "null"] }
+        source_recipe: { type: [object, "null"] }
+        source_material: { type: [object, "null"] }
+        target_recipe: { type: object }
+        action: { type: string, enum: [block, require_cleaning] }
+        cleaning_valid_hours: { type: [integer, "null"] }
+        description: { type: string }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        deactivated_at: { type: [string, "null"], format: date-time }
+    SequenceRuleWrite:
+      type: object
+      additionalProperties: false
+      required: [company, code, target_recipe, action]
+      properties:
+        company: { type: string, format: uuid }
+        code: { type: string, maxLength: 40 }
+        line: { type: [string, "null"], format: uuid }
+        source_recipe: { type: [string, "null"], format: uuid }
+        source_material: { type: [string, "null"], format: uuid }
+        target_recipe: { type: string, format: uuid }
+        action: { type: string, enum: [block, require_cleaning] }
+        cleaning_valid_hours: { type: [integer, "null"], minimum: 1, maximum: 8760 }
+        description: { type: string, maxLength: 500 }
+    CleaningRecord:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plant: { type: string, format: uuid }
+        line: { type: object }
+        cleaning_type: { type: string }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: string, format: date-time }
+        responsible: { type: [object, "null"] }
+        observation: { type: string }
+        recorded_by: { type: [object, "null"] }
+        created_at: { type: string, format: date-time }
+    CleaningRecordWrite:
+      type: object
+      additionalProperties: false
+      required: [line, cleaning_type, started_at, ended_at]
+      properties:
+        line: { type: string, format: uuid }
+        cleaning_type: { type: string, maxLength: 150 }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: string, format: date-time }
+        responsible: { type: [string, "null"], format: uuid, description: "Identificador público del usuario." }
+        observation: { type: string, maxLength: 500 }
