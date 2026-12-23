@@ -13,6 +13,9 @@ import { BatchesPage, RunDetailPage } from "./pages/execution/RunDetail";
 import { TerminalPage } from "./pages/execution/Terminal";
 import { BalancesPage, LocationsPage, LotsPage, MovementsPage, TraceabilityPage } from "./pages/inventory/Inventory";
 import { ThirdPartiesPage } from "./pages/catalog/ThirdParties";
+import { BatchQualityPage, InspectionPage, InspectionsPage, PendingPage } from "./pages/quality/Inspections";
+import { PlanPage, PlansPage } from "./pages/quality/Plans";
+import { CleaningsPage, NonConformancesPage, RulesPage } from "./pages/quality/Rules";
 import { BatchPage, Imports as OrderImports } from "./pages/orders/Imports";
 import { OrderDetailPage } from "./pages/orders/OrderDetail";
 import { NewOrder } from "./pages/orders/OrderForm";
@@ -79,6 +82,9 @@ const titles: Record<Route, string> = {
   "/produccion/ejecucion": "Ejecución", "/produccion/lotes": "Lotes",
   "/materiales/movimientos": "Movimientos de inventario", "/materiales/ubicaciones": "Ubicaciones", "/materiales/lotes": "Lotes de inventario",
   "/materiales/trazabilidad": "Trazabilidad", "/catalogos/terceros": "Terceros",
+  "/calidad/inspecciones": "Inspecciones", "/calidad/inspeccion": "Inspección", "/calidad/lote": "Calidad del lote",
+  "/calidad/planes": "Planes de calidad", "/calidad/plan": "Plan de calidad", "/calidad/no-conformidades": "No conformidades",
+  "/calidad/secuencias": "Reglas de secuencia", "/calidad/limpiezas": "Limpiezas de línea",
 };
 
 const masters: Partial<Record<Route, EntityKey>> = {
@@ -101,6 +107,15 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/materiales/lotes") return <LotsPage params={params} />;
   if (route === "/materiales/trazabilidad") return <TraceabilityPage key={(params.get("lote") ?? "") + (params.get("lote_producido") ?? "")} params={params} />;
   if (route === "/catalogos/terceros") return <ThirdPartiesPage params={params} />;
+  if (route === "/calidad") return <PendingPage params={params} />;
+  if (route === "/calidad/inspecciones") return <InspectionsPage params={params} />;
+  if (route === "/calidad/inspeccion") return <InspectionPage key={params.get("id") ?? ""} params={params} />;
+  if (route === "/calidad/lote") return <BatchQualityPage key={params.get("id") ?? ""} params={params} />;
+  if (route === "/calidad/planes") return <PlansPage params={params} />;
+  if (route === "/calidad/plan") return <PlanPage key={params.get("id") ?? ""} params={params} />;
+  if (route === "/calidad/no-conformidades") return <NonConformancesPage params={params} />;
+  if (route === "/calidad/secuencias") return <RulesPage params={params} />;
+  if (route === "/calidad/limpiezas") return <CleaningsPage params={params} />;
   if (route === "/ordenes") return <Orders params={params} />;
   if (route === "/ordenes/nueva") return <NewOrder params={params} />;
   if (route === "/ordenes/detalle") return <OrderDetailPage key={params.get("id") ?? ""} params={params} />;

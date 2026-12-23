@@ -83,3 +83,9 @@ export const localInput = (date: Date) => {
   return shifted.toISOString().slice(0, 16);
 };
 export const toIso = (value: string) => (value ? new Date(value).toISOString() : "");
+
+/** Aviso informativo o de advertencia (el Alert común solo tiene éxito y error). */
+export function Note({ tone, children }: { tone: "info" | "warning"; children: ReactNode }) {
+  const styles = tone === "warning" ? "border-warning/40 bg-warning-soft text-warning" : "border-info/40 bg-info-soft text-info";
+  return <div role="status" className={`rounded-xl border px-4 py-3 text-sm font-medium ${styles}`}>{children}</div>;
+}

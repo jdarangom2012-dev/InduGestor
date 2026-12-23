@@ -72,6 +72,15 @@ export type Capabilities = {
   record_consumption: boolean;
   approve_consumption: boolean;
   view_traceability: boolean;
+  // Calidad en proceso y liberación (Sprint 09)
+  view_quality: boolean;
+  design_quality_plan: boolean;
+  approve_quality_plan: boolean;
+  inspect_quality: boolean;
+  decide_quality: boolean;
+  override_quality_block: boolean;
+  manage_sequence_rules: boolean;
+  record_cleaning: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */

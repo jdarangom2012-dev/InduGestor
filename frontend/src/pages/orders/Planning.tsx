@@ -40,6 +40,7 @@ export function Queue({ params }: { params: URLSearchParams }) {
     { key: "when", label: "Programación", render: (o) => formatRange(o.planned_start, o.planned_end) },
     { key: "status", label: "Estado", render: (o) => <OrderStatusBadge status={o.status} /> },
     { key: "integration", label: "Integración", render: (o) => <IntegrationBadge integration={o.integration} /> },
+    { key: "sequence", label: "Secuencia", render: (o) => <SequenceWarning order={o} /> },
   ];
   return (
     <OrdersLayout {...layout} description="Órdenes liberadas o en proceso de la línea, en el orden en que se ejecutarían. Es informativa: no envía nada a la línea.">
@@ -51,6 +52,18 @@ export function Queue({ params }: { params: URLSearchParams }) {
         <ListSection label="Cola" state={queue} columns={columns} rowKey={(o) => o.id} filtered={false} emptyText="No hay órdenes liberadas en esta línea." />
       )}
     </OrdersLayout>
+  );
+}
+
+/** Sprint 09 (ADR-0005): reglas de secuencia que hoy impedirían iniciar la orden en la línea. */
+function SequenceWarning({ order }: { order: Order }) {
+  const items = order.sequence_warnings ?? [];
+  if (items.length === 0) return <span className="text-muted">—</span>;
+  const blocked = items.some((w) => w.action === "block");
+  return (
+    <span className={`text-sm font-semibold ${blocked ? "text-danger" : "text-warning"}`}>
+      {blocked ? "Bloqueada por secuencia" : "Exige limpieza"} ({items.map((w) => w.code).join(", ")})
+    </span>
   );
 }
 

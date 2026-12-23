@@ -388,7 +388,18 @@ class LineQueueViewSet(OrdersViewSet):
             .prefetch_related("outbox")
             .order_by("priority", "planned_start", "order_no", "id")
         )
-        return self.page(queryset, lambda o: order_data(o, self.access))
+        # Sprint 09 (ADR-0005): aviso de reglas de secuencia que hoy impedirían iniciar.
+        from apps.quality.services import sequence_warnings
+
+        warnings: dict[Any, list[dict[str, Any]]] = {}
+
+        def render(order: ProductionOrder) -> dict[str, Any]:
+            recipe = order.recipe_version.recipe_id if order.recipe_version_id else None
+            if recipe not in warnings:
+                warnings[recipe] = sequence_warnings(line, recipe)
+            return order_data(order, self.access) | {"sequence_warnings": warnings[recipe]}
+
+        return self.page(queryset, render)
 
 
 class ConflictsViewSet(OrdersViewSet):
