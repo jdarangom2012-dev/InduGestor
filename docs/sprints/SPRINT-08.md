@@ -134,6 +134,18 @@ El motor de perfiles del Sprint 06 se amplía con **destinos opcionales**. Cada 
   - Posición repetida con dos lotes.
   - Todo con archivos ficticios con la forma de encabezado y detalle; nunca archivos reales de clientes.
 
+## Origen de los consumos (decisión de Juan, 2026-12-23)
+
+En planta los consumos reales llegan del PLC o del SCADA, según lo que tenga cada empresa. El Sprint 08 deja el modelo listo para eso sin conectarse a nada:
+
+- Cada consumo guarda su `source`: `manual`, `hmi_lite` o `existing_scada`. El origen esperado es el destino de ejecución de la línea (`ExecutionRoute`, Sprint 07).
+- En una línea `manual_terminal` el operador registra los consumos en la terminal.
+- En una línea `hmi_lite` o `existing_scada` los consumos son del sistema externo. La terminal no los registra (`409 execution_owned_externally`). Solo se corrigen con contramovimiento supervisado y con motivo.
+- Los consumos automáticos pueden quedar `pending_validation` hasta que el supervisor los valide, según la política de la planta. Validar no cambia el consumo: agrega un evento.
+- El servicio interno de consumo es el mismo para todos los orígenes. Las pruebas lo invocan con orígenes ficticios.
+- En este sprint no hay endpoint de ingreso para máquinas ni lectura de PLC, OPC UA, Modbus o SCADA. HMI Lite los envía desde el Sprint 11 (PLC) y el SCADA desde el Sprint 15, con autenticación de servicio y la idempotencia de este sprint.
+- Pruebas: consumo manual rechazado en línea externa, corrección supervisada en línea externa, validación de consumo pendiente y consumo con origen ficticio `existing_scada` por el servicio interno.
+
 ## Fuera de alcance
 
 - Valoración contable y costeo.
