@@ -16,6 +16,7 @@ Ejecutar manualmente órdenes liberadas desde una interfaz táctil, registrando 
 - En una línea `existing_scada` o `hmi_lite`, este sprint permite consultar orden, lote y timeline, pero toda acción manual responde `409 execution_owned_externally`. Los eventos automáticos llegarán mediante un futuro adaptador.
 - `ProductionOrder` conserva la planeación; `ProductionRun` representa una ejecución real. Una orden puede generar varias ejecuciones o lotes, pero solo una ejecución no terminal por orden a la vez.
 - Cada `ProductionRun` corresponde exactamente a un `Batch`. Para producir otro lote se crea otra ejecución de la misma orden por la cantidad pendiente.
+- Lote y bache son distintos (ADR-0005). El lote (`Batch`) es la unidad de trazabilidad. El bache o cochada es un ciclo del equipo dentro de la ejecución, numerado con `cycle_no`. Solo existe en líneas con modo de ejecución `cycles`; en líneas `continuous` no hay baches. Este sprint agrega al Sprint 04 la capacidad por ciclo del equipo y el modo de ejecución de la línea, con migraciones nuevas y valor por omisión `continuous`, sin cambiar el comportamiento de las líneas existentes.
 - El estado de la orden y el de la ejecución se actualizan dentro de la misma transacción. No se simulan estados del SCADA ni se cambian mensajes de outbox del Sprint 06.
 - No se descuentan inventarios ni se calculan consumos reales. Los materiales y la receta se muestran desde snapshots de la orden.
 - Las cantidades se declaran como movimientos append-only. Una corrección agrega un movimiento compensatorio relacionado con el original; nunca lo sobrescribe.
@@ -44,6 +45,7 @@ Ejecutar manualmente órdenes liberadas desde una interfaz táctil, registrando 
 - Selección/confirmación de operador y turno.
 - Inicio de lote y visualización de receta aprobada en solo lectura.
 - Registro de cantidades, observaciones, pausa, reanudación y cierre.
+- En líneas por baches, bache en curso y baches declarados frente a planeados.
 - Resumen de lote y desviaciones antes de confirmar cierre.
 - Indicador permanente del modo de ejecución. En SCADA/HMI Lite muestra «Control externo; solo consulta».
 - Estado de conectividad con el servidor sin afirmar conexión con PLC o SCADA.
@@ -53,9 +55,9 @@ Requisitos comunes: filtros en URL, paginación de servidor, ordenamiento seguro
 
 ## Modelo de datos
 
-- ProductionRun: order, line, batch_no, shift, status, started/ended, operators.
+- ProductionRun: order, line, batch_no, shift, status, started/ended, operators, execution_mode y planned_cycles (snapshot; nulo en líneas continuas).
 - ExecutionEvent append-only: type, timestamp, actor/source, payload, correlation.
-- ProductionDeclaration: good_qty, rejected_qty, rework_qty, uom, reason.
+- ProductionDeclaration: good_qty, rejected_qty, rework_qty, uom, reason, cycle_no (obligatorio en líneas por baches, nulo en continuas).
 - RunPause: reason_code, start/end, comment.
 - Batch: code, product, recipe snapshot, manufacturing/expiry date, quality_status.
 - RunOperatorAssignment: run, user, role, assigned_from/to, assigned_by.
@@ -86,6 +88,7 @@ Usar UUID público, UTC, Decimal, restricciones e índices de base de datos, sna
 - Requerimientos/componentes de la orden.
 - Turno calculado y zona horaria de la planta.
 - Modo de ejecución efectivo y operadores iniciales.
+- Modo de la línea (`continuous` o `cycles`), capacidad por ciclo del equipo y baches planeados.
 
 Los snapshots son inmutables. Cambios posteriores en maestros, receta, turno u orden no reescriben una ejecución iniciada.
 
@@ -133,6 +136,13 @@ Las acciones mutables de ejecución requieren `Idempotency-Key`. Repetir la mism
   - Ninguna corrección puede dejar negativo el acumulado de ninguna categoría de la ejecución.
   - La declaración original permanece inmutable; la corrección es un registro nuevo y append-only.
 - Todas las cantidades usan unidades compatibles con la orden y se normalizan a su unidad para validar límites. No se permite conversión entre dimensiones.
+- Baches en líneas `cycles`:
+  - Al iniciar, `planned_cycles` = cantidad asignada ÷ capacidad por ciclo, redondeado hacia arriba. Sin capacidad configurada, el inicio responde `409 cycle_capacity_missing`. La capacidad se convierte a la unidad de la cantidad asignada con las conversiones del Sprint 03; si las dimensiones no son compatibles, el inicio responde `409 cycle_capacity_incompatible_uom`.
+  - Cada declaración normal lleva `cycle_no` entre 1 y `planned_cycles`. Puede haber varias declaraciones del mismo bache; PostgreSQL impide un `cycle_no` fuera de rango o nulo en una línea por baches con un trigger de restricción que compara contra `execution_mode` y `planned_cycles` de la ejecución, porque un CHECK no puede leer otra tabla. `execution_mode` y `planned_cycles` no cambian después del inicio.
+  - Una corrección referencia una declaración y conserva su `cycle_no`.
+  - El resumen muestra baches con declaración frente a planeados. Completar no exige declarar todos los baches; el cierre corto sigue las reglas de cantidad y tolerancia.
+  - En líneas `continuous`, enviar `cycle_no` responde `400`.
+- Punto de extensión al iniciar: `start-run` consulta las restricciones de inicio registradas dentro de la misma transacción. En este sprint no hay ninguna registrada; el Sprint 09 agrega las reglas de secuencia y contaminación cruzada sin cambiar este contrato.
 - Pausar exige causa activa; reanudar cierra exactamente una pausa abierta. PostgreSQL impide más de una pausa abierta por ejecución.
 - Completar exige ejecución en curso, sin pausa abierta, al menos una declaración, cantidades netas no negativas, campos obligatorios del lote y resumen confirmado.
 - `manufacturing_date` se deriva de la fecha local de inicio, salvo corrección supervisada con motivo. `expiry_date` es opcional y no se inventa sin política aprobada de vida útil.
@@ -178,6 +188,8 @@ Registrar actor o fuente, contexto, acción, entidad, estado anterior/posterior 
 - Idempotencia: repetición, cuerpo diferente, usuario diferente, expiración y solicitudes simultáneas.
 - Turnos normales, cruce de medianoche, hueco sin turno y cambio durante un lote.
 - Unidades convertibles, dimensión incompatible, redondeo y tolerancia.
+- Baches: cálculo de baches planeados con redondeo, capacidad faltante (`409 cycle_capacity_missing`), unidad incompatible (`409 cycle_capacity_incompatible_uom`), intento de cambiar `planned_cycles` después del inicio, `cycle_no` fuera de rango o nulo rechazado por API y por SQL directo, `cycle_no` en línea continua rechazado, corrección que conserva el bache y cierre corto con baches sin declarar.
+- Punto de extensión: una restricción de inicio registrada en la prueba bloquea `start-run` dentro de la transacción; sin restricciones el inicio no cambia.
 - Lotes múltiples para una orden y consecutivo de lote concurrente.
 - Corrección compensatoria sin editar ni borrar la declaración original; rechazo de una corrección que deja negativo un acumulado; declaración normal con cantidad negativa o todas en cero rechazada.
 - Segunda ejecución de una orden `in_progress` con pendiente; orden `completed` al alcanzar la cantidad planeada.
@@ -191,6 +203,7 @@ Incluir unitarias, API, integración, permisos negativos, concurrencia cuando ap
 ## Demostración de aceptación
 
 - Iniciar orden, producir, pausar, reanudar y cerrar lote.
+- Producir un lote en una línea por baches, declarando por bache y mostrando baches declarados frente a planeados.
 - Recargar navegador sin perder estado.
 - Enviar doble clic y demostrar una sola acción.
 - Mostrar timeline completo y permisos de operador.

@@ -3,8 +3,8 @@
 ## Autoridad y responsabilidades
 
 - Juan es el orquestador, Product Owner y responsable de aceptar alcance y prioridades.
-- Codex es el arquitecto: define fronteras, contratos, estándares y revisa entregas.
-- Claude es el desarrollador: implementa el sprint vigente sin inventar decisiones de producto.
+- Claude es el arquitecto y el desarrollador desde el 22 de diciembre de 2026: define fronteras, contratos y estándares, implementa el sprint vigente y deja en cada PR una revisión arquitectónica escrita, sin inventar decisiones de producto.
+- Ningún PR se fusiona sin la autorización expresa de Juan («autorizo fusionar el PR N») y sin que terminen en verde todos los jobs de CI.
 
 Cuando exista contradicción, detener la parte afectada y documentar la pregunta. No resolver ambigüedades modificando silenciosamente arquitectura, reglas industriales o permisos.
 

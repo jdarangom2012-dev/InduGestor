@@ -92,6 +92,15 @@ Incluir unitarias, API, integración, permisos negativos, concurrencia cuando ap
 
 La demostración debe partir de datos semilla documentados y entregar evidencia de pruebas.
 
+## Ajustes de la matriz funcional (ADR-0005)
+
+- **Reglas de secuencia y contaminación cruzada**: `SequenceRule` por empresa y, opcionalmente, por línea, con origen (receta o material) y destino (receta). Acción: `block` o `require_cleaning`.
+- La regla se evalúa contra la última ejecución completada o abortada de la línea.
+- En la cola de órdenes del Sprint 06 se muestra un aviso. Al iniciar una ejecución del Sprint 07, `block` responde `409 sequence_restricted`. `require_cleaning` exige registrar antes una limpieza (`CleaningRecord`: línea, tipo, inicio, fin, responsable, observación).
+- La regla queda en el snapshot de la ejecución y en la auditoría. Las reglas se versionan y nunca se borran.
+- Se implementa en el punto de extensión de inicio que deja el Sprint 07.
+- Pruebas: regla por receta y por material, alcance por línea, limpieza registrada y vencida, y concurrencia entre dos inicios.
+
 ## Fuera de alcance
 
 - LIMS completo y calibración de instrumentos.

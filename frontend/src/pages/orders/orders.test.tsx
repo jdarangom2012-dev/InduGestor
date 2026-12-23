@@ -26,7 +26,7 @@ vi.mock("../../org/OrgContext", () => ({
 }));
 
 import { NO_CAPS } from "../security/common";
-import { BatchPage } from "./Imports";
+import { BatchPage, UploadSteps } from "./Imports";
 import { OrderDetailPage } from "./OrderDetail";
 import { Orders } from "./Orders";
 import { Sequences } from "./Planning";
@@ -203,5 +203,20 @@ describe("Lote de importación", () => {
     expect(await screen.findByText(/No hay un material con el código/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
     expect(screen.getByRole("link", { name: "equivalencias" })).toBeTruthy();
+  });
+});
+
+describe("Progreso de carga", () => {
+  it("muestra porcentaje real solo durante la transferencia", () => {
+    render(<UploadSteps progress={{ phase: "upload", percent: 40 }} />);
+    expect(screen.getByText("40 % transferido")).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("40");
+  });
+
+  it("después del envío muestra pasos sin porcentaje", () => {
+    render(<UploadSteps progress={{ phase: "analyze" }} />);
+    expect(screen.getByText(/El servidor valida y analiza/)).toBeTruthy();
+    expect(screen.queryByText(/%/)).toBeNull();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBeNull();
   });
 });

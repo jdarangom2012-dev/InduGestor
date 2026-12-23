@@ -528,6 +528,14 @@ Crear seed_catalog_demo idempotente y sin contraseñas en Git.
 
 CSV sintéticos versionados de forma segura o generados por comando.
 
+## Ajustes de la matriz funcional (ADR-0005)
+
+El Sprint 03 ya está entregado. Este ajuste se implementa como ampliación de la app de catálogos dentro del Sprint 08, que es el primero que lo usa.
+
+- **Terceros**: catálogo opcional por empresa de clientes, proveedores y propietarios de material (`ThirdParty`: código, nombre, tipo de persona, identificación tributaria, país, activo). Código único por empresa sin distinguir mayúsculas.
+- Un tercero inactivo no se ofrece en nuevos registros, pero se conserva en el histórico.
+- Este sprint solo crea el catálogo; el propietario del material en lotes e inventario se implementa en el Sprint 08.
+
 ## 15. Fuera de alcance
 
 - Proveedores/clientes y sus códigos.

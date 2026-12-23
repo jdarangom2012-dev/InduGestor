@@ -89,6 +89,13 @@ Añadir pruebas unitarias, integración, contrato, permisos negativos, regresió
 - Desconectar edge y mostrar stale.
 - Ejecutar mantenimiento seguro con vista previa.
 
+## Ajustes de la matriz funcional (ADR-0005)
+
+- **Procesos de transformación (opcional)**: indicadores de rendimiento y variación de molienda, peletizado y extrusión, calculados con datos entregados por HMI Lite o el SCADA.
+- **Tableros que reemplazan los reportes anteriores**: consumo real vs teórico por orden, fecha, ingrediente y bache; necesidades de materiales por órdenes; inventario por ubicación; paros; horómetros cuando existan.
+- **BI externo**: exportación o API de solo lectura para herramientas de BI, sin acceso a tablas internas.
+- **Notificaciones**: errores operativos por correo o en la aplicación, según suscripción del usuario.
+
 ## Fuera de alcance
 
 - BI de autoservicio completo.

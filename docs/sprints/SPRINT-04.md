@@ -751,6 +751,15 @@ Guion:
 
 La demostración debe ejecutarse con datos ficticios y pruebas automatizadas equivalentes.
 
+## Ajustes de la matriz funcional (ADR-0005)
+
+El Sprint 04 ya está entregado. La capacidad por ciclo y el modo de ejecución de la línea se implementan dentro del Sprint 07; los recipientes de almacenamiento, dentro del Sprint 08. Ambos amplían las apps ya entregadas con migraciones nuevas.
+
+- **Capacidad por ciclo**: un equipo de proceso por lotes (mezcladora, reactor, marmita) puede declarar su capacidad nominal por ciclo con cantidad y unidad. La usa el Sprint 07 para calcular los baches planeados.
+- **Modo de ejecución de la línea**: `continuous` (por omisión) o `cycles` (por baches). Una línea por baches exige que su equipo principal tenga capacidad por ciclo.
+- **Recipientes de almacenamiento**: tolvas, silos y tanques se modelan como equipos de tipo recipiente con capacidad máxima y unidad. El Sprint 08 los usa como ubicaciones de proceso.
+- No se agregan tags, bits ni direcciones de PLC; siguen fuera de Django.
+
 ## 17. Fuera de alcance
 
 - Modificación de HMI Lite.
