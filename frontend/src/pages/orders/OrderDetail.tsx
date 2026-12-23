@@ -79,6 +79,17 @@ export function OrderDetailPage({ params }: { params: URLSearchParams }) {
             ]}
           />
           {o.notes && <p className="text-sm">{o.notes}</p>}
+          {o.erp && (o.erp.batch_code || o.erp.planned_cycles || o.erp.recipe_code || o.erp.destination_location) && (
+            <Facts rows={[
+              ["Lote del ERP", o.erp.batch_code ?? "—"],
+              ["Baches del ERP", o.erp.planned_cycles ? String(o.erp.planned_cycles) : "—"],
+              ["Receta del ERP", o.erp.recipe_code ?? "—"],
+              ["Ubicación de destino", o.erp.destination_location?.code ?? "—"],
+            ]} />
+          )}
+          {(o.inventory_warnings?.length ?? 0) > 0 && (
+            <Alert tone="danger">Componentes sin ubicación de proceso en la línea: {o.inventory_warnings?.map((w) => w.material_code).join(", ")}.</Alert>
+          )}
           {o.deviation.status !== "none" && <Deviation status={o.deviation.status} differences={o.deviation.differences} reason={o.deviation.reason} by={o.deviation.accepted_by} at={o.deviation.accepted_at} />}
           {o.children.length > 0 && (
             <section aria-labelledby="children"><h2 id="children" className="text-base font-semibold text-heading">Órdenes hijas</h2>
@@ -149,9 +160,9 @@ function Requirements({ id, version }: { id: string; version: number }) {
         <div className="mt-2 overflow-x-auto rounded-2xl border border-line">
           <table className="w-full min-w-[36rem] text-left text-sm">
             <caption className="sr-only">Materiales requeridos</caption>
-            <thead className="bg-subtle text-xs text-muted"><tr><th scope="col" className="px-4 py-2">#</th><th scope="col">Material</th><th scope="col">Cantidad</th><th scope="col">Referencia externa</th></tr></thead>
+            <thead className="bg-subtle text-xs text-muted"><tr><th scope="col" className="px-4 py-2">#</th><th scope="col">Material</th><th scope="col">Cantidad</th><th scope="col">Lote previsto · fase</th><th scope="col">Referencia externa</th></tr></thead>
             <tbody>{state.data.results.map((r) => (
-              <tr key={r.line_no} className="border-t border-line"><td className="px-4 py-2">{r.position || r.line_no}</td><td>{r.material.code} · {r.material.name}</td><td>{formatQty(r.quantity)} {r.uom.symbol}</td><td className="font-technical text-xs">{r.external_code || "—"}{r.source_row ? ` (fila ${r.source_row})` : ""}</td></tr>
+              <tr key={r.line_no} className="border-t border-line"><td className="px-4 py-2">{r.position || r.line_no}</td><td>{r.material.code} · {r.material.name}</td><td>{formatQty(r.quantity)} {r.uom.symbol}</td><td className="font-technical text-xs">{[r.planned_lot, r.phase ? `fase ${r.phase}` : null, r.location?.code].filter(Boolean).join(" · ") || "—"}</td><td className="font-technical text-xs">{r.external_code || "—"}{r.source_row ? ` (fila ${r.source_row})` : ""}</td></tr>
             ))}</tbody>
           </table>
         </div>

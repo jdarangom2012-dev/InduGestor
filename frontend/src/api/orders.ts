@@ -70,6 +70,8 @@ export type OrderDetail = Order & {
   imported_at: string | null;
   import_batch: string | null;
   deviation: { status: DeviationStatus; differences: Difference[]; reason: string; accepted_by: string; accepted_at: string | null };
+  erp?: { batch_code: string | null; planned_cycles: number | null; recipe_code: string | null; destination_location: { id: string; code: string } | null };
+  inventory_warnings?: { kind: string; material: string; material_code: string; message: string }[];
   released_by: string;
   released_at: string | null;
   children: { id: string; order_no: string; status: OrderStatus }[];
@@ -79,6 +81,7 @@ export type OrderDetail = Order & {
 
 export type Requirement = {
   line_no: number; position: string; material: Ref; external_code: string; external_description: string; quantity: string; uom: UnitRef; source: string; source_row: number | null;
+  planned_lot?: string | null; phase?: string | null; location?: { id: string; code: string } | null;
 };
 
 export type HistoryItem = {
@@ -147,9 +150,9 @@ export type Profile = {
   approved_version: { id: string; version_no: number } | null; created_at: string; updated_at: string;
   capabilities: { edit: boolean; create_version: boolean }; versions?: ProfileVersion[];
 };
-export type MappingKind = "unit" | "plant" | "line" | "order_type";
+export type MappingKind = "unit" | "plant" | "line" | "order_type" | "recipe" | "storage_location";
 export const MAPPING_KINDS: [MappingKind, string][] = [
-  ["unit", "Unidad"], ["plant", "Planta"], ["line", "Línea"], ["order_type", "Tipo de orden"],
+  ["unit", "Unidad"], ["plant", "Planta"], ["line", "Línea"], ["order_type", "Tipo de orden"], ["recipe", "Receta"], ["storage_location", "Ubicación de inventario"],
 ];
 export type Mapping = { id: string; company: string; system: string; kind: MappingKind; external_code: string; internal_id: string | null; internal_value: string; is_active: boolean; updated_at: string };
 

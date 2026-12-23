@@ -43,6 +43,8 @@ COMPANY_LEVEL_PERMS = frozenset(
         # Sprint 03: el catálogo pertenece a la empresa; se administra con alcance corporativo.
         "catalog.manage_materials",
         "catalog.manage_products",
+        # Sprint 08: los terceros son de la empresa.
+        "catalog.manage_third_parties",
         "catalog.manage_categories",
         "catalog.manage_units",
         "catalog.import_catalog",
@@ -68,6 +70,9 @@ COMPANY_LEVEL_PERMS = frozenset(
         # corregir, abortar y asignar operadores se aplican por planta.
         "execution.manage_reasons",
         "execution.manage_policy",
+        # Sprint 08: los tipos de estación son de la empresa; ubicaciones, política, movimientos,
+        # consumos y trazabilidad se aplican por planta.
+        "inventory.manage_station_types",
     }
 )
 # Crear empresas no tiene alcance previo: reservado al superusuario.
@@ -284,6 +289,7 @@ ASSIGNABLE_APPS = (
     "orders",
     "imports",
     "execution",
+    "inventory",
 )
 
 

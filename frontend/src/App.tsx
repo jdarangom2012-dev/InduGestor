@@ -11,6 +11,8 @@ import { ForgotPassword } from "./pages/ForgotPassword";
 import { Login } from "./pages/Login";
 import { BatchesPage, RunDetailPage } from "./pages/execution/RunDetail";
 import { TerminalPage } from "./pages/execution/Terminal";
+import { BalancesPage, LocationsPage, LotsPage, MovementsPage, TraceabilityPage } from "./pages/inventory/Inventory";
+import { ThirdPartiesPage } from "./pages/catalog/ThirdParties";
 import { BatchPage, Imports as OrderImports } from "./pages/orders/Imports";
 import { OrderDetailPage } from "./pages/orders/OrderDetail";
 import { NewOrder } from "./pages/orders/OrderForm";
@@ -75,6 +77,8 @@ const titles: Record<Route, string> = {
   "/ordenes/importaciones": "Importación de órdenes", "/ordenes/importaciones/lote": "Lote de importación",
   "/ordenes/perfiles": "Perfiles de importación", "/ordenes/equivalencias": "Equivalencias de códigos", "/ordenes/secuencias": "Secuencias de numeración",
   "/produccion/ejecucion": "Ejecución", "/produccion/lotes": "Lotes",
+  "/materiales/movimientos": "Movimientos de inventario", "/materiales/ubicaciones": "Ubicaciones", "/materiales/lotes": "Lotes de inventario",
+  "/materiales/trazabilidad": "Trazabilidad", "/catalogos/terceros": "Terceros",
 };
 
 const masters: Partial<Record<Route, EntityKey>> = {
@@ -91,6 +95,12 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/produccion") return <TerminalPage params={params} />;
   if (route === "/produccion/ejecucion") return <RunDetailPage key={params.get("id") ?? ""} params={params} />;
   if (route === "/produccion/lotes") return <BatchesPage params={params} />;
+  if (route === "/materiales") return <BalancesPage params={params} />;
+  if (route === "/materiales/movimientos") return <MovementsPage params={params} />;
+  if (route === "/materiales/ubicaciones") return <LocationsPage params={params} />;
+  if (route === "/materiales/lotes") return <LotsPage params={params} />;
+  if (route === "/materiales/trazabilidad") return <TraceabilityPage key={(params.get("lote") ?? "") + (params.get("lote_producido") ?? "")} params={params} />;
+  if (route === "/catalogos/terceros") return <ThirdPartiesPage params={params} />;
   if (route === "/ordenes") return <Orders params={params} />;
   if (route === "/ordenes/nueva") return <NewOrder params={params} />;
   if (route === "/ordenes/detalle") return <OrderDetailPage key={params.get("id") ?? ""} params={params} />;

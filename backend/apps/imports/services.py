@@ -353,6 +353,14 @@ def check_mapping_target(company_id: UUID, kind: str, internal_id: UUID | None, 
         exists = ProductionLine.objects.filter(
             pk=internal_id, plant__company_id=company_id
         ).exists()
+    elif kind == MappingKind.RECIPE:
+        from apps.recipes.models import Recipe
+
+        exists = Recipe.objects.filter(pk=internal_id, company_id=company_id).exists()
+    elif kind == MappingKind.STORAGE_LOCATION:
+        from apps.inventory.models import StorageLocation
+
+        exists = StorageLocation.objects.filter(pk=internal_id, company_id=company_id).exists()
     elif not value:
         raise ValidationError({"internal_value": ["Obligatorio para el tipo de orden."]})
     if not exists:
@@ -739,6 +747,9 @@ def _revalidate(staged: StagedOrder, batch: ImportBatch, masters: _Masters) -> s
             or unit.dimension_id != material.base_uom.dimension_id
         ):
             return "La unidad de un material ya no está activa o no es compatible."
+    stale = _optional_stale(data, plant)
+    if stale:
+        return stale
     if data.get("line"):
         line = masters.lines.get(data["line"]["id"])
         if (
@@ -748,6 +759,30 @@ def _revalidate(staged: StagedOrder, batch: ImportBatch, masters: _Masters) -> s
             or not line.area.is_active
         ):
             return "La línea ya no está activa en la planta."
+    return ""
+
+
+def _optional_stale(data: dict[str, Any], plant: Plant) -> str:
+    """Destinos opcionales del Sprint 08 que cambiaron después del análisis."""
+    from apps.inventory.models import StorageLocation
+    from apps.recipes.models import RecipeVersion, VersionStatus
+
+    version = data.get("recipe_version")
+    if (
+        version
+        and not RecipeVersion.objects.filter(
+            pk=version["id"], status=VersionStatus.APPROVED, recipe__is_active=True
+        ).exists()
+    ):
+        return "La versión de receta del ERP ya no está aprobada."
+    locations = [data.get("destination_location")] + [
+        line.get("location") for line in data["lines"]
+    ]
+    ids = {item["id"] for item in locations if item}
+    if ids and StorageLocation.objects.filter(
+        pk__in=ids, plant=plant, is_active=True
+    ).count() != len(ids):
+        return "Una ubicación de inventario ya no está activa en la planta."
     return ""
 
 
@@ -761,6 +796,9 @@ def _requirements(data: dict[str, Any], masters: _Masters) -> list[orders.Requir
             line.get("external_code", ""),
             line.get("description", ""),
             line.get("source_row"),
+            line.get("planned_lot", ""),
+            line.get("phase", ""),
+            UUID(line["location"]["id"]) if line.get("location") else None,
         )
         for line in data["lines"]
     ]
@@ -776,6 +814,15 @@ def _apply(order: ProductionOrder, data: dict[str, Any]) -> None:
     order.planned_end = _parse_moment(data.get("planned_end"))
     if data.get("priority") is not None:
         order.priority = data["priority"]
+    # Sprint 08: destinos opcionales; sin asignar en el perfil no aparecen en ``data``.
+    order.erp_batch_code = data.get("erp_batch_code") or ""
+    order.erp_planned_cycles = data.get("erp_planned_cycles")
+    order.erp_recipe_code = data.get("erp_recipe_code") or ""
+    location = data.get("destination_location")
+    order.destination_location_id = location["id"] if location else None
+    version = data.get("recipe_version")
+    if version:
+        order.recipe_version_id = version["id"]
 
 
 def _confirm_one(
@@ -829,6 +876,9 @@ def _confirm_one(
         _apply(order, data)
         order.save()
         orders.replace_requirements(order, _requirements(data, masters), RequirementSource.IMPORT)
+        if order.recipe_version_id is not None:
+            orders.refresh_content(order)
+            order.save()
         orders.record_history(request, order, "imported", "", batch=str(batch.pk))
         orders_audit(request, Action.ORDER_CREATED, order, before={}, import_batch=str(batch.pk))
         return StagedResult.CREATED, "", order

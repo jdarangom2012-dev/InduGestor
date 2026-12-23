@@ -350,6 +350,23 @@ class Equipment(NamedAsset):
         on_delete=models.PROTECT,
         related_name="+",
     )
+    # Sprint 08 (ADR-0005): recipiente de almacenamiento (tolva, silo, tanque) y su capacidad
+    # máxima. Lo usa el inventario como ubicación de proceso.
+    storage_capacity = models.DecimalField(
+        "capacidad de almacenamiento",
+        max_digits=DECIMAL_DIGITS,
+        decimal_places=DECIMAL_PLACES,
+        null=True,
+        blank=True,
+    )
+    storage_capacity_uom = models.ForeignKey(
+        UnitOfMeasure,
+        verbose_name="unidad de la capacidad de almacenamiento",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
 
     class Meta:
         verbose_name = "equipo"
@@ -389,6 +406,11 @@ class Equipment(NamedAsset):
                 condition=Q(cycle_capacity__isnull=True, cycle_capacity_uom__isnull=True)
                 | Q(cycle_capacity__gt=0, cycle_capacity_uom__isnull=False),
                 name="ast_eq_cycle_capacity",
+            ),
+            models.CheckConstraint(
+                condition=Q(storage_capacity__isnull=True, storage_capacity_uom__isnull=True)
+                | Q(storage_capacity__gt=0, storage_capacity_uom__isnull=False),
+                name="ast_eq_storage_capacity",
             ),
         ]
         indexes = [

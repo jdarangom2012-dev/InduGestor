@@ -272,6 +272,9 @@ class RequirementRow:
     external_code: str = ""
     external_description: str = ""
     source_row: int | None = None
+    planned_lot: str = ""
+    phase: str = ""
+    location_id: UUID | None = None
 
 
 def scaled_rows(order: ProductionOrder, version: RecipeVersion) -> list[RequirementRow]:
@@ -310,6 +313,9 @@ def replace_requirements(order: ProductionOrder, rows: list[RequirementRow], sou
             uom=row.uom,
             source=source,
             source_row=row.source_row,
+            planned_lot=row.planned_lot[:60],
+            phase=row.phase[:40],
+            location_id=row.location_id,
         )
         for index, row in enumerate(rows, start=1)
     )
@@ -654,6 +660,15 @@ def release(request: HttpRequest, access: OrdersAccess, order: ProductionOrder) 
                 code="planning_conflict",
                 fields={"planning": [c["message"] for c in blocking]},
             )
+        from apps.inventory.services import component_location_issues
+
+        warnings, blocks = component_location_issues(order)
+        if warnings and blocks:
+            raise Conflict(
+                "Hay componentes sin ubicación de proceso en la línea y la planta lo exige.",
+                code="component_without_location",
+                fields={"inventory": [w["message"] for w in warnings]},
+            )
         before = snapshot(order)
         order.status = OrderStatus.RELEASED
         order.released_by = request.user  # type: ignore[assignment]
@@ -695,6 +710,7 @@ def release(request: HttpRequest, access: OrdersAccess, order: ProductionOrder) 
             before=before,
             message_id=str(message.message_id) if message else "",
             target=route.target if route else "",
+            inventory_warnings=[w["material_code"] for w in warnings],
         )
     return order
 

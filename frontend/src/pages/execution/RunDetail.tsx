@@ -9,6 +9,7 @@ import { useApi } from "../../hooks/useApi";
 import { href, updateParams } from "../../router";
 import { Facts, PlantSelect, usePlant, useNotice } from "../assets/common";
 import { fieldError, useCaps } from "../catalog/common";
+import { ConsumptionSection } from "../inventory/Consumption";
 import { NoAccess } from "../security/common";
 import { ActionDialog, F, ExecutionLayout, ReasonSelect, RunStatusBadge, decimalText, qty } from "./common";
 
@@ -45,6 +46,8 @@ export function RunDetailPage({ params }: { params: URLSearchParams }) {
         ["Baches", r.summary.cycles ? `${r.summary.cycles.declared} / ${r.summary.cycles.planned}` : "Línea continua"],
         ["Cierre", r.end_reason ? `${r.end_reason.name}${r.end_comment ? ` · ${r.end_comment}` : ""}` : r.end_comment || "—"],
       ]} />
+
+      <ConsumptionSection run={r} tick={tick} onDone={done} />
 
       <section aria-labelledby="decl-title" className="mt-6">
         <h2 id="decl-title" className="text-lg font-semibold text-heading">Declaraciones</h2>

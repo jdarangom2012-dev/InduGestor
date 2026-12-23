@@ -331,6 +331,8 @@ def run_data(run: ProductionRun, *, handover_required: bool, detail: bool = True
         "owner_mode": run.owner_mode,
         "line_mode": run.line_mode,
         "planned_cycles": run.planned_cycles,
+        # Sprint 08: baches que mandó el ERP; si difieren de los calculados, la terminal avisa.
+        "erp_planned_cycles": (run.snapshot.get("order") or {}).get("erp_planned_cycles"),
         "order": {
             "id": str(run.order_id),
             "order_no": run.order.order_no,

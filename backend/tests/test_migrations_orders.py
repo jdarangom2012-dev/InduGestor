@@ -64,11 +64,13 @@ def test_composite_relations_apply_over_existing_data(org: dict[str, Any]) -> No
         masters(org["a"])
         approved_recipe(org["a"])
         sequence(org["a"], org["plant_a1"])
-        migrate([("imports", "0002_integrity"), ("orders", "0002_integrity")])
-        assert "ord_order_sequence_guard" not in triggers()
-        # Datos creados con el esquema de main: un lote confirmado y otro en vista previa.
+        # Los modelos actuales ya tienen columnas de migraciones posteriores (Sprint 08), así que
+        # los datos se crean con el esquema final y se revierte a 0002 conservándolos: un lote
+        # confirmado y otro en vista previa.
         upload(org["a"], org["plant_a1"], "MIGR", "1", confirm=True)
         upload(org["a"], org["plant_a1"], "MIGR", "2")
+        migrate([("imports", "0002_integrity"), ("orders", "0002_integrity")])
+        assert "ord_order_sequence_guard" not in triggers()
         migrate(final)
         assert {"ord_order_sequence_guard", "imp_map_target_guard"} <= triggers()
         assert ImportBatch.objects.count() == 2

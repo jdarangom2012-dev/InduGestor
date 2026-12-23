@@ -415,6 +415,18 @@ class ProductionOrder(OrdersModel):
     content_hash = models.CharField("hash de contenido", max_length=64, blank=True)
     received_at = models.DateTimeField("recibida", null=True, blank=True)
     imported_at = models.DateTimeField("importada", null=True, blank=True)
+    # Sprint 08: destinos opcionales del perfil de importación. Se congelan con la orden.
+    erp_batch_code = models.CharField("lote del ERP", max_length=60, blank=True)
+    erp_planned_cycles = models.PositiveIntegerField("baches del ERP", null=True, blank=True)
+    erp_recipe_code = models.CharField("receta del ERP", max_length=EXTERNAL_MAX, blank=True)
+    destination_location = models.ForeignKey(
+        "inventory.StorageLocation",
+        verbose_name="ubicación de destino",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     # Diferencia entre los componentes importados y la receta (nunca modifica la receta).
     deviation_status = models.CharField(
         "desviación", max_length=10, choices=DeviationStatus.choices, default=DeviationStatus.NONE
@@ -519,6 +531,17 @@ class OrderRequirement(UUIDModel):
     )
     source = models.CharField("origen", max_length=10, choices=RequirementSource.choices)
     source_row = models.PositiveIntegerField("fila de origen", null=True, blank=True)
+    # Sprint 08: lote previsto (no es reserva), fase y ubicación de origen del ERP.
+    planned_lot = models.CharField("lote previsto", max_length=60, blank=True)
+    phase = models.CharField("fase", max_length=40, blank=True)
+    location = models.ForeignKey(
+        "inventory.StorageLocation",
+        verbose_name="ubicación de origen",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
 
     class Meta:
         verbose_name = "requerimiento de la orden"

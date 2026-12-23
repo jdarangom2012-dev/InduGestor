@@ -7,6 +7,7 @@ línea de staging y no pasan a la orden.
 
 import hashlib
 import json
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -36,6 +37,8 @@ from .models import (
     StagedStatus,
 )
 from .readers import Deadline, FileError, Record, read
+
+LOT_CODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./-]{0,59}")
 
 QTY_MAX = Decimal("1e17")
 
@@ -154,6 +157,22 @@ class Resolver:
         if kind == "order_type":
             mapping = self._mapping("order_type", code)
             return mapping.internal_value if mapping else None
+        if kind == "recipe":
+            from apps.recipes.models import Recipe
+
+            recipes = Recipe.objects.select_related("product").filter(company_id=self.company_id)
+            if method == "mapping":
+                mapping = self._mapping("recipe", code)
+                return recipes.filter(pk=mapping.internal_id).first() if mapping else None
+            return recipes.filter(code__iexact=code).first()
+        if kind == "storage_location":
+            from apps.inventory.models import StorageLocation
+
+            locations = StorageLocation.objects.filter(plant=self.plant, is_active=True)
+            if method == "mapping":
+                mapping = self._mapping("storage_location", code)
+                return locations.filter(pk=mapping.internal_id).first() if mapping else None
+            return locations.filter(code__iexact=code).first()
         return None
 
 
@@ -164,6 +183,11 @@ NOT_FOUND = {
     "plant": ("unknown_plant", "No hay una planta equivalente a «{code}»."),
     "line": ("unknown_line", "No hay una línea equivalente a «{code}»."),
     "order_type": ("unknown_order_type", "No hay un tipo de orden equivalente a «{code}»."),
+    "recipe": ("unknown_recipe", "No hay una receta equivalente a «{code}»."),
+    "storage_location": (
+        "unknown_location",
+        "No hay una ubicación activa de la planta equivalente a «{code}».",
+    ),
 }
 
 
@@ -175,6 +199,7 @@ class Analyzer:
         self.resolver = Resolver(batch)
         self.issues: list[Issue] = []
         self.orphans: list[tuple[Record, ImportFile, Evaluated]] = []
+        self.erp_codes: set[str] = set()
 
     # --- Campos -------------------------------------------------------------------------------
 
@@ -242,9 +267,17 @@ class Analyzer:
                 )
             return number
         if kind == "integer":
-            if not value.strip().isdigit():
+            text = value.strip()
+            if text.isdigit():
+                return int(text)
+            # Sprint 08: un ERP puede enviar enteros con decimales en cero («2.000»).
+            try:
+                number = transforms.to_decimal(text, self.definition["numbers"])
+            except transforms.FieldError:
+                number = None
+            if number is None or number < 0 or number != number.to_integral_value():
                 raise transforms.FieldError("invalid_integer", f"«{value[:20]}» no es un entero.")
-            return int(value.strip())
+            return int(number)
         if kind == "datetime":
             try:
                 parsed = datetime.fromisoformat(value)
@@ -487,6 +520,7 @@ class Analyzer:
         priority = values.get("priority")
         if priority is not None and not 1 <= priority <= 9:
             error("invalid_priority", "La prioridad va de 1 a 9.", "header.priority")
+        extra = self._optional_header(draft, values, product, quantity, uom, line, start, error)
         if not draft.lines:
             error("no_details", "La orden no tiene componentes.", "detail")
         lines_data: list[dict[str, Any]] = []
@@ -546,18 +580,18 @@ class Analyzer:
                     sum_ok = False
             else:
                 sum_ok = False
-            lines_data.append(
-                {
-                    "position": evaluated.texts.get("position") or "",
-                    "material": _ref(mat),
-                    "external_code": evaluated.texts.get("material") or "",
-                    "description": (evaluated.texts.get("description") or "")[:200],
-                    "quantity": _text(line_qty),
-                    "uom": _ref(line_uom),
-                    "source_row": record.row,
-                    "hash": digest,
-                }
-            )
+            line_data = {
+                "position": evaluated.texts.get("position") or "",
+                "material": _ref(mat),
+                "external_code": evaluated.texts.get("material") or "",
+                "description": (evaluated.texts.get("description") or "")[:200],
+                "quantity": _text(line_qty),
+                "uom": _ref(line_uom),
+                "source_row": record.row,
+                "hash": digest,
+            }
+            line_data.update(self._optional_detail(evaluated, line_error))
+            lines_data.append(line_data)
         check = self.definition["sum_check"]
         if check["enabled"] and sum_ok and quantity is not None and draft.lines:
             tolerance = quantity * Decimal(str(check["tolerance_percent"])) / 100
@@ -588,8 +622,130 @@ class Analyzer:
             "planned_start": start.isoformat() if start else None,
             "planned_end": end.isoformat() if end else None,
             "priority": priority,
+            **extra,
             "lines": [{k: v for k, v in item.items() if k != "hash"} for item in lines_data],
         }
+
+    # --- Destinos opcionales (Sprint 08) -------------------------------------------------------
+    # Una clave solo aparece si el perfil asigna el destino: así el hash de contenido de los
+    # perfiles del Sprint 06 no cambia y una reimportación sigue siendo «sin cambios».
+
+    def _mapped(self, role: str, target: str) -> bool:
+        return target in self.definition["fields"].get(role, {})
+
+    def _optional_header(
+        self,
+        draft: OrderDraft,
+        values: dict[str, Any],
+        product: Product | None,
+        quantity: Decimal | None,
+        uom: UnitOfMeasure | None,
+        line: ProductionLine | None,
+        start: datetime | None,
+        error: Any,
+    ) -> dict[str, Any]:
+        from apps.execution.models import Batch
+        from apps.execution.services import expected_cycles
+        from apps.recipes.services import eligible_versions
+
+        extra: dict[str, Any] = {}
+        if self._mapped("header", "erp_batch_code"):
+            code = (draft.evaluated.texts.get("erp_batch_code") or "").strip()
+            extra["erp_batch_code"] = code
+            if code:
+                if not LOT_CODE.fullmatch(code):
+                    error(
+                        "invalid_batch_code",
+                        "El lote del ERP admite letras, dígitos, punto, guion, barra y guion "
+                        "bajo (hasta 60).",
+                        "header.erp_batch_code",
+                    )
+                elif code.lower() in self.erp_codes:
+                    error(
+                        "batch_code_taken",
+                        f"El lote del ERP «{code}» se repite en el archivo.",
+                        "header.erp_batch_code",
+                    )
+                elif (
+                    Batch.objects.filter(plant=self.batch.plant, code__iexact=code).exists()
+                    or ProductionOrder.objects.filter(
+                        plant=self.batch.plant, erp_batch_code__iexact=code
+                    )
+                    .exclude(source_system=self.batch.source_system, external_no=draft.external_no)
+                    .exists()
+                ):
+                    error(
+                        "batch_code_taken",
+                        f"El lote del ERP «{code}» ya existe en la planta.",
+                        "header.erp_batch_code",
+                    )
+                self.erp_codes.add(code.lower())
+        if self._mapped("header", "planned_cycles"):
+            cycles = values.get("planned_cycles")
+            extra["erp_planned_cycles"] = cycles
+            if cycles is not None and cycles < 1:
+                error("invalid_cycles", "Los baches deben ser 1 o más.", "header.planned_cycles")
+            elif cycles is not None and line is not None and quantity and uom is not None:
+                expected = expected_cycles(line, quantity, uom)
+                if expected is not None and expected != cycles:
+                    draft.issues.append(
+                        Issue(
+                            "warning",
+                            "cycles_mismatch",
+                            f"El ERP indica {cycles} baches; con la capacidad del equipo son "
+                            f"{expected}.",
+                            "header.planned_cycles",
+                            draft.header.row,
+                            draft.file,
+                        )
+                    )
+        if self._mapped("header", "recipe"):
+            recipe = values.get("recipe")
+            extra["erp_recipe_code"] = draft.evaluated.texts.get("recipe") or ""
+            extra["recipe_version"] = None
+            if recipe is not None and product is not None:
+                if recipe.product_id != product.pk:
+                    error(
+                        "recipe_product_mismatch",
+                        f"La receta {recipe.code} no es del producto {product.code}.",
+                        "header.recipe",
+                    )
+                else:
+                    day = (start or timezone.now()).date()
+                    version = eligible_versions(product.pk, day).filter(recipe=recipe).first()
+                    if version is None:
+                        error(
+                            "no_eligible_recipe_version",
+                            f"La receta {recipe.code} no tiene una versión aprobada y vigente.",
+                            "header.recipe",
+                        )
+                    else:
+                        extra["recipe_version"] = {
+                            "id": str(version.pk),
+                            "recipe_code": recipe.code,
+                            "version_no": version.version_no,
+                        }
+        if self._mapped("header", "storage_location"):
+            extra["destination_location"] = _ref(values.get("storage_location"))
+        return extra
+
+    def _optional_detail(self, evaluated: Evaluated, line_error: Any) -> dict[str, Any]:
+        extra: dict[str, Any] = {}
+        if self._mapped("detail", "lot"):
+            lot = (evaluated.texts.get("lot") or "").strip()
+            if len(lot) > 60:
+                line_error(
+                    "invalid_lot", "El lote previsto admite hasta 60 caracteres.", "detail.lot"
+                )
+            extra["planned_lot"] = lot
+        if self._mapped("detail", "phase"):
+            phase = (evaluated.texts.get("phase") or "").strip()
+            if len(phase) > 40:
+                line_error("invalid_phase", "La fase admite hasta 40 caracteres.", "detail.phase")
+            extra["phase"] = phase
+        if self._mapped("detail", "storage_location"):
+            extra["location"] = _ref(evaluated.values.get("storage_location"))
+        return extra
 
     # --- Escritura del staging ----------------------------------------------------------------------
 

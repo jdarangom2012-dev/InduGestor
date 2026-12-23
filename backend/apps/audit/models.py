@@ -225,6 +225,25 @@ class AuditEvent(models.Model):
             "Configuración de ejecución modificada",
         )
         EXECUTION_DENIED = "execution.denied", "Operación de ejecución rechazada"
+        # Sprint 08: terceros, inventario operativo, consumos y trazabilidad.
+        THIRD_PARTY_CREATED = "catalog.third_party_created", "Tercero creado"
+        THIRD_PARTY_UPDATED = "catalog.third_party_updated", "Tercero modificado"
+        THIRD_PARTY_ACTIVATED = "catalog.third_party_activated", "Tercero activado"
+        THIRD_PARTY_DEACTIVATED = "catalog.third_party_deactivated", "Tercero desactivado"
+        INVENTORY_CONFIG_CHANGED = (
+            "inventory.config_changed",
+            "Configuración de inventario modificada",
+        )
+        LOT_CREATED = "inventory.lot_created", "Lote de inventario creado"
+        LOT_STATUS_CHANGED = "inventory.lot_status_changed", "Estado de lote modificado"
+        MOVEMENT_RECORDED = "inventory.movement_recorded", "Movimiento de inventario registrado"
+        MOVEMENT_REVERSED = "inventory.movement_reversed", "Movimiento de inventario revertido"
+        ADJUSTMENT_RECORDED = "inventory.adjustment_recorded", "Ajuste de inventario registrado"
+        CONSUMPTION_RECORDED = "inventory.consumption_recorded", "Consumo registrado"
+        CONSUMPTION_REVERSED = "inventory.consumption_reversed", "Consumo revertido"
+        CONSUMPTION_VALIDATED = "inventory.consumption_validated", "Consumo validado"
+        TRACEABILITY_EXPORTED = "inventory.traceability_exported", "Trazabilidad exportada"
+        INVENTORY_DENIED = "inventory.denied", "Operación de inventario rechazada"
 
     class Outcome(models.TextChoices):
         SUCCESS = "success", "Éxito"

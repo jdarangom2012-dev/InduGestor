@@ -10,6 +10,7 @@ from .views import (
     MaterialViewSet,
     ProductCategoryViewSet,
     ProductViewSet,
+    ThirdPartyViewSet,
     UnitViewSet,
 )
 
@@ -21,6 +22,7 @@ router.register(
 router.register("product-categories", ProductCategoryViewSet, basename="catalog-product-category")
 router.register("materials", MaterialViewSet, basename="catalog-material")
 router.register("products", ProductViewSet, basename="catalog-product")
+router.register("third-parties", ThirdPartyViewSet, basename="catalog-third-party")
 
 alternate_detail = AlternateCodeViewSet.as_view({"get": "retrieve", "patch": "partial_update"})
 alternate_deactivate = AlternateCodeViewSet.as_view({"post": "deactivate"})
