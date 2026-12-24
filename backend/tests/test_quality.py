@@ -113,7 +113,7 @@ def test_boolean_option_and_text_results() -> None:
 
 
 def test_plan_lifecycle_and_approval_permission(env: dict[str, Any]) -> None:
-    created = env["cal"].post(
+    created = env["dis"].post(
         "/api/v1/quality-plans/",
         {
             "company": str(env["a"].pk),
@@ -126,9 +126,9 @@ def test_plan_lifecycle_and_approval_permission(env: dict[str, Any]) -> None:
     )
     assert created.status_code == 201, created.json()
     vid = created.json()["versions"][0]["id"]
-    empty = act(env["cal"], f"quality-plan-versions/{vid}/submit/")
+    empty = act(env["dis"], f"quality-plan-versions/{vid}/submit/")
     assert empty.status_code == 409 and empty.json()["code"] == "plan_without_parameters"
-    bad = env["cal"].patch(
+    bad = env["dis"].patch(
         f"/api/v1/quality-plan-versions/{vid}/",
         {
             "parameters": [
@@ -147,28 +147,28 @@ def test_plan_lifecycle_and_approval_permission(env: dict[str, Any]) -> None:
     assert bad.status_code == 400 and {"parameters[0]", "parameters[1]"} <= set(
         bad.json()["fields"]
     )
-    saved = env["cal"].patch(
+    saved = env["dis"].patch(
         f"/api/v1/quality-plan-versions/{vid}/",
         {"parameters": [NUMERIC, ASPECT], "frequency": "every_n_cycles", "frequency_value": 3},
         format="json",
     )
     assert saved.status_code == 200, saved.json()
     assert [p["code"] for p in saved.json()["parameters"]] == ["HUM", "ASP"]
-    assert act(env["cal"], f"quality-plan-versions/{vid}/submit/").status_code == 200
-    denied = act(env["cal"], f"quality-plan-versions/{vid}/approve/")
+    assert act(env["dis"], f"quality-plan-versions/{vid}/submit/").status_code == 200
+    denied = act(env["dis"], f"quality-plan-versions/{vid}/approve/")
     assert denied.status_code == 403
     assert AuditEvent.objects.filter(action="quality.denied").exists()
     approved = act(env["jefe"], f"quality-plan-versions/{vid}/approve/")
     assert approved.status_code == 200 and approved.json()["status"] == "approved"
     assert len(approved.json()["content_hash"]) == 64
-    frozen = env["cal"].patch(
+    frozen = env["dis"].patch(
         f"/api/v1/quality-plan-versions/{vid}/", {"change_summary": "x"}, format="json"
     )
     assert frozen.status_code == 409 and frozen.json()["code"] == "version_not_draft"
-    second = act(env["cal"], f"quality-plans/{created.json()['id']}/new-version/")
+    second = act(env["dis"], f"quality-plans/{created.json()['id']}/new-version/")
     assert second.status_code == 201 and second.json()["version_no"] == 2
     assert [p["code"] for p in second.json()["parameters"]] == ["HUM", "ASP"]
-    again = act(env["cal"], f"quality-plans/{created.json()['id']}/new-version/")
+    again = act(env["dis"], f"quality-plans/{created.json()['id']}/new-version/")
     assert again.status_code == 409 and again.json()["code"] == "open_version_exists"
 
 
@@ -185,8 +185,8 @@ def test_approved_version_is_immutable_in_postgresql(env: dict[str, Any]) -> Non
 
 def test_second_approval_obsoletes_previous(env: dict[str, Any]) -> None:
     plan = approved_plan(env)["plan"]
-    second = act(env["cal"], f"quality-plans/{plan['id']}/new-version/").json()
-    act(env["cal"], f"quality-plan-versions/{second['id']}/submit/")
+    second = act(env["dis"], f"quality-plans/{plan['id']}/new-version/").json()
+    act(env["dis"], f"quality-plan-versions/{second['id']}/submit/")
     assert act(env["jefe"], f"quality-plan-versions/{second['id']}/approve/").status_code == 200
     statuses = dict(
         QualityPlanVersion.objects.filter(plan_id=plan["id"]).values_list("version_no", "status")
@@ -275,7 +275,9 @@ def test_conditional_release_needs_reason_and_special_permission(env: dict[str, 
 def test_stale_decision_and_direct_status_change_rejected(env: dict[str, Any]) -> None:
     run = started(env)
     batch_id = run["batch"]["id"]
-    stale = decide(env, batch_id, "blocked", reason="Prueba", expected_status="released")
+    stale = decide(
+        env, batch_id, "blocked", reason="Prueba de concurrencia", expected_status="released"
+    )
     assert stale.status_code == 409 and stale.json()["code"] == "quality_status_changed"
     with pytest.raises(IntegrityError), transaction.atomic():
         Batch.objects.filter(pk=batch_id).update(quality_status="released")
@@ -289,7 +291,7 @@ def test_stale_decision_and_direct_status_change_rejected(env: dict[str, Any]) -
             reason="Desfasada",
             actor=env["users"]["cal"],
         )
-    assert decide(env, batch_id, "blocked", reason="Prueba").status_code == 201
+    assert decide(env, batch_id, "blocked", reason="Prueba de bloqueo").status_code == 201
     with pytest.raises(IntegrityError), transaction.atomic():
         QualityDecision.objects.filter(batch_id=batch_id).update(reason="Otro")
 
@@ -432,7 +434,9 @@ def test_nonconformance_lifecycle(env: dict[str, Any]) -> None:
         env["cal"], f"non-conformances/{nc['id']}/close/", {"comment": "Reproceso verificado"}
     )
     assert closed.status_code == 200 and closed.json()["status"] == "closed"
-    again = act(env["cal"], f"non-conformances/{nc['id']}/close/", {"comment": "Otra vez"})
+    again = act(
+        env["cal"], f"non-conformances/{nc['id']}/close/", {"comment": "Cierre repetido por error"}
+    )
     assert again.status_code == 409 and again.json()["code"] == "nonconformance_closed"
 
 

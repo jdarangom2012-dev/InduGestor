@@ -64,7 +64,7 @@ test("preparación: plan de calidad, receta, orden y lote producido", async ({ p
   test.skip(!PASSWORD || !ADMIN_PASSWORD, "Define las contraseñas E2E para ejecutar la prueba.");
   await login(page, ADMIN, ADMIN_PASSWORD);
   const company = (await ok(page, "GET", "/me/context/")).companies.find((c: { code: string }) => c.code.toUpperCase() === "DEMO-A");
-  const l02 = (await ok(page, "GET", `/lines/?company=${company.id}&page_size=100`)).results.find((l: { code: string }) => l.code === "L-02");
+  const line = (await ok(page, "GET", `/lines/?company=${company.id}&page_size=100`)).results.find((l: { code: string }) => l.code === "L-02");
 
   await login(page, "calidad.a");
   const product = await first(page, `/catalog/products/?company=${company.id}&search=MASA-001`);
@@ -105,15 +105,23 @@ test("preparación: plan de calidad, receta, orden y lote producido", async ({ p
 
   await login(page, "planificador.a");
   const order = await ok(page, "POST", "/production-orders/", {
-    plant: l02.plant, product: product.id, planned_quantity: "1000", uom: kg.id, recipe_version: version.id, line: l02.id,
+    plant: line.plant, product: product.id, planned_quantity: "1000", uom: kg.id, recipe_version: version.id, line: line.id,
     planned_start: `${day(1)}T11:00:00Z`, planned_end: `${day(1)}T19:00:00Z`,
   });
   await ok(page, "POST", `/production-orders/${order.id}/validate/`);
   await ok(page, "POST", `/production-orders/${order.id}/release/`);
 
   await login(page, "supervisor.a");
-  const shift = await first(page, `/shifts/?plant=${l02.plant}&ordering=code`);
-  const run = await ok(page, "POST", `/production-orders/${order.id}/start-run/`, { line: l02.id, shift: shift.id, shift_reason: "Prueba fuera del calendario de turnos" });
+  // Otra prueba (inventario) puede dejar una ejecución abierta en L-02: se cierra antes de iniciar.
+  for (const state of ["running", "paused"]) {
+    for (const open of (await ok(page, "GET", `/production-runs/?line=${line.id}&status=${state}`)).results) {
+      if (state === "paused") await ok(page, "POST", `/production-runs/${open.id}/resume/`);
+      await ok(page, "POST", `/production-runs/${open.id}/declare/`, { good_qty: "1" });
+      await ok(page, "POST", `/production-runs/${open.id}/complete/`, { confirm_summary: true, short_close: true, reason: "Cierre para la prueba de calidad" });
+    }
+  }
+  const shift = await first(page, `/shifts/?plant=${line.plant}&ordering=code`);
+  const run = await ok(page, "POST", `/production-orders/${order.id}/start-run/`, { line: line.id, shift: shift.id, shift_reason: "Prueba fuera del calendario de turnos" });
   await ok(page, "POST", `/production-runs/${run.id}/declare/`, { good_qty: "1000" });
   await ok(page, "POST", `/production-runs/${run.id}/complete/`, { confirm_summary: true });
   batchId = run.batch.id;

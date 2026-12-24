@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from apps.inventory.management.commands.seed_inventory_roles import seed_inventory_roles
 from apps.quality.management.commands.seed_quality_roles import seed_quality_roles
 
 from .conftest import client_for, make_user
@@ -34,10 +35,13 @@ NOTE = {"code": "OBS", "name": "Observación", "data_type": "text", "required": 
 
 def quality_env(org: dict[str, Any]) -> dict[str, Any]:
     env = build(org)
+    seed_inventory_roles()
     seed_quality_roles()
     a, p1, p2 = org["a"], org["plant_a1"], org["plant_a2"]
     extra = {
         "cal": make_user("q.cal", "Calidad", access=((a, p1),)),
+        # Los planes son de la empresa: se diseñan con alcance corporativo (como las recetas).
+        "dis": make_user("q.dis", "Calidad", access=((a, None),)),
         "jefe": make_user("q.jefe", "Jefe de calidad", access=((a, None),)),
         "cal2": make_user("q.cal2", "Calidad", access=((a, p2),)),
     }
@@ -55,8 +59,8 @@ def approved_plan(
     code: str = "PC-1",
     **version: Any,
 ) -> dict[str, Any]:
-    """Plan con su versión 1 aprobada (diseña Calidad, aprueba el Jefe de calidad)."""
-    created = env["cal"].post(
+    """Plan con su versión 1 aprobada (diseña Calidad corporativa, aprueba el Jefe de calidad)."""
+    created = env["dis"].post(
         "/api/v1/quality-plans/",
         {
             "company": str(env["a"].pk),
@@ -70,13 +74,13 @@ def approved_plan(
     assert created.status_code == 201, created.json()
     plan = created.json()
     vid = plan["versions"][0]["id"]
-    saved = env["cal"].patch(
+    saved = env["dis"].patch(
         f"/api/v1/quality-plan-versions/{vid}/",
         {"parameters": parameters if parameters is not None else [NUMERIC], **version},
         format="json",
     )
     assert saved.status_code == 200, saved.json()
-    assert act(env["cal"], f"quality-plan-versions/{vid}/submit/").status_code == 200
+    assert act(env["dis"], f"quality-plan-versions/{vid}/submit/").status_code == 200
     approved = act(env["jefe"], f"quality-plan-versions/{vid}/approve/")
     assert approved.status_code == 200, approved.json()
     return {"plan": plan, "version": approved.json()}

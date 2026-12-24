@@ -3,7 +3,8 @@
 Requiere ``seed_organization_demo`` y ``seed_execution_demo``. Asigna los permisos de calidad a
 los roles (``seed_quality_roles``) y crea en DEMO-A, con datos ficticios:
 
-- ``calidad.a``: rol «Calidad» en la planta Norte (registra, bloquea y libera);
+- ``calidad.a``: rol «Calidad» en la empresa (diseña planes, registra, bloquea y libera; los planes
+  son de la empresa y se diseñan con alcance corporativo, como las recetas);
 - ``jefe.calidad.a``: rol «Jefe de calidad» en la empresa (aprueba planes y libera con condición).
 
 Las contraseñas se toman de ``DEMO_USER_PASSWORD`` o se generan (nunca en Git). No crea planes,
@@ -26,7 +27,7 @@ from apps.security.models import Role, RoleAssignment
 from .seed_quality_roles import seed_quality_roles
 
 USERS = [
-    ("calidad.a", "Calidad Planta Norte", "Calidad", "plant"),
+    ("calidad.a", "Calidad DEMO-A", "Calidad", "company"),
     ("jefe.calidad.a", "Jefatura de Calidad DEMO-A", "Jefe de calidad", "company"),
 ]
 
