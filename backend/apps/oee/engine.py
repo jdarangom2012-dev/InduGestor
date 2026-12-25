@@ -19,7 +19,7 @@ import hashlib
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -92,7 +92,12 @@ def subtract(a: list[Interval], b: list[Interval]) -> list[Interval]:
 
 
 def total(intervals: Iterable[Interval]) -> int:
-    return int(sum((end - start).total_seconds() for start, end in intervals))
+    return int(
+        sum(
+            (end.astimezone(UTC) - start.astimezone(UTC)).total_seconds()
+            for start, end in intervals
+        )
+    )
 
 
 def ratio(numerator: Decimal, denominator: Decimal) -> Decimal | None:
@@ -197,7 +202,7 @@ def digest(inputs: dict[str, Any]) -> str:
 
 
 def _iso(value: datetime) -> str:
-    return value.astimezone(ZoneInfo("UTC")).isoformat()
+    return value.astimezone(UTC).isoformat()
 
 
 def _rate_for(
@@ -239,6 +244,7 @@ def line_result(
     now: datetime | None = None,
 ) -> Result:
     now = now or timezone.now()
+    start, end = start.astimezone(UTC), end.astimezone(UTC)
     result = Result()
     plan_windows = windows(plant, start, end, state)
     scheduled = union((w.start, w.end) for w in plan_windows)
@@ -406,9 +412,9 @@ def periods(
     result: list[Period] = []
     day = floor(start.astimezone(zone).date())
     while True:
-        p_start = datetime.combine(day, datetime.min.time()).replace(tzinfo=zone)
+        p_start = datetime.combine(day, datetime.min.time()).replace(tzinfo=zone).astimezone(UTC)
         nxt = step(day)
-        p_end = datetime.combine(nxt, datetime.min.time()).replace(tzinfo=zone)
+        p_end = datetime.combine(nxt, datetime.min.time()).replace(tzinfo=zone).astimezone(UTC)
         if p_start >= end:
             break
         clipped = (max(p_start, start), min(p_end, end))

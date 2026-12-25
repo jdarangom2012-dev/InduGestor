@@ -7,7 +7,7 @@ cambio de horario (DST) se respeta porque cada borde se convierte con la zona de
 """
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -62,7 +62,12 @@ def calendar_state(plant: Plant, version: int | None = None) -> CalendarState:
 
 
 def _local(day: date, at: time, zone: ZoneInfo) -> datetime:
-    return datetime.combine(day, at).replace(tzinfo=zone)
+    """Hora local de la planta convertida a UTC.
+
+    Se devuelve en UTC a propósito: Python resta dos horas con la misma zona como horas de reloj,
+    sin aplicar el cambio de horario, y un turno de noche en un cambio DST mediría mal.
+    """
+    return datetime.combine(day, at).replace(tzinfo=zone).astimezone(UTC)
 
 
 def _span(day: date, start: time, end: time, zone: ZoneInfo) -> Interval:
@@ -108,8 +113,9 @@ def windows(
                 breaks = []
                 for brk in breaks_by_shift.get(str(shift.pk), []):
                     b_day = day if brk.start_time >= shift.start_time else day + timedelta(days=1)
-                    b_start = _local(b_day, brk.start_time, zone)
-                    breaks.append((b_start, b_start + timedelta(minutes=brk.minutes)))
+                    local = datetime.combine(b_day, brk.start_time).replace(tzinfo=zone)
+                    b_end = (local + timedelta(minutes=brk.minutes)).astimezone(UTC)
+                    breaks.append((local.astimezone(UTC), b_end))
                 result.append(Window(w_start, w_end, day, str(shift.pk), shift.code, tuple(breaks)))
         for exc in exceptions:
             if exc.kind == ExceptionKind.EXTRA_SHIFT and exc.start_time and exc.end_time:

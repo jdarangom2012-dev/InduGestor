@@ -6,7 +6,7 @@ lee ni escribe PLC, OPC UA, Modbus o SCADA: los estados automáticos entran por
 ``record_state``/``close_state``, el contrato que usará HMI Lite.
 """
 
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -660,10 +660,15 @@ def add_break(
     require(access, perms.MANAGE_CALENDAR, plant, "production_calendar", "add_break")
     _shift_of(plant, shift)
     reference = shift.effective_from
+    zone = ZoneInfo(plant.timezone)
     s_start, s_end = shift_bounds(shift, plant, reference)
-    b_day = reference if start_time >= shift.start_time else reference + timedelta(days=1)
-    b_start = datetime.combine(b_day, start_time).replace(tzinfo=s_start.tzinfo)
-    b_end = b_start + timedelta(minutes=minutes)
+
+    def local_break(start: time, length: int) -> tuple[datetime, datetime]:
+        day = reference if start >= shift.start_time else reference + timedelta(days=1)
+        local = datetime.combine(day, start).replace(tzinfo=zone)
+        return local.astimezone(UTC), (local + timedelta(minutes=length)).astimezone(UTC)
+
+    b_start, b_end = local_break(start_time, minutes)
     if b_start < s_start or b_end > s_end:
         raise ValidationError({"start_time": ["El descanso debe quedar dentro del turno."]})
     with transaction.atomic():
@@ -675,11 +680,8 @@ def add_break(
             )
         ]
         for brk in current:
-            o_day = (
-                reference if brk.start_time >= shift.start_time else reference + timedelta(days=1)
-            )
-            o_start = datetime.combine(o_day, brk.start_time).replace(tzinfo=s_start.tzinfo)
-            if o_start < b_end and b_start < o_start + timedelta(minutes=brk.minutes):
+            o_start, o_end = local_break(brk.start_time, brk.minutes)
+            if o_start < b_end and b_start < o_end:
                 raise Conflict("Se cruza con otro descanso del turno.", code="break_overlap")
         version = _bump(request, calendar)
         brk = _create(
@@ -698,7 +700,13 @@ def add_break(
             Action.CALENDAR_CHANGED,
             calendar,
             code=plant.code,
-            changes={"break_added": {"shift": shift.code, "start": start_time, "minutes": minutes}},
+            changes={
+                "break_added": {
+                    "shift": shift.code,
+                    "start": start_time.strftime("%H:%M"),
+                    "minutes": minutes,
+                }
+            },
             version=version,
         )
     return brk
@@ -764,9 +772,13 @@ def add_exception(
             raise Conflict("Esa excepción ya existe para la fecha.", code="duplicate_exception")
         if kind == ExceptionKind.EXTRA_SHIFT:
             zone = ZoneInfo(plant.timezone)
-            e_start = datetime.combine(day, start_time).replace(tzinfo=zone)  # type: ignore[arg-type]
+            e_start = (
+                datetime.combine(day, start_time).replace(tzinfo=zone).astimezone(UTC)  # type: ignore[arg-type]
+            )
             e_end_day = day + timedelta(days=1) if end_time <= start_time else day  # type: ignore[operator]
-            e_end = datetime.combine(e_end_day, end_time).replace(tzinfo=zone)  # type: ignore[arg-type]
+            e_end = (
+                datetime.combine(e_end_day, end_time).replace(tzinfo=zone).astimezone(UTC)  # type: ignore[arg-type]
+            )
             planned = windows(plant, e_start - timedelta(days=1), e_end + timedelta(days=1))
             if any(w.start < e_end and e_start < w.end for w in planned):
                 raise Conflict(
@@ -793,7 +805,7 @@ def add_exception(
             code=plant.code,
             changes={
                 "exception_added": {
-                    "date": day,
+                    "date": day.isoformat(),
                     "kind": kind,
                     "shift": shift.code if shift else None,
                 }
