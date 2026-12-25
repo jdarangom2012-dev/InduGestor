@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Cog, Factory, FlaskConical, Library, Lock, LogOut, Network, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
+import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Cog, Factory, FlaskConical, Gauge, Library, Lock, LogOut, Network, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { ORG_NAV } from "../org/navigation";
 import { ASSETS_NAV } from "../pages/assets/common";
@@ -15,10 +15,12 @@ const nav: { label: string; route: Route; icon: typeof Factory }[] = [
   { label: "Órdenes", route: "/ordenes", icon: ClipboardCheck },
   { label: "Materiales", route: "/materiales", icon: Boxes },
   { label: "Calidad", route: "/calidad", icon: ShieldCheck },
+  { label: "Paros y OEE", route: "/paros", icon: Gauge },
   { label: "Personal", route: "/personal", icon: Users },
 ];
 
-const isActive = (item: Route, route: Route) => (item === "/" ? route === "/" : route.startsWith(item));
+const isActive = (item: Route, route: Route) =>
+  item === "/" ? route === "/" : route.startsWith(item) || (item === "/paros" && route.startsWith("/oee"));
 
 export function Sidebar({ open, close, route }: { open: boolean; close: () => void; route: Route }) {
   const closeButton = useRef<HTMLButtonElement>(null);

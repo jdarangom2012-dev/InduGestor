@@ -81,6 +81,15 @@ export type Capabilities = {
   override_quality_block: boolean;
   manage_sequence_rules: boolean;
   record_cleaning: boolean;
+  // Paros, calendario y OEE (Sprint 10)
+  view_downtime: boolean;
+  classify_downtime: boolean;
+  correct_downtime: boolean;
+  manage_downtime_reasons: boolean;
+  manage_calendar: boolean;
+  view_oee: boolean;
+  recalculate_oee: boolean;
+  manage_ideal_rates: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */

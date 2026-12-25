@@ -16,6 +16,10 @@ import { ThirdPartiesPage } from "./pages/catalog/ThirdParties";
 import { BatchQualityPage, InspectionPage, InspectionsPage, PendingPage } from "./pages/quality/Inspections";
 import { PlanPage, PlansPage } from "./pages/quality/Plans";
 import { CleaningsPage, NonConformancesPage, RulesPage } from "./pages/quality/Rules";
+import { CalendarPage } from "./pages/downtime/Calendar";
+import { EventsPage } from "./pages/downtime/Events";
+import { OeePage, RatesPage, SnapshotsPage } from "./pages/downtime/Oee";
+import { ReasonsPage } from "./pages/downtime/Reasons";
 import { BatchPage, Imports as OrderImports } from "./pages/orders/Imports";
 import { OrderDetailPage } from "./pages/orders/OrderDetail";
 import { NewOrder } from "./pages/orders/OrderForm";
@@ -85,6 +89,8 @@ const titles: Record<Route, string> = {
   "/calidad/inspecciones": "Inspecciones", "/calidad/inspeccion": "Inspección", "/calidad/lote": "Calidad del lote",
   "/calidad/planes": "Planes de calidad", "/calidad/plan": "Plan de calidad", "/calidad/no-conformidades": "No conformidades",
   "/calidad/secuencias": "Reglas de secuencia", "/calidad/limpiezas": "Limpiezas de línea",
+  "/paros": "Paros", "/paros/causas": "Causas de paro", "/paros/calendario": "Calendario productivo",
+  "/oee": "OEE", "/oee/snapshots": "Snapshots OEE", "/oee/velocidades": "Velocidades ideales",
 };
 
 const masters: Partial<Record<Route, EntityKey>> = {
@@ -116,6 +122,12 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/calidad/no-conformidades") return <NonConformancesPage params={params} />;
   if (route === "/calidad/secuencias") return <RulesPage params={params} />;
   if (route === "/calidad/limpiezas") return <CleaningsPage params={params} />;
+  if (route === "/paros") return <EventsPage params={params} />;
+  if (route === "/paros/causas") return <ReasonsPage params={params} />;
+  if (route === "/paros/calendario") return <CalendarPage params={params} />;
+  if (route === "/oee") return <OeePage params={params} />;
+  if (route === "/oee/snapshots") return <SnapshotsPage params={params} />;
+  if (route === "/oee/velocidades") return <RatesPage params={params} />;
   if (route === "/ordenes") return <Orders params={params} />;
   if (route === "/ordenes/nueva") return <NewOrder params={params} />;
   if (route === "/ordenes/detalle") return <OrderDetailPage key={params.get("id") ?? ""} params={params} />;
