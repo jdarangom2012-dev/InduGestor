@@ -16,5 +16,7 @@ with tempfile.TemporaryDirectory() as tmp:
     spec = app.openapi()
     app.state.hmi.store.close()
 target = ROOT.parent / "docs" / "openapi" / "hmi-lite-local-v1.json"
-target.write_text(json.dumps(spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+target.write_text(
+    json.dumps(spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
+)
 print(f"{target} ({len(spec['paths'])} rutas)")
