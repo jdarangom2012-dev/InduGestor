@@ -44,6 +44,7 @@ class UserSerializer(serializers.ModelSerializer[User]):
         """Qué pantallas de seguridad mostrar. La autorización real se repite en cada vista."""
         from apps.assets.access import AssetsAccess
         from apps.catalog.access import CatalogAccess
+        from apps.downtime.access import DowntimeAccess
         from apps.execution.access import ExecutionAccess
         from apps.imports.access import ImportsAccess
         from apps.inventory.access import InventoryAccess
@@ -76,6 +77,8 @@ class UserSerializer(serializers.ModelSerializer[User]):
             **InventoryAccess.for_user(user).user_capabilities(),
             # Calidad en proceso y liberación (Sprint 09).
             **QualityAccess.for_user(user).user_capabilities(),
+            # Paros, calendario y OEE (Sprint 10).
+            **DowntimeAccess.for_user(user).user_capabilities(),
         }
 
 

@@ -63,6 +63,8 @@ INSTALLED_APPS = [
     "apps.execution",
     "apps.inventory",
     "apps.quality",
+    "apps.downtime",
+    "apps.oee",
 ]
 
 MIDDLEWARE = [
