@@ -391,3 +391,54 @@ def test_rate_history(env: dict[str, Any], clock: Clock) -> None:
     assert history[1]["effective_to"] is not None
     zero = rate(env, "0", effective_from=at(utc(13)), reason="Cero no vale")
     assert zero.status_code == 400
+
+
+def test_aggregation_performance(env: dict[str, Any], clock: Clock) -> None:
+    """Un mes de una planta con 3 líneas y 300 paros se calcula en pocos segundos."""
+    import time as clock_time
+
+    from apps.downtime.models import DowntimeEvent
+
+    area = Area.objects.get(pk=env["area_a"].pk)
+    lines = [env["line_a"]] + [
+        ProductionLine.objects.create(
+            plant=env["plant_a1"], area=area, code=f"LP{i}", name=f"Línea {i}"
+        )
+        for i in range(2)
+    ]
+    corp = env["users"]["corp"]
+    events = []
+    for day in range(1, 31):
+        for index, line in enumerate(lines):
+            for slot in range(3, 6):
+                start = datetime(2027, 4, day, 9 + slot + index, tzinfo=UTC)
+                events.append(
+                    DowntimeEvent(
+                        company=env["a"],
+                        plant=env["plant_a1"],
+                        line=line,
+                        source="manual",
+                        reason=env["dr"]["bearing"] if slot % 2 else None,
+                        started_at=start,
+                        ended_at=start + timedelta(minutes=12),
+                        created_by=corp,
+                    )
+                )
+    DowntimeEvent.objects.bulk_create(events)
+    later(env, clock, datetime(2027, 5, 2, tzinfo=UTC))
+    begin = clock_time.perf_counter()
+    response = get(
+        env["sup"],
+        "oee/",
+        scope=f"plant:{env['plant_a1'].pk}",
+        granularity="week",
+        **{
+            "from": at(datetime(2027, 4, 1, 5, tzinfo=UTC)),
+            "to": at(datetime(2027, 5, 1, 5, tzinfo=UTC)),
+        },
+    )
+    elapsed = clock_time.perf_counter() - begin
+    assert response.status_code == 200, response.json()
+    totals = response.json()["totals"]
+    assert totals["unplanned_seconds"] == 270 * 12 * 60
+    assert elapsed < 10, elapsed

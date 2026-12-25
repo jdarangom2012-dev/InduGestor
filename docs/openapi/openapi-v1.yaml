@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: InduGestor MES API
-  version: 0.7.1
+  version: 0.8.0
   description: |
     API v1 del servidor central Django. Toda API funcional vive bajo `/api/v1/`.
 
@@ -33,6 +33,12 @@ info:
     atómica o parcial e idempotente, y bandeja de salida con el contrato canónico 1.0 que solo
     queda «Pendiente de integración; no transmitida». No hay conectores con SAP, SQL Server,
     InTouch, HMI Lite ni PLC.
+    Desde el Sprint 10, paros y OEE (`/downtime-reasons/`, `/pause-reason-links/`,
+    `/downtime-events/`, `/equipment-state-events/`, `/production-calendars/`, `/calendar-breaks/`,
+    `/calendar-exceptions/`, `/ideal-rates/`, `/oee/` y `/oee-snapshots/`): catálogo de causas de
+    3 niveles, pausas de ejecución convertidas en paros por PostgreSQL, paros manuales sin solape,
+    correcciones que crean un registro nuevo, calendario versionado por planta y cálculo OEE
+    `oee-v1` con snapshots inmutables y reproducibles. No se conecta ningún PLC ni SCADA.
 
     Autenticación (Sprint 02): sesión de Django con cookie HttpOnly y CSRF (`X-CSRFToken` en
     escrituras). Sin JWT ni tokens en el cliente. Sin sesión: 401 en toda la API; sin permiso: 403.
@@ -12285,6 +12291,824 @@ paths:
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
         "404": { "$ref": "#/components/responses/NotFound" }
+  /downtime-reasons/:
+    get:
+      operationId: list_downtime_reasons
+      tags: [Paros y OEE]
+      summary: Causas de paro
+      description: "Lectura de paros: `downtime.view` (o cualquier permiso de paros u OEE) en la planta. Fuera del alcance: 404. Catálogo de la empresa en hasta 3 niveles. `leaf=true` deja solo las causas sin subcausas activas (las que sirven para clasificar). Parámetros desconocidos: 400."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - name: parent
+          in: query
+          description: "Padre (`none`: grupos de primer nivel)."
+          schema: { type: string }
+        - name: active
+          in: query
+          description: "Activas (true/false)."
+          schema: { type: boolean }
+        - name: planned
+          in: query
+          description: "Planificadas (true/false)."
+          schema: { type: boolean }
+        - name: category
+          in: query
+          description: "Categoría de pérdida."
+          schema: { type: string }
+        - name: leaf
+          in: query
+          description: "Solo causas sin subcausas activas."
+          schema: { type: boolean }
+        - name: search
+          in: query
+          description: "Código o nombre."
+          schema: { type: string }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/DowntimeReason" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_downtime_reason
+      tags: [Paros y OEE]
+      summary: Crear causa de paro
+      description: "`downtime.manage_reasons` en la empresa (Administrador corporativo). El nivel lo calcula PostgreSQL desde el padre; más de 3 niveles: 409 `max_depth`. Código repetido (sin distinguir mayúsculas): 409 `duplicate_code`. Empresa o padre ajenos: 400 neutral. Requiere `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/DowntimeReasonCreate" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DowntimeReason" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /downtime-reasons/{id}/:
+    get:
+      operationId: get_downtime_reason
+      tags: [Paros y OEE]
+      summary: Causa de paro
+      description: "Lectura de paros: `downtime.view` (o cualquier permiso de paros u OEE) en la planta. Fuera del alcance: 404."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DowntimeReason" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_downtime_reason
+      tags: [Paros y OEE]
+      summary: Modificar causa de paro
+      description: "`downtime.manage_reasons`. El código y el padre no cambian (PostgreSQL lo impide). No se borra: se desactiva; con subcausas activas: 409 `has_active_children`. Requiere `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/DowntimeReasonUpdate" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DowntimeReason" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /pause-reason-links/:
+    get:
+      operationId: list_pause_reason_links
+      tags: [Paros y OEE]
+      summary: Causas de pausa y su causa de paro
+      description: "Lectura de paros: `downtime.view` (o cualquier permiso de paros u OEE) en la planta. Fuera del alcance: 404. Causas de pausa de la terminal (Sprint 07) con la causa de paro enlazada."
+      parameters:
+        - name: company
+          in: query
+          description: "Empresa."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/PauseReasonLink" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: link_pause_reason
+      tags: [Paros y OEE]
+      summary: Enlazar causa de pausa
+      description: "`downtime.manage_reasons`. Las pausas nuevas con esa causa llegan clasificadas. `reason: null` quita el enlace. La causa debe ser activa y sin subcausas. Requiere `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/PauseReasonLinkWrite" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/PauseReasonLinkResult" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /downtime-events/:
+    get:
+      operationId: list_downtime_events
+      tags: [Paros y OEE]
+      summary: Paros
+      description: "Lectura de paros: `downtime.view` (o cualquier permiso de paros u OEE) en la planta. Fuera del alcance: 404. Solo los vigentes salvo `include_superseded=true`. `status=unclassified` es la bandeja. `conflict` marca un paro que se cruza con otro vigente de otra fuente en la misma línea. Parámetros desconocidos: 400."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: line
+          in: query
+          description: "Línea."
+          schema: { type: string, format: uuid }
+        - name: reason
+          in: query
+          description: "Causa."
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          description: "unclassified | classified."
+          schema: { type: string }
+        - name: source
+          in: query
+          description: "run_pause | manual | automatic."
+          schema: { type: string }
+        - name: from
+          in: query
+          description: "Desde (ISO 8601 con zona)."
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: "Hasta (ISO 8601 con zona; máximo 93 días)."
+          schema: { type: string, format: date-time }
+        - name: include_superseded
+          in: query
+          description: "Incluir paros reemplazados por una corrección."
+          schema: { type: boolean }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/DowntimeEvent" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: record_downtime_event
+      tags: [Paros y OEE]
+      summary: Registrar paro manual
+      description: "`downtime.classify` en la planta. Sin causa queda en la bandeja; sin fin queda abierto. Dos paros manuales de la misma línea no se solapan: 409 `downtime_overlap` (también en PostgreSQL). Horas futuras: 400. Línea o equipo ajenos: 400 neutral. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/DowntimeEventCreate" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DowntimeEvent" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /downtime-events/{id}/:
+    get:
+      operationId: get_downtime_event
+      tags: [Paros y OEE]
+      summary: Paro
+      description: "Lectura de paros: `downtime.view` (o cualquier permiso de paros u OEE) en la planta. Fuera del alcance: 404. Incluye `history` (original y correcciones, del más antiguo al vigente) y las capacidades del usuario en la planta."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DowntimeEventDetail" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /downtime-events/{id}/classify/:
+    post:
+      operationId: classify_downtime_event
+      tags: [Paros y OEE]
+      summary: Clasificar paro
+      description: "`downtime.classify`. La causa debe ser activa, sin subcausas activas y aplicable al tipo de equipo. Ya clasificado: 409 `already_classified` (se corrige). Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/DowntimeClassify" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DowntimeEvent" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /downtime-events/{id}/end/:
+    post:
+      operationId: end_downtime_event
+      tags: [Paros y OEE]
+      summary: Terminar paro manual
+      description: "`downtime.classify`. Solo paros manuales (los de pausa los termina reanudar la ejecución: 409 `ended_by_source`). Ya terminado: 409 `already_ended`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/DowntimeEnd" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DowntimeEvent" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /downtime-events/{id}/correct/:
+    post:
+      operationId: correct_downtime_event
+      tags: [Paros y OEE]
+      summary: Corregir paro
+      description: "`downtime.correct` (Supervisor). Crea un paro nuevo que reemplaza al original; el original se conserva inmutable (`superseded_by`). Motivo obligatorio (mínimo 10 caracteres). Paro abierto: 409 `downtime_open`; ya reemplazado: 409 `downtime_immutable`. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/DowntimeCorrect" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/DowntimeEvent" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /equipment-state-events/:
+    get:
+      operationId: list_equipment_state_events
+      tags: [Paros y OEE]
+      summary: Estados automáticos recibidos
+      description: "Lectura de paros: `downtime.view` (o cualquier permiso de paros u OEE) en la planta. Fuera del alcance: 404. Solo lectura. El contrato de entrada (HMI Lite o SCADA existente) es interno y no tiene adaptador en este sprint; no se conecta ningún PLC."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: line
+          in: query
+          description: "Línea."
+          schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          description: "Desde."
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: "Hasta."
+          schema: { type: string, format: date-time }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/EquipmentStateEvent" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /production-calendars/:
+    get:
+      operationId: list_production_calendars
+      tags: [Paros y OEE]
+      summary: Calendarios productivos
+      description: "Lectura de paros: `downtime.view` (o cualquier permiso de paros u OEE) en la planta. Fuera del alcance: 404. Una fila por planta visible con su versión vigente (0: sin calendario)."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/ProductionCalendarSummary" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /production-calendars/{id}/:
+    get:
+      operationId: get_production_calendar
+      tags: [Paros y OEE]
+      summary: Calendario de una planta
+      description: "Lectura de paros: `downtime.view` (o cualquier permiso de paros u OEE) en la planta. Fuera del alcance: 404. `id` es la planta. `version` muestra el calendario como estaba en esa versión."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - name: version
+          in: query
+          description: "Versión del calendario."
+          schema: { type: integer }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ProductionCalendar" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /production-calendars/{id}/windows/:
+    get:
+      operationId: list_calendar_windows
+      tags: [Paros y OEE]
+      summary: Turnos planificados
+      description: "Lectura de paros: `downtime.view` (o cualquier permiso de paros u OEE) en la planta. Fuera del alcance: 404. Turnos (y turnos extra) que tocan el periodo, con sus descansos, en UTC. Un turno que cruza medianoche pertenece al día en que empieza; el cambio de horario se respeta."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          description: "Desde."
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: "Hasta."
+          schema: { type: string, format: date-time }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/CalendarWindows" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /production-calendars/{id}/breaks/:
+    post:
+      operationId: add_calendar_break
+      tags: [Paros y OEE]
+      summary: Agregar descanso planificado
+      description: "`downtime.manage_calendar` (Administrador de planta). Debe quedar dentro del turno y no cruzarse con otro descanso (409 `break_overlap`). Sube la versión del calendario. Requiere `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/ShiftBreakWrite" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/ShiftBreak" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /production-calendars/{id}/exceptions/:
+    post:
+      operationId: add_calendar_exception
+      tags: [Paros y OEE]
+      summary: Agregar excepción del calendario
+      description: "`downtime.manage_calendar`. Festivo (todo el día), sin producción (todo el día o un turno) o turno extra (horario; no se cruza con un turno: 409 `extra_shift_overlap`). Repetida: 409 `duplicate_exception`. Sube la versión. Requiere `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/CalendarExceptionWrite" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/CalendarException" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /calendar-breaks/{id}/remove/:
+    post:
+      operationId: remove_calendar_break
+      tags: [Paros y OEE]
+      summary: Retirar descanso
+      description: "`downtime.manage_calendar`. No se borra: queda en las versiones anteriores (`removed_in`). Requiere `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/CalendarRowRemoved" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /calendar-exceptions/{id}/remove/:
+    post:
+      operationId: remove_calendar_exception
+      tags: [Paros y OEE]
+      summary: Retirar excepción
+      description: "`downtime.manage_calendar`. No se borra: queda en las versiones anteriores. Requiere `X-CSRFToken`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/CalendarRowRemoved" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /oee/:
+    get:
+      operationId: get_oee
+      tags: [Paros y OEE]
+      summary: Calcular OEE
+      description: "`oee.view` en la planta (Supervisor, Administrador de planta, Administrador corporativo, Auditor y Analista de producción). Fórmula `oee-v1`: planificado = turnos − descansos − paros planificados; marcha = planificado − paros no planificados (los paros se unen antes de restar); D = marcha ÷ planificado; R = (Σ cantidad ÷ velocidad ideal) ÷ marcha; C = buena ÷ total (el reproceso no es bueno); OEE = D × R × C. División por cero: `null` (N/A). R > 100 % se señala (`performance_over_100`), no se recorta. Un paro abierto cuenta hasta ahora y deja el resultado provisional. La planta suma tiempos y cantidades; no promedia porcentajes. Parámetros desconocidos: 400."
+      parameters:
+        - name: scope
+          in: query
+          description: "line:<id> o plant:<id>."
+          schema: { type: string }
+        - name: granularity
+          in: query
+          description: "shift | day | week | month."
+          schema: { type: string }
+        - name: from
+          in: query
+          description: "Desde (ISO 8601 con zona)."
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: "Hasta."
+          schema: { type: string, format: date-time }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/OeeReport" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /oee/recalculate/:
+    post:
+      operationId: recalculate_oee
+      tags: [Paros y OEE]
+      summary: Guardar snapshots OEE
+      description: "`oee.recalculate` (Analista de producción, Administrador corporativo). Guarda un snapshot inmutable por periodo con la versión de la fórmula y del calendario, los datos de entrada y su hash SHA-256; el vigente del mismo periodo queda reemplazado sin borrarse. Motivo obligatorio. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/OeeRecalculate" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/OeeRecalcResult" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /oee-snapshots/:
+    get:
+      operationId: list_oee_snapshots
+      tags: [Paros y OEE]
+      summary: Snapshots OEE
+      description: "`oee.view` en la planta (Supervisor, Administrador de planta, Administrador corporativo, Auditor y Analista de producción). `current=true` deja solo los vigentes."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: line
+          in: query
+          description: "Línea."
+          schema: { type: string, format: uuid }
+        - name: scope
+          in: query
+          description: "line | plant."
+          schema: { type: string }
+        - name: granularity
+          in: query
+          description: "Granularidad."
+          schema: { type: string }
+        - name: period_key
+          in: query
+          description: "Clave del periodo (por ejemplo 2027-03-01, 2027-W09, 2027-03 o 2027-03-01/T1)."
+          schema: { type: string }
+        - name: current
+          in: query
+          description: "Solo vigentes."
+          schema: { type: boolean }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/OeeSnapshot" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /oee-snapshots/{id}/:
+    get:
+      operationId: get_oee_snapshot
+      tags: [Paros y OEE]
+      summary: Snapshot OEE
+      description: "`oee.view` en la planta (Supervisor, Administrador de planta, Administrador corporativo, Auditor y Analista de producción). Incluye `inputs` (datos de entrada reproducibles) y `before` (el snapshot que reemplazó)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/OeeSnapshotDetail" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /ideal-rates/:
+    get:
+      operationId: list_ideal_rates
+      tags: [Paros y OEE]
+      summary: Velocidades ideales
+      description: "`oee.view` u `oee.manage_rates` en la planta. Historial por línea y producto."
+      parameters:
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: line
+          in: query
+          description: "Línea."
+          schema: { type: string, format: uuid }
+        - name: product
+          in: query
+          description: "Producto."
+          schema: { type: string, format: uuid }
+        - name: current
+          in: query
+          description: "Solo vigentes."
+          schema: { type: boolean }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/IdealRate" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_ideal_rate
+      tags: [Paros y OEE]
+      summary: Nueva velocidad ideal
+      description: "`oee.manage_rates` (Administrador de planta). Unidades por hora mayores que cero. Cierra la vigente de la línea y el producto donde empieza esta (debe empezar después: 409 `rate_not_after_current`); cambiarla exige motivo. Sin velocidad, el motor usa la capacidad nominal de la línea si su unidad coincide; si no, el rendimiento es N/A. Exige `Idempotency-Key` (sin ella: 400 `idempotency_key_required`; misma clave con otro cuerpo: 409 `idempotency_conflict`; la repetición devuelve la respuesta guardada con `Idempotent-Replayed: true`) y `X-CSRFToken`."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/IdealRateWrite" }
+      responses:
+        "201":
+          description: "Resultado."
+          headers:
+            X-Request-ID: { "$ref": "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/IdealRate" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
 components:
   headers:
     XRequestId:
@@ -15708,3 +16532,321 @@ components:
         ended_at: { type: string, format: date-time }
         responsible: { type: [string, "null"], format: uuid, description: "Identificador público del usuario." }
         observation: { type: string, maxLength: 500 }
+    DowntimeReason:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: string, format: uuid }
+        parent: { type: [string, "null"], format: uuid }
+        level: { type: integer, minimum: 1, maximum: 3 }
+        code: { type: string }
+        name: { type: string }
+        planned: { type: boolean }
+        category: { type: string, enum: [breakdown, setup, material, labor, quality, minor_stop, other] }
+        equipment_types: { type: array, items: { type: object } }
+        is_active: { type: boolean }
+        active_children: { type: [integer, "null"] }
+        created_at: { type: string, format: date-time }
+        can_manage: { type: boolean }
+    DowntimeReasonCreate:
+      type: object
+      additionalProperties: false
+      required: [company, code, name, category]
+      properties:
+        company: { type: string, format: uuid }
+        parent: { type: [string, "null"], format: uuid }
+        code: { type: string, maxLength: 40 }
+        name: { type: string, maxLength: 150 }
+        planned: { type: boolean }
+        category: { type: string, enum: [breakdown, setup, material, labor, quality, minor_stop, other] }
+        equipment_types: { type: array, items: { type: string, format: uuid }, description: "Vacío: aplica a cualquier equipo." }
+    DowntimeReasonUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 150 }
+        planned: { type: boolean }
+        category: { type: string, enum: [breakdown, setup, material, labor, quality, minor_stop, other] }
+        is_active: { type: boolean }
+        equipment_types: { type: array, items: { type: string, format: uuid } }
+    PauseReasonLink:
+      type: object
+      properties:
+        execution_reason: { type: object }
+        company: { type: string, format: uuid }
+        reason: { type: [object, "null"] }
+    PauseReasonLinkWrite:
+      type: object
+      additionalProperties: false
+      required: [execution_reason, reason]
+      properties:
+        execution_reason: { type: string, format: uuid }
+        reason: { type: [string, "null"], format: uuid }
+    PauseReasonLinkResult:
+      type: object
+      properties:
+        execution_reason: { type: string, format: uuid }
+        reason: { type: [object, "null"] }
+    DowntimeEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plant: { type: string, format: uuid }
+        line: { type: [object, "null"], properties: { id: { type: string, format: uuid }, code: { type: string }, name: { type: string } } }
+        equipment: { type: [object, "null"], properties: { id: { type: string, format: uuid }, code: { type: string }, name: { type: string } } }
+        run: { type: [object, "null"] }
+        source: { type: string, enum: [run_pause, manual, automatic] }
+        reason: { type: [object, "null"] }
+        status: { type: string, enum: [unclassified, classified] }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+        duration_seconds: { type: [integer, "null"] }
+        comment: { type: string }
+        corrects: { type: [string, "null"], format: uuid }
+        correction_reason: { type: string }
+        superseded_by: { type: [string, "null"], format: uuid }
+        conflict: { type: boolean }
+        classified_by: { type: [object, "null"] }
+        classified_at: { type: [string, "null"], format: date-time }
+        created_by: { type: [object, "null"] }
+        created_at: { type: string, format: date-time }
+    DowntimeEventDetail:
+      allOf:
+        - { "$ref": "#/components/schemas/DowntimeEvent" }
+        - type: object
+          properties:
+            history: { type: array, items: { "$ref": "#/components/schemas/DowntimeEvent" } }
+            capabilities: { type: object, additionalProperties: { type: boolean } }
+    DowntimeEventCreate:
+      type: object
+      additionalProperties: false
+      required: [line, started_at]
+      properties:
+        line: { type: string, format: uuid }
+        equipment: { type: [string, "null"], format: uuid }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+        reason: { type: [string, "null"], format: uuid }
+        comment: { type: string, maxLength: 500 }
+    DowntimeClassify:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, format: uuid }
+        comment: { type: string, maxLength: 500 }
+    DowntimeEnd:
+      type: object
+      additionalProperties: false
+      required: [ended_at]
+      properties:
+        ended_at: { type: string, format: date-time }
+    DowntimeCorrect:
+      type: object
+      additionalProperties: false
+      required: [correction_reason]
+      properties:
+        reason: { type: [string, "null"], format: uuid }
+        started_at: { type: [string, "null"], format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+        correction_reason: { type: string, minLength: 10, maxLength: 500 }
+    EquipmentStateEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        line: { type: object }
+        equipment: { type: [object, "null"] }
+        state: { type: string, enum: [running, stopped, idle, setup, fault, unknown] }
+        source: { type: string, enum: [hmi_lite, existing_scada] }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+        confidence: { type: string }
+        conflict: { type: boolean }
+    ProductionCalendarSummary:
+      type: object
+      properties:
+        plant: { type: object }
+        timezone: { type: string }
+        version: { type: integer }
+    ProductionCalendar:
+      type: object
+      properties:
+        plant: { type: object }
+        timezone: { type: string }
+        version: { type: integer }
+        current_version: { type: integer }
+        shifts: { type: array, items: { type: object } }
+        breaks: { type: array, items: { "$ref": "#/components/schemas/ShiftBreak" } }
+        exceptions: { type: array, items: { "$ref": "#/components/schemas/CalendarException" } }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    CalendarWindows:
+      type: object
+      properties:
+        results: { type: array, items: { type: object } }
+    ShiftBreak:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        shift: { type: object }
+        name: { type: string }
+        start_time: { type: string, example: "10:00" }
+        minutes: { type: integer }
+        added_in: { type: integer }
+        removed_in: { type: [integer, "null"] }
+    ShiftBreakWrite:
+      type: object
+      additionalProperties: false
+      required: [shift, name, start_time, minutes]
+      properties:
+        shift: { type: string, format: uuid }
+        name: { type: string, maxLength: 150 }
+        start_time: { type: string, example: "10:00" }
+        minutes: { type: integer, minimum: 1, maximum: 480 }
+    CalendarException:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        date: { type: string, format: date }
+        kind: { type: string, enum: [holiday, no_production, extra_shift] }
+        shift: { type: [object, "null"] }
+        start_time: { type: [string, "null"] }
+        end_time: { type: [string, "null"] }
+        name: { type: string }
+        added_in: { type: integer }
+        removed_in: { type: [integer, "null"] }
+    CalendarExceptionWrite:
+      type: object
+      additionalProperties: false
+      required: [date, kind, name]
+      properties:
+        date: { type: string, format: date }
+        kind: { type: string, enum: [holiday, no_production, extra_shift] }
+        shift: { type: [string, "null"], format: uuid }
+        start_time: { type: [string, "null"] }
+        end_time: { type: [string, "null"] }
+        name: { type: string, maxLength: 150 }
+    CalendarRowRemoved:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        removed_in: { type: integer }
+    OeeFigures:
+      type: object
+      properties:
+        planned_seconds: { type: integer }
+        run_seconds: { type: integer }
+        unplanned_seconds: { type: integer }
+        planned_stop_seconds: { type: integer }
+        scheduled_seconds: { type: integer }
+        ideal_seconds: { type: string }
+        total_qty: { type: string }
+        good_qty: { type: string }
+        rejected_qty: { type: string }
+        rework_qty: { type: string }
+        availability: { type: [string, "null"], description: "Fracción (0,857143 = 85,7 %). null: N/A." }
+        performance: { type: [string, "null"] }
+        performance_over_100: { type: boolean }
+        quality: { type: [string, "null"] }
+        oee: { type: [string, "null"] }
+        provisional: { type: boolean }
+        missing_rates: { type: array, items: { type: string, format: uuid } }
+    OeeReport:
+      type: object
+      properties:
+        scope: { type: string, enum: [line, plant] }
+        plant: { type: object }
+        line: { type: [object, "null"] }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        granularity: { type: string, enum: [shift, day, week, month] }
+        formula: { type: object, additionalProperties: { type: string } }
+        calendar_version: { type: integer }
+        timezone: { type: string }
+        totals: { "$ref": "#/components/schemas/OeeFigures" }
+        periods: { type: array, items: { type: object } }
+        sources: { type: object, additionalProperties: { type: string } }
+        capabilities: { type: object, additionalProperties: { type: boolean } }
+    OeeRecalculate:
+      type: object
+      additionalProperties: false
+      required: [scope, granularity, from, to, reason]
+      properties:
+        scope: { type: string, description: "line:<id> o plant:<id>." }
+        granularity: { type: string, enum: [shift, day, week, month] }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        reason: { type: string, minLength: 10, maxLength: 500 }
+    OeeRecalcResult:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              after: { "$ref": "#/components/schemas/OeeSnapshot" }
+              before: { oneOf: [{ "$ref": "#/components/schemas/OeeSnapshot" }, { type: "null" }] }
+              changed: { type: boolean }
+    OeeSnapshot:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plant: { type: string, format: uuid }
+        line: { type: [object, "null"] }
+        scope: { type: string, enum: [line, plant] }
+        granularity: { type: string, enum: [shift, day, week, month] }
+        period_key: { type: string }
+        period_start: { type: string, format: date-time }
+        period_end: { type: string, format: date-time }
+        formula_version: { type: string }
+        calendar_version: { type: integer }
+        planned_seconds: { type: integer }
+        run_seconds: { type: integer }
+        unplanned_seconds: { type: integer }
+        planned_stop_seconds: { type: integer }
+        ideal_seconds: { type: string }
+        total_qty: { type: string }
+        good_qty: { type: string }
+        availability: { type: [string, "null"] }
+        performance: { type: [string, "null"] }
+        quality: { type: [string, "null"] }
+        oee: { type: [string, "null"] }
+        provisional: { type: boolean }
+        inputs_hash: { type: string, description: "SHA-256 de los datos de entrada canónicos." }
+        supersedes: { type: [string, "null"], format: uuid }
+        superseded: { type: boolean }
+        reason: { type: string }
+        created_by: { type: [object, "null"] }
+        created_at: { type: string, format: date-time }
+    OeeSnapshotDetail:
+      allOf:
+        - { "$ref": "#/components/schemas/OeeSnapshot" }
+        - type: object
+          properties:
+            inputs: { type: object }
+            before: { type: [object, "null"] }
+    IdealRate:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plant: { type: string, format: uuid }
+        line: { type: object }
+        product: { type: object }
+        rate_per_hour: { type: string }
+        uom: { type: object }
+        effective_from: { type: string, format: date-time }
+        effective_to: { type: [string, "null"], format: date-time }
+        reason: { type: string }
+        created_by: { type: [object, "null"] }
+        created_at: { type: string, format: date-time }
+    IdealRateWrite:
+      type: object
+      additionalProperties: false
+      required: [line, product, rate_per_hour, uom]
+      properties:
+        line: { type: string, format: uuid }
+        product: { type: string, format: uuid }
+        rate_per_hour: { type: string, description: "Unidades por hora, mayor que cero." }
+        uom: { type: string, format: uuid }
+        effective_from: { type: [string, "null"], format: date-time }
+        reason: { type: string, maxLength: 500 }

@@ -89,6 +89,17 @@ Incluir unitarias, API, integración, permisos negativos, concurrencia cuando ap
 
 La demostración debe partir de datos semilla documentados y entregar evidencia de pruebas.
 
+## Decisiones de producto (aprobadas por Juan, 2026-12-25)
+
+1. **Catálogo de causas.** Por empresa, hasta 3 niveles (grupo, causa y subcausa). Cada causa es planificada o no planificada y tiene una categoría de pérdida: avería, cambio o ajuste, falta de material, personal, calidad, microparo u otra. Puede limitarse a ciertos tipos de equipo. Se clasifica con la causa más específica (sin subcausas activas). La administra el Administrador corporativo.
+2. **Origen de los paros.** Sin PLC. Un paro llega de una pausa de ejecución en la terminal (PostgreSQL lo crea al pausar y lo cierra al reanudar), de un registro manual (puede quedar sin clasificar y va a la bandeja) o de un evento de estado de HMI (solo el contrato; sin adaptador). Las causas de pausa del Sprint 07 se enlazan a una causa del catálogo.
+3. **Nivel y solapes.** El paro es de la línea, con equipo opcional. Dos paros manuales de la misma línea no se solapan (se rechaza, también en PostgreSQL). Un solape entre fuentes distintas se marca como conflicto y no se borra nada; para el OEE los paros se unen y no se cuentan dos veces.
+4. **Calendario.** Versionado por planta sobre los turnos existentes: descansos planificados por turno, festivos y excepciones por fecha (sin producción en el día o en un turno, o turno extra). Tiempo planificado = horas de turno − descansos − festivos − paros planificados. Cada cambio sube la versión y las versiones anteriores se conservan.
+5. **Fórmulas (`oee-v1`).** Marcha = planificado − paros no planificados (los sin clasificar cuentan como no planificados). D = marcha ÷ planificado; R = (cantidad total ÷ velocidad ideal) ÷ marcha; C = buena ÷ total de las declaraciones de las ejecuciones (el reproceso no es bueno); OEE = D × R × C. Una división por cero da N/A. R mayor a 100 % se señala y no se recorta.
+6. **Velocidad ideal.** Tabla por línea y producto en unidades por hora, con vigencia e historial. Si falta, se usa la capacidad nominal de la línea cuando su unidad coincide con la de la declaración; si no, R = N/A. Las decisiones de calidad del Sprint 09 no cambian C.
+7. **Consultas y recálculo.** OEE por línea o planta, por turno, día, semana o mes. La planta suma tiempos y cantidades de sus líneas; no promedia porcentajes. Un paro abierto cuenta hasta ahora y deja el resultado provisional. Las declaraciones cuentan a la hora en que se registraron; una corrección, a la hora de la declaración que corrige. Recalcular guarda un snapshot inmutable con versión de fórmula y de calendario, entradas y hash; se conservan el anterior y el nuevo.
+8. **Permisos.** Operario: consulta y clasifica. Supervisor: además corrige causa y duración con motivo (la corrección es un registro nuevo que no reescribe el original) y consulta OEE. Administrador de planta: calendario y velocidades ideales. Consultan OEE: Supervisor, Administrador de planta, Administrador corporativo, Auditor y Analista de producción. Recalculan: el nuevo rol «Analista de producción» y el Administrador corporativo.
+
 ## Fuera de alcance
 
 - Analítica predictiva.
