@@ -78,6 +78,9 @@ COMPANY_LEVEL_PERMS = frozenset(
         "quality.design_plan",
         "quality.approve_plan",
         "quality.manage_sequence_rules",
+        # Sprint 10: el catálogo de causas de paro es de la empresa; paros, calendario, velocidades
+        # ideales y OEE se aplican por planta.
+        "downtime.manage_reasons",
     }
 )
 # Crear empresas no tiene alcance previo: reservado al superusuario.
@@ -296,6 +299,8 @@ ASSIGNABLE_APPS = (
     "execution",
     "inventory",
     "quality",
+    "downtime",
+    "oee",
 )
 
 

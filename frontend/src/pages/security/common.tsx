@@ -38,6 +38,8 @@ export const NO_CAPS: Capabilities = {
   manage_station_types: false, record_consumption: false, approve_consumption: false, view_traceability: false,
   view_quality: false, design_quality_plan: false, approve_quality_plan: false, inspect_quality: false, decide_quality: false,
   override_quality_block: false, manage_sequence_rules: false, record_cleaning: false,
+  view_downtime: false, classify_downtime: false, correct_downtime: false, manage_downtime_reasons: false, manage_calendar: false,
+  view_oee: false, recalculate_oee: false, manage_ideal_rates: false,
 };
 
 export const control =
