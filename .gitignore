@@ -53,3 +53,6 @@ build/
 # Resultados de Playwright (E2E)
 frontend/test-results/
 frontend/playwright-report/
+
+# HMI Lite: base local del nodo
+hmi-lite/data/
