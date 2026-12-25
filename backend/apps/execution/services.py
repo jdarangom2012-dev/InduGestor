@@ -221,13 +221,15 @@ class StartContext:
     at: datetime
 
 
-StartRestriction = Callable[[StartContext], None]
+StartRestriction = Callable[[StartContext], dict[str, Any] | None]
 START_RESTRICTIONS: list[StartRestriction] = []
 
 
 def register_start_restriction(check: StartRestriction) -> None:
     """Agrega una restricción de inicio. Se evalúa dentro de la transacción de ``start-run`` y
-    rechaza levantando ``Conflict``. El Sprint 09 registra aquí las reglas de secuencia."""
+    rechaza levantando ``Conflict``. Si devuelve un diccionario, se guarda en
+    ``snapshot["start_checks"]`` y en el evento de inicio. El Sprint 09 registra aquí las reglas
+    de secuencia."""
     if check not in START_RESTRICTIONS:
         START_RESTRICTIONS.append(check)
 
@@ -656,8 +658,9 @@ def start_run(
         slot = _start_slot(access, plant, data, now)
         line_mode, capacity, planned_cycles, cycles = _cycles(line, order, quantity)
         context = StartContext(order=order, line=line, quantity=quantity, slot=slot, at=now)
+        start_checks: dict[str, Any] = {}
         for check in START_RESTRICTIONS:
-            check(context)
+            start_checks.update(check(context) or {})
         operators = [request.user]
         for user in data.operators:
             _check_operator_user(user, plant_ref)
@@ -720,7 +723,8 @@ def start_run(
             shift_date=slot.day,
             shift_explicit_reason=data.shift_reason.strip() if data.shift else "",
             timezone=plant.timezone,
-            snapshot=_snapshot(order, line, slot, quantity, cycles, operators),
+            snapshot=_snapshot(order, line, slot, quantity, cycles, operators)
+            | ({"start_checks": start_checks} if start_checks else {}),
             current_shift=slot.shift,
             current_shift_date=slot.day,
             started_at=now,
@@ -749,6 +753,7 @@ def start_run(
             line_mode=line_mode,
             planned_cycles=planned_cycles,
             operators=[str(u.public_id) for u in operators],
+            **({"start_checks": start_checks} if start_checks else {}),
         )
         _order_history(
             request,

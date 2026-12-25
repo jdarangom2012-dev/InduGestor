@@ -26,6 +26,7 @@ SCHEMAS: dict[str, frozenset[str]] = {
             "line_mode",
             "planned_cycles",
             "operators",
+            "start_checks",
         }
     ),
     EventType.RUN_PAUSED: frozenset({"reason", "comment", "handover_pending"}),

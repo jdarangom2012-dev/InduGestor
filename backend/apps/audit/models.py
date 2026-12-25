@@ -244,6 +244,30 @@ class AuditEvent(models.Model):
         CONSUMPTION_VALIDATED = "inventory.consumption_validated", "Consumo validado"
         TRACEABILITY_EXPORTED = "inventory.traceability_exported", "Trazabilidad exportada"
         INVENTORY_DENIED = "inventory.denied", "Operación de inventario rechazada"
+        # Sprint 09: calidad en proceso, liberación y reglas de secuencia.
+        QUALITY_CONFIG_CHANGED = "quality.config_changed", "Configuración de calidad modificada"
+        QUALITY_PLAN_CREATED = "quality.plan_created", "Plan de calidad creado"
+        QUALITY_PLAN_UPDATED = "quality.plan_updated", "Plan de calidad modificado"
+        QUALITY_VERSION_SAVED = "quality.version_saved", "Versión de plan de calidad guardada"
+        QUALITY_VERSION_SUBMITTED = "quality.version_submitted", "Plan de calidad enviado"
+        QUALITY_VERSION_APPROVED = "quality.version_approved", "Plan de calidad aprobado"
+        QUALITY_VERSION_RETURNED = "quality.version_returned", "Plan de calidad devuelto"
+        QUALITY_VERSION_OBSOLETED = "quality.version_obsoleted", "Plan de calidad obsoleto"
+        INSPECTION_CREATED = "quality.inspection_created", "Inspección creada"
+        INSPECTION_RESULTS_RECORDED = (
+            "quality.results_recorded",
+            "Resultados de inspección registrados",
+        )
+        INSPECTION_EVIDENCE_ADDED = "quality.evidence_added", "Evidencia de inspección cargada"
+        INSPECTION_COMPLETED = "quality.inspection_completed", "Inspección completada"
+        QUALITY_DECISION_RECORDED = "quality.decision_recorded", "Decisión de calidad registrada"
+        NONCONFORMANCE_OPENED = "quality.nc_opened", "No conformidad abierta"
+        NONCONFORMANCE_TREATED = "quality.nc_treated", "No conformidad en tratamiento"
+        NONCONFORMANCE_CLOSED = "quality.nc_closed", "No conformidad cerrada"
+        SEQUENCE_RULE_CREATED = "quality.rule_created", "Regla de secuencia creada"
+        SEQUENCE_RULE_DEACTIVATED = "quality.rule_deactivated", "Regla de secuencia desactivada"
+        CLEANING_RECORDED = "quality.cleaning_recorded", "Limpieza de línea registrada"
+        QUALITY_DENIED = "quality.denied", "Operación de calidad rechazada"
 
     class Outcome(models.TextChoices):
         SUCCESS = "success", "Éxito"

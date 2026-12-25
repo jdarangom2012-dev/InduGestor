@@ -34,6 +34,8 @@ export type OrderCapabilities = {
 };
 
 export type Order = {
+  /** Solo en la cola por línea (Sprint 09): reglas de secuencia que hoy impedirían iniciar. */
+  sequence_warnings?: { code: string; action: "block" | "require_cleaning"; satisfied: boolean }[];
   id: string;
   company: { id: string; code: string; name: string };
   plant: Ref;

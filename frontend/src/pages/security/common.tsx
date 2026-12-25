@@ -36,6 +36,8 @@ export const NO_CAPS: Capabilities = {
   view_execution: false, operate_line: false, supervise_execution: false, manage_execution_reasons: false, manage_execution_policy: false,
   manage_third_parties: false, view_inventory: false, move_inventory: false, adjust_inventory: false, manage_inventory_locations: false,
   manage_station_types: false, record_consumption: false, approve_consumption: false, view_traceability: false,
+  view_quality: false, design_quality_plan: false, approve_quality_plan: false, inspect_quality: false, decide_quality: false,
+  override_quality_block: false, manage_sequence_rules: false, record_cleaning: false,
 };
 
 export const control =

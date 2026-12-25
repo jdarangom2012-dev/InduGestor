@@ -48,6 +48,7 @@ class UserSerializer(serializers.ModelSerializer[User]):
         from apps.imports.access import ImportsAccess
         from apps.inventory.access import InventoryAccess
         from apps.orders.access import OrdersAccess
+        from apps.quality.access import QualityAccess
         from apps.recipes.access import RecipesAccess
         from apps.security import authz as rules
 
@@ -73,6 +74,8 @@ class UserSerializer(serializers.ModelSerializer[User]):
             **ExecutionAccess.for_user(user).user_capabilities(),
             # Inventario operativo y trazabilidad (Sprint 08).
             **InventoryAccess.for_user(user).user_capabilities(),
+            # Calidad en proceso y liberación (Sprint 09).
+            **QualityAccess.for_user(user).user_capabilities(),
         }
 
 

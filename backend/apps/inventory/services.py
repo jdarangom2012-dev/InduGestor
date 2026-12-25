@@ -474,11 +474,21 @@ def resolve_lot(
         owner=spec.owner,
         expiry_date=spec.expiry_date,
         source_batch=spec.source_batch,
+        status=_initial_status(spec.source_batch),
         created_by=request.user,
         updated_by=request.user,
     )
-    audit(request, Action.LOT_CREATED, lot, code=lot.lot_code)
+    audit(request, Action.LOT_CREATED, lot, code=lot.lot_code, status=lot.status)
     return lot
+
+
+def _initial_status(batch: Batch | None) -> str:
+    """Un lote producido nace con el estado que dicta su decisión de calidad (Sprint 09)."""
+    if batch is None:
+        return LotStatus.AVAILABLE
+    from apps.quality.services import lot_status_for_batch
+
+    return lot_status_for_batch(batch)
 
 
 def set_lot_status(
@@ -492,6 +502,10 @@ def set_lot_status(
         raise InventoryDenied("inventory_lot", "status", lot, company_id=lot.company_id)
     with transaction.atomic():
         lot = InventoryLot.objects.select_for_update().get(pk=lot.pk)
+        if lot.source_batch_id is not None:
+            raise Conflict(
+                "El estado de un lote producido lo decide calidad.", code="quality_controlled"
+            )
         if lot.status == status:
             raise Conflict("El lote ya tiene ese estado.", code="same_status")
         before = lot.status
