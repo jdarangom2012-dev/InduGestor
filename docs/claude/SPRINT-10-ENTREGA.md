@@ -107,7 +107,18 @@ Auditoría: causa creada o modificada, enlace de pausa, paro registrado, termina
 
 ## 7. Comandos y resultados
 
-RESULTADOS_PENDIENTES
+Backend en PostgreSQL 18 (Docker), Python 3.14 y Django 6.1:
+
+- `ruff check .` y `ruff format --check .`: sin observaciones. `manage.py check` sin problemas y `makemigrations --check`: sin cambios.
+- Suite completa en 4 partes paralelas, cada una con su base: **801 pasaron y 3 se omitieron** (las omisiones son las de siempre).
+- Agregadas después de lanzar la suite y corridas aparte: `test_downtime_concurrency.py` (3) y `test_oee.py::test_aggregation_performance`: **4 pasaron**.
+- `tests/test_openapi.py`: 4 pasaron con las rutas nuevas documentadas.
+
+Frontend:
+
+- `tsc --noEmit`: sin errores. `npm run build`: correcto.
+- Vitest: **132 pasaron** (6 nuevas).
+- E2E en Chrome con base propia (`npm run e2e:local`): **31 de 31**. En la primera corrida completa, una prueba de recursos (Sprint 04) se venció por la carga de la suite del backend corriendo a la vez; repetida sola, `assets.spec.ts` pasó 7 de 7. `downtime.spec.ts`: 3 de 3.
 
 ## 8. Riesgos y deuda
 
