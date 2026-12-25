@@ -1,0 +1,22 @@
+# Servicio systemd de HMI Lite. Copiar a /etc/systemd/system/ y ajustar rutas y usuario.
+[Unit]
+Description=InduGestor HMI Lite
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=indugestor
+WorkingDirectory=/opt/indugestor-hmi
+Environment=HMI_DB_PATH=/var/lib/indugestor-hmi/hmi-lite.db
+# Redes de la consola además del propio equipo (CIDR separados por comas):
+# Environment=HMI_ALLOWED_NETWORKS=10.20.0.0/16
+ExecStart=/opt/indugestor-hmi/.venv/bin/python -m indugestor_hmi serve --host 0.0.0.0 --port 8765
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/indugestor-hmi
+
+[Install]
+WantedBy=multi-user.target
