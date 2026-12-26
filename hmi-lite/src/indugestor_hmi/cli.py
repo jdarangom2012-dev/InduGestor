@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--port", type=int, default=int(os.environ.get("HMI_PORT", "8765")))
     create = sub.add_parser("createuser", help="Crea un usuario local")
     create.add_argument("username")
-    create.add_argument("--role", choices=["engineering", "viewer"], default="viewer")
+    create.add_argument("--role", choices=["engineering", "supervisor", "viewer"], default="viewer")
     reset = sub.add_parser("setpassword", help="Cambia la contraseña de un usuario local")
     reset.add_argument("username")
     seed = sub.add_parser("seed-demo", help="Crea el escenario, el dispositivo simulado y 100 tags")
@@ -94,6 +94,9 @@ def main(argv: list[str] | None = None) -> int:
             from .seed import seed_demo
 
             print(seed_demo(store, settings, now))
+            from .seed import seed_hmi
+
+            print(seed_hmi(store, settings, now))
             if args.drivers:
                 from .seed import seed_drivers
 

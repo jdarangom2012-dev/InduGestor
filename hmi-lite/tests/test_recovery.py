@@ -123,7 +123,7 @@ async def test_retencion_de_siete_dias(settings):
 
 
 def test_migra_una_base_del_sprint_11(tmp_path):
-    """Una base v1 (solo simulador) pasa a v3 sin perder dispositivos, tags ni muestras."""
+    """Una base v1 (solo simulador) pasa a v4 sin perder dispositivos, tags, muestras ni usuarios."""
     import sqlite3
 
     import pytest
@@ -138,6 +138,7 @@ def test_migra_una_base_del_sprint_11(tmp_path):
         )
         .replace("    tag_key INTEGER NOT NULL,\n", "")
         .replace("CREATE TABLE IF NOT EXISTS sample_key", "CREATE TABLE IF NOT EXISTS unused_key")
+        .replace(store_module.ROLE_CHECK, "role IN ('engineering', 'viewer')")
     )
     db = sqlite3.connect(path)
     db.executescript(old)
@@ -147,6 +148,15 @@ def test_migra_una_base_del_sprint_11(tmp_path):
         "BEGIN SELECT RAISE(ABORT, 'tag_sample es de solo inserción'); END;"
     )
     db.execute("INSERT INTO schema_version VALUES (1)")
+    db.execute(
+        "INSERT INTO local_user (id, username, password_hash, role, created_at) "
+        "VALUES ('u1', 'ingenieria', 'x', 'engineering', 'x')"
+    )
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute(
+            "INSERT INTO local_user (id, username, password_hash, role, created_at) "
+            "VALUES ('u2', 'jefe', 'x', 'supervisor', 'x')"
+        )
     for seq, tag_id in enumerate(["t1", "t9", "t1"], start=1):
         db.execute(
             "INSERT INTO tag_sample (tag_id, tag_code, value, quality, source_ts, received_ts, "
@@ -170,7 +180,13 @@ def test_migra_una_base_del_sprint_11(tmp_path):
         )
     db.close()
     migrated = store_module.Store(path)
-    assert migrated.scalar("SELECT version FROM schema_version") == 3
+    assert migrated.scalar("SELECT version FROM schema_version") == 4
+    assert migrated.scalar("SELECT role FROM local_user WHERE id = 'u1'") == "engineering"
+    with migrated.tx() as tx:  # v4: existe el rol Supervisor
+        tx.execute(
+            "INSERT INTO local_user (id, username, password_hash, role, created_at) "
+            "VALUES ('u2', 'jefe', 'x', 'supervisor', 'x')"
+        )
     keys = dict(migrated.query("SELECT tag_id, key FROM sample_key")[i].values() for i in range(2))
     assert set(keys) == {"t1", "t9"}
     rows = migrated.query("SELECT tag_id, tag_key, sequence FROM tag_sample ORDER BY id")

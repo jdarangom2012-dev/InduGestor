@@ -1,4 +1,4 @@
-"""Prueba sostenida: 5.000 tags entre Modbus TCP y OPC UA a 1 s, con CPU y memoria medidas.
+"""Prueba sostenida: 5.000 tags entre Modbus TCP y OPC UA a 1 s y 2.000 reglas de alarma.
 
 Presupuesto aprobado (decisión 10): p95 del ciclo < 200 ms, memoria < 300 MB y CPU < 50 % de un
 núcleo. Los servidores simulados corren en otro proceso para no sumar su consumo al del nodo.
@@ -19,16 +19,18 @@ from pathlib import Path
 
 import psutil
 
+from indugestor_hmi.api import value_out
 from indugestor_hmi.clock import SystemClock
 from indugestor_hmi.metrics import percentile
 from indugestor_hmi.runtime import Runtime
 from indugestor_hmi.services import Ctx, bulk_create_tags, create_device
 from indugestor_hmi.simservers import HR_DYNAMIC, OPCUA_NAMESPACE
-from indugestor_hmi.store import Store, new_id
+from indugestor_hmi.store import Store, iso, new_id
 
 DEVICES_PER_PROTOCOL = 5
 TAGS_PER_DEVICE = 500
 SECONDS = int(os.environ.get("HMI_LOAD_SECONDS", "60"))
+RULES = 2000
 WARMUP_S = 8
 
 
@@ -126,17 +128,51 @@ async def test_carga_sostenida_modbus_y_opcua(settings):
                     "poll_interval_ms": 1000,
                 },
             )
+        # Sprint 13: 2.000 reglas de alarma evaluadas con cada lectura (mitad altas sobre Modbus,
+        # mitad bajas sobre OPC UA), escritas directo para no recargar el motor 2.000 veces.
+        stamp = iso(clock.now())
+        with runtime.store.tx() as db:
+            tag_rows = db.execute("SELECT id, code FROM tag ORDER BY code").fetchall()
+            modbus_tags = [r for r in tag_rows if r["code"].startswith("M")][: RULES // 2]
+            opc_tags = [r for r in tag_rows if r["code"].startswith("U")][: RULES // 2]
+            rows = [
+                (new_id(), f"AH-{r['code']}", r["id"], "high", "500", "10", 0, "high", "Alta")
+                for r in modbus_tags
+            ] + [
+                (new_id(), f"AL-{r['code']}", r["id"], "low", "50", "1", 2, "medium", "Baja")
+                for r in opc_tags
+            ]
+            db.executemany(
+                "INSERT INTO alarm_rule (id, code, tag_id, kind, threshold, hysteresis, delay_s, "
+                "severity, message, created_at, updated_at) "
+                f"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '{stamp}', '{stamp}')",
+                rows,
+            )
         process = psutil.Process()
         await runtime.start()
+        assert len(runtime.alarms.states) == RULES
         await asyncio.sleep(WARMUP_S)
         for group in runtime.engine.groups.values():
             group.metrics.durations.clear()
             group.metrics.overruns = 0
         cpu_start, wall_start = process.cpu_times(), time.monotonic()
         peak_rss = 0
+        screen_tags = list(runtime.cache.tags)[:100]
+        live_ms: list[float] = []
         for _ in range(SECONDS):
             await asyncio.sleep(1)
             peak_rss = max(peak_rss, process.memory_info().rss)
+            # Lo que el canal en vivo arma cada segundo para una pantalla de 100 widgets.
+            started = time.perf_counter()
+            ctx.now = clock.now()
+            json.dumps(
+                {
+                    "values": [value_out(ctx, t) for t in screen_tags],
+                    "alarms": runtime.alarms.snapshot(),
+                },
+                default=str,
+            )
+            live_ms.append((time.perf_counter() - started) * 1000)
         cpu_end, wall = process.cpu_times(), time.monotonic() - wall_start
         cpu = (cpu_end.user + cpu_end.system - cpu_start.user - cpu_start.system) / wall
         durations = [d for g in runtime.engine.groups.values() for d in g.metrics.durations]
@@ -151,6 +187,8 @@ async def test_carga_sostenida_modbus_y_opcua(settings):
             for d in runtime.engine.devices
             if runtime.engine.devices[d].config.driver == "modbus_tcp"
         )
+        alarm_summary = runtime.alarms.summary()
+        alarm_events = runtime.store.scalar("SELECT count(*) FROM alarm_event")
         await runtime.stop()
         report = {
             "seconds": SECONDS,
@@ -164,6 +202,10 @@ async def test_carga_sostenida_modbus_y_opcua(settings):
             "peak_rss_mb": round(peak_rss / 2**20, 1),
             "qualities": counts,
             "modbus_requests": modbus_requests,
+            "alarm_rules": RULES,
+            "alarms": alarm_summary,
+            "alarm_events": alarm_events,
+            "live_100_widgets_p95_ms": round(percentile(live_ms, 0.95), 1),
         }
         print("CARGA", json.dumps(report))
         assert counts["good"] == 2 * load, counts
@@ -171,6 +213,8 @@ async def test_carga_sostenida_modbus_y_opcua(settings):
         assert overruns == 0
         assert report["peak_rss_mb"] < 300
         assert cpu < 0.5
+        assert alarm_summary["not_evaluable"] == 0
+        assert report["live_100_widgets_p95_ms"] < 100
     finally:
         for server, log in servers:
             server.terminate()

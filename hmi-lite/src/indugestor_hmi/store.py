@@ -13,7 +13,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
+ROLE_CHECK = "role IN ('engineering', 'supervisor', 'viewer')"
 DRIVER_CHECK = "driver IN ('simulator', 'modbus_tcp', 'opcua')"
 
 # Índices y disparador de muestras: se crean después de migrar, porque una base anterior a la
@@ -24,6 +25,11 @@ CREATE INDEX IF NOT EXISTS sample_received ON tag_sample (received_ts);
 CREATE TRIGGER IF NOT EXISTS sample_no_update BEFORE UPDATE ON tag_sample
 BEGIN SELECT RAISE(ABORT, 'tag_sample es de solo inserción'); END;
 """
+
+ALARM_EVENT_INSERT = (
+    "INSERT INTO alarm_event (rule_id, rule_code, tag_code, kind, state_after, severity, message, "
+    "value, actor, comment, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
 
 SAMPLE_COLUMNS = (
     "id, tag_id, tag_key, tag_code, value, quality, reason, source_ts, received_ts, sequence"
@@ -134,11 +140,99 @@ WHEN NEW.idempotency_id <> OLD.idempotency_id OR NEW.type <> OLD.type
     OR NEW.payload <> OLD.payload OR NEW.created_at <> OLD.created_at
 BEGIN SELECT RAISE(ABORT, 'el evento de la cola no cambia'); END;
 
+-- Pantallas HMI: una fila por pantalla y versiones numeradas con el layout en JSON.
+CREATE TABLE IF NOT EXISTS hmi_screen (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 64),
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+    description TEXT CHECK (description IS NULL OR length(description) <= 500),
+    row_version INTEGER NOT NULL DEFAULT 1 CHECK (row_version >= 1),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS screen_code ON hmi_screen (lower(code));
+
+CREATE TABLE IF NOT EXISTS hmi_screen_version (
+    id TEXT PRIMARY KEY,
+    screen_id TEXT NOT NULL REFERENCES hmi_screen (id) ON DELETE CASCADE,
+    number INTEGER NOT NULL CHECK (number >= 1),
+    state TEXT NOT NULL CHECK (state IN ('draft', 'published', 'retired')),
+    layout TEXT NOT NULL CHECK (json_valid(layout) AND json_type(layout) = 'object'),
+    based_on INTEGER,
+    created_at TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    published_at TEXT,
+    published_by TEXT,
+    retired_at TEXT,
+    UNIQUE (screen_id, number),
+    CHECK (state = 'draft' OR (published_at IS NOT NULL AND published_by IS NOT NULL))
+);
+-- A lo sumo un borrador y una versión publicada por pantalla.
+CREATE UNIQUE INDEX IF NOT EXISTS screen_one_draft
+    ON hmi_screen_version (screen_id) WHERE state = 'draft';
+CREATE UNIQUE INDEX IF NOT EXISTS screen_one_published
+    ON hmi_screen_version (screen_id) WHERE state = 'published';
+-- Publicada y retirada son inmutables: solo se permite publicada -> retirada.
+CREATE TRIGGER IF NOT EXISTS screen_version_immutable BEFORE UPDATE ON hmi_screen_version
+WHEN OLD.state <> 'draft' AND (
+    NEW.layout <> OLD.layout OR NEW.number <> OLD.number OR NEW.screen_id <> OLD.screen_id
+    OR NEW.published_at IS NOT OLD.published_at OR NEW.published_by IS NOT OLD.published_by
+    OR OLD.state = 'retired' OR NEW.state <> 'retired')
+BEGIN SELECT RAISE(ABORT, 'una versión publicada o retirada no cambia'); END;
+CREATE TRIGGER IF NOT EXISTS screen_version_no_delete BEFORE DELETE ON hmi_screen_version
+WHEN OLD.state <> 'draft'
+    AND EXISTS (SELECT 1 FROM hmi_screen WHERE id = OLD.screen_id)
+BEGIN SELECT RAISE(ABORT, 'una versión publicada o retirada no se borra'); END;
+
+-- Reglas de alarma sobre un tag del nodo.
+CREATE TABLE IF NOT EXISTS alarm_rule (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 64),
+    tag_id TEXT NOT NULL REFERENCES tag (id) ON DELETE RESTRICT,
+    kind TEXT NOT NULL CHECK (kind IN ('high', 'low', 'digital')),
+    threshold TEXT NOT NULL,
+    hysteresis TEXT NOT NULL DEFAULT '0',
+    delay_s INTEGER NOT NULL DEFAULT 0 CHECK (delay_s BETWEEN 0 AND 3600),
+    severity TEXT NOT NULL CHECK (severity IN ('critical', 'high', 'medium', 'low')),
+    message TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 200),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    row_version INTEGER NOT NULL DEFAULT 1 CHECK (row_version >= 1),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK (CAST(hysteresis AS REAL) >= 0),
+    CHECK (kind <> 'digital' OR threshold IN ('true', 'false')),
+    CHECK (kind <> 'digital' OR hysteresis = '0')
+);
+CREATE UNIQUE INDEX IF NOT EXISTS alarm_rule_code ON alarm_rule (lower(code));
+CREATE INDEX IF NOT EXISTS alarm_rule_tag ON alarm_rule (tag_id);
+
+-- Eventos de alarma: solo inserción; se purgan por retención (90 días).
+CREATE TABLE IF NOT EXISTS alarm_event (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    rule_id TEXT NOT NULL,
+    rule_code TEXT NOT NULL,
+    tag_code TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('activated', 'acknowledged', 'returned', 'disabled')),
+    state_after TEXT NOT NULL
+        CHECK (state_after IN ('active_unack', 'active_ack', 'returned_unack', 'normal')),
+    severity TEXT NOT NULL CHECK (severity IN ('critical', 'high', 'medium', 'low')),
+    message TEXT NOT NULL,
+    value TEXT,
+    actor TEXT,
+    comment TEXT CHECK (comment IS NULL OR length(comment) <= 500),
+    at TEXT NOT NULL,
+    CHECK (kind <> 'acknowledged' OR (actor IS NOT NULL AND length(comment) >= 3))
+);
+CREATE INDEX IF NOT EXISTS alarm_event_rule ON alarm_event (rule_id, id);
+CREATE INDEX IF NOT EXISTS alarm_event_at ON alarm_event (at);
+CREATE TRIGGER IF NOT EXISTS alarm_event_no_update BEFORE UPDATE ON alarm_event
+BEGIN SELECT RAISE(ABORT, 'los eventos de alarma son de solo inserción'); END;
+
 CREATE TABLE IF NOT EXISTS local_user (
     id TEXT PRIMARY KEY,
     username TEXT NOT NULL CHECK (length(username) BETWEEN 3 AND 64),
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('engineering', 'viewer')),
+    role TEXT NOT NULL CHECK (role IN ('engineering', 'supervisor', 'viewer')),
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
     created_at TEXT NOT NULL
 );
@@ -293,6 +387,31 @@ class Store:
                 db.execute("DROP TABLE tag_sample")
                 db.execute("ALTER TABLE tag_sample_v3 RENAME TO tag_sample")
                 db.execute("UPDATE schema_version SET version = 3")
+            version = 3
+        if version == 3:
+            # v4: rol local Supervisor (Sprint 13). Las tablas de pantallas y alarmas son nuevas
+            # y ya las creó el esquema; solo hay que reconstruir local_user por su CHECK.
+            sql = self.scalar("SELECT sql FROM sqlite_master WHERE name = 'local_user'")
+            new_sql = sql.replace("role IN ('engineering', 'viewer')", ROLE_CHECK).replace(
+                "CREATE TABLE local_user", "CREATE TABLE local_user_v4", 1
+            )
+            with self._lock:
+                self._db.execute("PRAGMA foreign_keys=OFF")
+                try:
+                    with self.tx() as db:
+                        db.execute(new_sql)
+                        db.execute("INSERT INTO local_user_v4 SELECT * FROM local_user")
+                        db.execute("DROP TABLE local_user")
+                        db.execute("ALTER TABLE local_user_v4 RENAME TO local_user")
+                        db.execute(
+                            "CREATE UNIQUE INDEX IF NOT EXISTS user_username "
+                            "ON local_user (lower(username))"
+                        )
+                        if db.execute("PRAGMA foreign_key_check").fetchall():
+                            raise RuntimeError("La migración dejó referencias rotas.")
+                        db.execute("UPDATE schema_version SET version = 4")
+                finally:
+                    self._db.execute("PRAGMA foreign_keys=ON")
 
     def close(self) -> None:
         with self._lock:
@@ -358,9 +477,11 @@ class Store:
     def max_sequence(self) -> int:
         return int(self.scalar("SELECT coalesce(max(sequence), 0) FROM tag_sample") or 0)
 
-    def write_batch(self, samples: list[tuple], events: list[tuple]) -> None:
-        """Escribe muestras y eventos de un ciclo en una sola transacción."""
-        if not samples and not events:
+    def write_batch(
+        self, samples: list[tuple], events: list[tuple], alarm_events: list[tuple] = ()
+    ) -> None:
+        """Escribe muestras, eventos y eventos de alarma de un ciclo en una sola transacción."""
+        if not samples and not events and not alarm_events:
             return
         with self.tx() as db:
             if samples:
@@ -384,11 +505,27 @@ class Store:
                     "updated_at) VALUES (?, ?, ?, ?, ?)",
                     events,
                 )
+            if alarm_events:
+                db.executemany(ALARM_EVENT_INSERT, alarm_events)
 
     def last_samples(self) -> list[dict[str, Any]]:
         return self.query(
             "SELECT * FROM tag_sample WHERE id IN (SELECT max(id) FROM tag_sample GROUP BY tag_key)"
         )
+
+    def load_alarms(self) -> tuple[list[dict], dict[str, dict]]:
+        """Reglas y, por regla, su último evento (para restaurar el estado al arrancar)."""
+        rules = self.query("SELECT * FROM alarm_rule")
+        last = self.query(
+            "SELECT e.rule_id, e.state_after, e.at FROM alarm_event e "
+            "JOIN (SELECT rule_id, max(id) AS id FROM alarm_event GROUP BY rule_id) m "
+            "ON m.id = e.id"
+        )
+        return rules, {row["rule_id"]: row for row in last}
+
+    def purge_alarm_events(self, before: datetime) -> int:
+        with self.tx() as db:
+            return db.execute("DELETE FROM alarm_event WHERE at < ?", (iso(before),)).rowcount
 
     def purge_samples(self, before: datetime) -> int:
         with self.tx() as db:

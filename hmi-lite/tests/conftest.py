@@ -33,6 +33,7 @@ def make_users(settings: Settings, clock: ManualClock) -> None:
     store = Store(settings.db_path)
     create_user(store, "ingenieria", PASSWORD, "engineering", clock.now())
     create_user(store, "consulta", PASSWORD, "viewer", clock.now())
+    create_user(store, "supervisor", PASSWORD, "supervisor", clock.now())
     store.close()
 
 
@@ -67,3 +68,8 @@ def eng(app) -> Iterator[TestClient]:
 def view(app, eng) -> TestClient:
     # Sin «with»: la app ya está en marcha por ``eng``; este cliente solo tiene otra sesión.
     return login(TestClient(app, client=LOCAL), "consulta")
+
+
+@pytest.fixture
+def sup(app, eng) -> TestClient:
+    return login(TestClient(app, client=LOCAL), "supervisor")

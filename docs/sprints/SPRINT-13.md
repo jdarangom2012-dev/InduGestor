@@ -89,6 +89,19 @@ Añadir pruebas unitarias, integración, contrato, permisos negativos, regresió
 - Activar alarmas simuladas, reconocer y normalizar.
 - Cambiar versión y hacer rollback.
 
+## Decisiones de producto (aprobadas por Juan, 2026-12-26)
+
+1. **Alcance.** Pantallas, alarmas y tendencias viven en el nodo HMI Lite y se ven en su consola local. Nada se envía al MES todavía (Sprint 14). No hay widgets de escritura.
+2. **Roles locales.** Se agrega el rol Supervisor. Ingeniería diseña, publica, vuelve a una versión anterior y reconoce alarmas. Supervisor opera, reconoce alarmas y ve el histórico. Consulta opera y ve el histórico.
+3. **Cuadrícula.** 24 columnas pensadas para 1366×768; cada widget con posición y tamaño en celdas y un orden de capas simple; máximo 200 widgets por pantalla. Sin código ni JavaScript del usuario.
+4. **Widgets y estilo.** Texto, valor, indicador, estado, barra, tanque, motor, bomba, válvula, imagen, tendencia y alarma. Colores solo del sistema visual aprobado. La imagen se elige de una biblioteca fija de pictogramas incluida en el producto; no se suben archivos. Cada widget acepta solo tags de tipo compatible.
+5. **Versiones.** Un borrador y versiones numeradas por pantalla. La versión publicada es inmutable; cambiarla crea un borrador. Volver atrás publica una copia de una versión anterior como versión nueva. Una sola versión publicada por pantalla; todo auditado.
+6. **Visibilidad limitada.** Un widget se muestra u oculta solo según un tag sí/no; sin fórmulas.
+7. **Alarmas.** Alta, baja y digital; retardo de 0 a 3.600 s; histéresis contra alarmas intermitentes; severidades crítica, alta, media y baja con icono y texto. Estados: activa sin reconocer, activa reconocida, normalizada sin reconocer y normal. Reconocer exige comentario y no borra la alarma; volver a la normalidad es un evento aparte. Con calidad mala la alarma no se evalúa y lo indica. Eventos inmutables, retenidos 90 días.
+8. **Tendencias.** Desde las muestras del nodo, hasta 8 tags y hasta los 7 días de retención; máximo 1.000 puntos por tag conservando mínimo, máximo y promedio de cada tramo.
+9. **Tiempo real.** Valores y alarmas por el canal en vivo (SSE) del Sprint 11. Si se corta, el navegador reintenta solo, muestra «Desconectado» y marca los valores como viejos hasta reconectar.
+10. **Calidad y rendimiento.** Teclado y táctil, objetivos de al menos 44 px, contraste AA. Una pantalla de 100 widgets se actualiza cada segundo. 2.000 reglas de alarma con 5.000 tags dentro del presupuesto del Sprint 12.
+
 ## Fuera de alcance
 
 - Editor vectorial libre o SCADA completo.

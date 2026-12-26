@@ -1,6 +1,6 @@
 # InduGestor HMI Lite
 
-Servicio edge en Python que se instala cerca de los equipos: lee tags en ciclos, conserva el último valor y una cola local aunque el MES esté desconectado, y ofrece una consola local. Arquitectura en [ADR-0006](../docs/ADR/0006-hmi-lite-almacenamiento-local.md) y [ADR-0007](../docs/ADR/0007-hmi-lite-contrato-de-drivers.md); alcance en [SPRINT-11](../docs/sprints/SPRINT-11.md) y [SPRINT-12](../docs/sprints/SPRINT-12.md).
+Servicio edge en Python que se instala cerca de los equipos: lee tags en ciclos, conserva el último valor y una cola local aunque el MES esté desconectado, y ofrece una consola local. Arquitectura en [ADR-0006](../docs/ADR/0006-hmi-lite-almacenamiento-local.md), [ADR-0007](../docs/ADR/0007-hmi-lite-contrato-de-drivers.md) y [ADR-0008](../docs/ADR/0008-hmi-lite-pantallas-y-alarmas.md); alcance en [SPRINT-11](../docs/sprints/SPRINT-11.md), [SPRINT-12](../docs/sprints/SPRINT-12.md) y [SPRINT-13](../docs/sprints/SPRINT-13.md).
 
 Drivers: **simulador**, **Modbus TCP** y **OPC UA**, todos de solo lectura. No se escribe en ningún equipo y nada se envía al MES. La [matriz de compatibilidad](../docs/HMI-LITE-COMPATIBILIDAD.md) declara solo lo probado contra servidores simulados.
 
@@ -17,14 +17,21 @@ cd console; npm ci; npm run build; cd ..
 ```powershell
 $env:HMI_DB_PATH = "data\hmi-lite.db"
 .venv\Scripts\python.exe -m indugestor_hmi createuser ingenieria --role engineering   # pide la contraseña
-.venv\Scripts\python.exe -m indugestor_hmi seed-demo      # escenario DEMO, SIM-01 y 100 tags ficticios
+.venv\Scripts\python.exe -m indugestor_hmi seed-demo      # escenario DEMO, SIM-01, 100 tags, pantalla PLANTA-01 y 4 alarmas
 .venv\Scripts\python.exe -m indugestor_hmi serve          # http://127.0.0.1:8765
 ```
 
 - La contraseña se pide en consola o se toma de `HMI_NEW_PASSWORD`; nunca va como argumento ni en Git.
-- Roles locales: `engineering` (configura) y `viewer` (consulta).
+- Roles locales: `engineering` (configura, diseña pantallas y reglas), `supervisor` (opera y reconoce alarmas) y `viewer` (consulta).
 - `HMI_ALLOWED_NETWORKS` agrega redes (CIDR) además del propio equipo; desde otras redes todo responde 403.
 - `HMI_RETENTION_DAYS` (7 por defecto) fija cuántos días se guardan las muestras.
+
+## Pantallas, alarmas y tendencias
+
+- **Pantallas** (`/pantallas`): Ingeniería arma la pantalla sobre una cuadrícula de 24 columnas con 12 widgets (texto, valor, indicador, estado, barra, tanque, motor, bomba, válvula, imagen, tendencia y alarmas). Se mueven con el mouse, el dedo o las flechas (Mayús + flechas cambia el tamaño). Se guarda un borrador, se publica y se puede volver a una versión anterior; la versión publicada no se edita.
+- **Operación** (`/operacion`): la pantalla publicada con valores en vivo. Si se corta la conexión aparece «Desconectado» y los valores se marcan viejos.
+- **Alarmas** (`/alarmas`): activas, historial de 90 días y reglas (alta, baja o digital, con retardo e histéresis). Reconocer pide un comentario.
+- **Tendencias** (`/tendencias`): hasta 8 tags numéricos y hasta 7 días, con mínimo, máximo y promedio por tramo.
 
 ## Drivers Modbus TCP y OPC UA
 

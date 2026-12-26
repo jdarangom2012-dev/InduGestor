@@ -1,14 +1,18 @@
-import { Activity, BadgeCheck, Cpu, FileUp, Gauge, ListChecks, LogOut, Network, Stethoscope, Tags, Waves } from "lucide-react";
+import { Activity, BadgeCheck, BellRing, Cpu, FileUp, Gauge, LayoutDashboard, LineChart, ListChecks, LogOut, MonitorPlay, Network, Stethoscope, Tags, Waves } from "lucide-react";
 import { createContext, useContext, useEffect, useState, type FormEvent } from "react";
 import { ApiError, api, setCsrf, type Me } from "./api";
+import { Alarms } from "./pages/Alarms";
 import { Compatibility } from "./pages/Compatibility";
 import { Devices } from "./pages/Devices";
 import { Diagnostics } from "./pages/Diagnostics";
 import { Health } from "./pages/Health";
 import { ImportPage } from "./pages/Import";
+import { Operate } from "./pages/Operate";
 import { Queue } from "./pages/Queue";
+import { Screens } from "./pages/Screens";
 import { Simulator } from "./pages/Simulator";
 import { TagsPage } from "./pages/Tags";
+import { Trends } from "./pages/Trends";
 import { Values } from "./pages/Values";
 import { Button, Field, inputClass, navigate, useLocation } from "./ui";
 
@@ -17,6 +21,10 @@ export const useSession = () => useContext(SessionContext)!;
 
 const NAV = [
   { path: "/", label: "Salud", icon: Gauge, page: Health },
+  { path: "/operacion", label: "Operación", icon: MonitorPlay, page: Operate },
+  { path: "/alarmas", label: "Alarmas", icon: BellRing, page: Alarms },
+  { path: "/tendencias", label: "Tendencias", icon: LineChart, page: Trends },
+  { path: "/pantallas", label: "Pantallas", icon: LayoutDashboard, page: Screens },
   { path: "/dispositivos", label: "Dispositivos", icon: Cpu, page: Devices },
   { path: "/tags", label: "Tags", icon: Tags, page: TagsPage },
   { path: "/importar", label: "Importar tags", icon: FileUp, page: ImportPage },

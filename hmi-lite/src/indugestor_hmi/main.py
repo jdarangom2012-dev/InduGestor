@@ -17,6 +17,7 @@ from . import __version__, errors
 from .api import router
 from .clock import Clock, SystemClock
 from .config import Settings
+from .hmi_api import router as hmi_router
 from .metrics import render_prometheus
 from .runtime import Runtime
 from .security import LoginThrottle
@@ -128,6 +129,7 @@ def create_app(
         )
 
     app.include_router(router)
+    app.include_router(hmi_router)
     _mount_console(app, settings.console_dir)
     return app
 
