@@ -849,9 +849,10 @@ def _parse_import(fmt: str, content: str) -> list[dict[str, Any]]:
         if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
             raise Invalid({"content": ["El JSON debe ser una lista de objetos."]})
     else:
-        sample = content[:2048]
-        delimiter = ";" if sample.count(";") > sample.count(",") else ","
-        reader = csv.DictReader(io.StringIO(content), delimiter=delimiter)
+        # El separador sale del encabezado: una dirección OPC UA lleva «;» en sus datos.
+        header = content.lstrip("\ufeff").splitlines()[0] if content.strip() else ""
+        delimiter = ";" if header.count(";") > header.count(",") else ","
+        reader = csv.DictReader(io.StringIO(content.lstrip("\ufeff")), delimiter=delimiter)
         rows = [
             {k.strip(): (v.strip() if isinstance(v, str) else v) for k, v in r.items() if k}
             for r in reader

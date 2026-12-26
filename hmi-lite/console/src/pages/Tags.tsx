@@ -4,7 +4,11 @@ import { useSession } from "../App";
 import { ApiError, api, type Device, type Page, type Tag } from "../api";
 import { Button, Card, Confirm, Field, Modal, PageHeader, Pager, StateView, Table, inputClass, useParams, useQuery } from "../ui";
 
-const PATTERN_HINT = "Patrón del simulador: const(value=5), ramp(min=0, max=100, period=60), sine(offset=50, amplitude=10, period=30), pulse(low=0, high=1, period=10, width=2), random(min=0, max=10, step=1) o fault(every=60, duration=10, value=0).";
+const ADDRESS_HINT: Record<string, string> = {
+  simulator: "Patrón del simulador: const(value=5), ramp(min=0, max=100, period=60), sine(offset=50, amplitude=10, period=30), pulse(low=0, high=1, period=10, width=2), random(min=0, max=10, step=1) o fault(every=60, duration=10, value=0).",
+  modbus_tcp: "Modbus: área:posición[:tipo[:registros]][:orden]. Ejemplos: hr:100:float32, hr:6:float32:CDAB, co:5, hr:200:string:8.",
+  opcua: "OPC UA: NodeId como ns=2;s=Linea1.Temperatura, ns=2;i=1001 o nsu=urn:planta;s=Temp.",
+};
 
 export function TagsPage() {
   const me = useSession();
@@ -142,7 +146,7 @@ function TagDialog({ tag, devices, onClose, onSaved }: { tag: Tag | null; device
             </select>
           )}
         </Field>
-        <div className="sm:col-span-2">{text("address", "Dirección", PATTERN_HINT)}</div>
+        <div className="sm:col-span-2">{text("address", "Dirección", ADDRESS_HINT[devices.find((d) => d.id === form.device_id)?.driver ?? "simulator"])}</div>
         {text("poll_interval_ms", "Intervalo de lectura (ms)", "De 100 ms a 1 hora.", "number")}
         {text("unit", "Unidad")}
         {text("scale", "Escala")}
@@ -181,7 +185,7 @@ function BulkDialog({ devices, onClose, onSaved }: { devices: Device[]; onClose:
         <Field label="Cantidad" hint="Hasta 1000 por alta.">{(id) => <input id={id} type="number" className={inputClass} value={form.count} onChange={set("count")} />}</Field>
         <Field label="Intervalo (ms)">{(id) => <input id={id} type="number" className={inputClass} value={form.poll_interval_ms} onChange={set("poll_interval_ms")} />}</Field>
         <div className="sm:col-span-2">
-          <Field label="Plantilla de dirección" hint="{n} se reemplaza por el número del tag.">{(id) => <input id={id} className={inputClass} value={form.address_template} onChange={set("address_template")} />}</Field>
+          <Field label="Plantilla de dirección" hint={`{n} se reemplaza por el número del tag. ${ADDRESS_HINT[devices.find((d) => d.id === form.device_id)?.driver ?? "simulator"]}`}>{(id) => <input id={id} className={inputClass} value={form.address_template} onChange={set("address_template")} />}</Field>
         </div>
         <Field label="Unidad">{(id) => <input id={id} className={inputClass} value={form.unit} onChange={set("unit")} />}</Field>
       </div>

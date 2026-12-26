@@ -765,7 +765,7 @@ async def samples(request: Request, ctx: View) -> dict:
         raise ApiError(
             400, "validation_error", "Revisa los datos enviados.", {"limit": ["Entre 1 y 5000."]}
         )
-    where, args = ["tag_id = ?"], [query["tag"]]
+    where, args = ["tag_key = (SELECT key FROM sample_key WHERE tag_id = ?)"], [query["tag"]]
     if start:
         where.append("source_ts >= ?")
         args.append(iso(start))

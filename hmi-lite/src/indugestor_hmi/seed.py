@@ -117,9 +117,16 @@ def seed_drivers(
             "endpoint_profile": {"host": "127.0.0.1", "port": modbus_port, "unit_id": 1},
         },
     )
-    import_tags(
-        ctx,
-        {"device_id": plc["id"], "format": "csv", "content": DRIVER_CSV_MODBUS, "dry_run": False},
+    _check(
+        import_tags(
+            ctx,
+            {
+                "device_id": plc["id"],
+                "format": "csv",
+                "content": DRIVER_CSV_MODBUS,
+                "dry_run": False,
+            },
+        )
     )
     opc = create_device(
         ctx,
@@ -138,12 +145,19 @@ def seed_drivers(
         ("OPC-PRES", "Presión", "Presion", "float", "bar"),
     ]
     content = "code;name;address;data_type;unit\n" + "".join(
-        f"{code};{name};nsu=urn:indugestor:sim;s=Linea1.{node};{kind};{unit}\n"
+        f'{code};{name};"nsu=urn:indugestor:sim;s=Linea1.{node}";{kind};{unit}\n'
         for code, name, node, kind, unit in rows
     )
-    import_tags(
-        ctx, {"device_id": opc["id"], "format": "csv", "content": content, "dry_run": False}
+    _check(
+        import_tags(
+            ctx, {"device_id": opc["id"], "format": "csv", "content": content, "dry_run": False}
+        )
     )
     return (
         "Equipos de demostración creados: PLC-SIM (Modbus TCP, 7 tags) y OPC-SIM (OPC UA, 5 tags)."
     )
+
+
+def _check(result: dict) -> None:
+    if not result["imported"]:
+        raise ValueError(f"No se pudieron crear los tags de demostración: {result['errors']}")

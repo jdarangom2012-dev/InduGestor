@@ -178,6 +178,13 @@ def test_explorar_opcua_y_aceptar_certificado(eng, view, opcua, modbus):
         json={"row_version": trust.json()["row_version"], "sha256": "xyz"},
     )
     assert invalid.status_code == 400
+    denied = view.post(
+        f"{API}/devices/{device['id']}/trust-certificate",
+        json={"row_version": trust.json()["row_version"], "sha256": "b" * 64},
+    )
+    assert denied.status_code == 403
+    # Consulta intentó explorar y aceptar el certificado: ambos quedan auditados como denegados.
+    assert len(audit_rows(eng, result="denied")) == 2
 
 
 def test_diagnostico_del_dispositivo(eng, view, modbus):
@@ -189,3 +196,41 @@ def test_diagnostico_del_dispositivo(eng, view, modbus):
     assert set(data["qualities"]) == {"good", "uncertain", "bad", "stale", "no_data"}
     assert {"state", "latency_ms", "events", "groups", "driver"} <= set(data)
     assert view.get(f"{API}/devices/nada/diagnostics").status_code == 404
+
+
+def test_importar_opcua_en_csv_con_punto_y_coma_y_coma(eng, opcua):
+    device = make_device(
+        eng, "OPC-02", driver="opcua", endpoint_profile={"endpoint": opcua.endpoint}
+    )
+    quoted = 'code;name;address;data_type\nT1;T;"ns=2;s=Linea1.Temperatura";float\n'
+    comma = "code,name,address,data_type\nT2,T,ns=2;s=Linea1.Encendido,bool\n"
+    for content in (quoted, comma):
+        result = eng.post(
+            f"{API}/tags/import",
+            json={"device_id": device["id"], "content": content, "dry_run": False},
+        ).json()
+        assert result["imported"] == 1, result
+    addresses = {t["address"] for t in eng.get(f"{API}/tags").json()["results"]}
+    assert addresses == {"ns=2;s=Linea1.Temperatura", "ns=2;s=Linea1.Encendido"}
+
+
+def test_datos_de_demostracion_con_drivers(settings, clock):
+    from datetime import UTC, datetime
+
+    from indugestor_hmi.seed import seed_demo, seed_drivers
+    from indugestor_hmi.store import Store
+
+    store = Store(settings.db_path)
+    now = datetime.now(UTC)
+    seed_demo(store, settings, now)
+    assert "PLC-SIM" in seed_drivers(store, settings, now)
+    counts = dict(
+        store.query(
+            "SELECT d.code, count(t.id) AS n FROM device d LEFT JOIN tag t "
+            "ON t.device_id = d.id GROUP BY d.code"
+        )[i].values()
+        for i in range(3)
+    )
+    assert counts == {"OPC-SIM": 5, "PLC-SIM": 7, "SIM-01": 100}
+    assert "ya existen" in seed_drivers(store, settings, now)
+    store.close()

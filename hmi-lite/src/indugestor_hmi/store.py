@@ -13,8 +13,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 DRIVER_CHECK = "driver IN ('simulator', 'modbus_tcp', 'opcua')"
+
+# Índices y disparador de muestras: se crean después de migrar, porque una base anterior a la
+# v3 no tiene la columna tag_key.
+SAMPLE_DDL = """
+CREATE INDEX IF NOT EXISTS sample_tag_key ON tag_sample (tag_key, source_ts);
+CREATE INDEX IF NOT EXISTS sample_received ON tag_sample (received_ts);
+CREATE TRIGGER IF NOT EXISTS sample_no_update BEFORE UPDATE ON tag_sample
+BEGIN SELECT RAISE(ABORT, 'tag_sample es de solo inserción'); END;
+"""
+
+SAMPLE_COLUMNS = (
+    "id, tag_id, tag_key, tag_code, value, quality, reason, source_ts, received_ts, sequence"
+)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);
@@ -83,10 +96,17 @@ CREATE TABLE IF NOT EXISTS tag (
 CREATE UNIQUE INDEX IF NOT EXISTS tag_code ON tag (lower(code));
 CREATE INDEX IF NOT EXISTS tag_device ON tag (device_id);
 
+-- Clave entera por tag para el índice de muestras (nunca se reutiliza, aunque se borre el tag).
+CREATE TABLE IF NOT EXISTS sample_key (
+    key INTEGER PRIMARY KEY AUTOINCREMENT,
+    tag_id TEXT NOT NULL UNIQUE
+);
+
 -- Muestras: solo inserción y purga por retención. Guardan el código del tag por si se borra.
 CREATE TABLE IF NOT EXISTS tag_sample (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     tag_id TEXT NOT NULL,
+    tag_key INTEGER NOT NULL,
     tag_code TEXT NOT NULL,
     value TEXT,
     quality TEXT NOT NULL CHECK (quality IN ('good', 'uncertain', 'bad', 'stale')),
@@ -95,10 +115,6 @@ CREATE TABLE IF NOT EXISTS tag_sample (
     received_ts TEXT NOT NULL,
     sequence INTEGER NOT NULL UNIQUE
 );
-CREATE INDEX IF NOT EXISTS sample_tag_ts ON tag_sample (tag_id, source_ts);
-CREATE INDEX IF NOT EXISTS sample_received ON tag_sample (received_ts);
-CREATE TRIGGER IF NOT EXISTS sample_no_update BEFORE UPDATE ON tag_sample
-BEGIN SELECT RAISE(ABORT, 'tag_sample es de solo inserción'); END;
 
 CREATE TABLE IF NOT EXISTS outbox (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -215,11 +231,18 @@ class Store:
         self._db.execute("PRAGMA synchronous=NORMAL")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.execute("PRAGMA busy_timeout=5000")
+        # 64 MB de caché: el índice de muestras de miles de tags cabe en memoria y guardar no
+        # se encarece a medida que crece la tabla.
+        self._db.execute("PRAGMA cache_size=-65536")
         self._db.executescript(SCHEMA)
         with self.tx() as db:
             if db.execute("SELECT count(*) FROM schema_version").fetchone()[0] == 0:
                 db.execute("INSERT INTO schema_version VALUES (?)", (SCHEMA_VERSION,))
         self._migrate()
+        self._db.executescript(SAMPLE_DDL)
+        self._sample_keys: dict[str, int] = {
+            row[0]: row[1] for row in self._db.execute("SELECT tag_id, key FROM sample_key")
+        }
 
     def _migrate(self) -> None:
         """Lleva una base de una versión anterior a la actual, en una transacción por paso."""
@@ -247,6 +270,29 @@ class Store:
                         db.execute("UPDATE schema_version SET version = 2")
                 finally:
                     self._db.execute("PRAGMA foreign_keys=ON")
+            version = 2
+        if version == 2:
+            # v3: las muestras se indexan por una clave entera del tag en lugar del UUID en
+            # texto. La tabla se reconstruye porque es de solo inserción (no admite UPDATE).
+            sql = self.scalar("SELECT sql FROM sqlite_master WHERE name = 'tag_sample'")
+            new_sql = sql.replace(
+                "tag_id TEXT NOT NULL,", "tag_id TEXT NOT NULL,\n    tag_key INTEGER NOT NULL,", 1
+            ).replace("CREATE TABLE tag_sample", "CREATE TABLE tag_sample_v3", 1)
+            with self.tx() as db:
+                db.execute(
+                    "INSERT OR IGNORE INTO sample_key (tag_id) "
+                    "SELECT tag_id FROM tag_sample GROUP BY tag_id ORDER BY min(id)"
+                )
+                db.execute(new_sql)
+                db.execute(
+                    f"INSERT INTO tag_sample_v3 ({SAMPLE_COLUMNS}) "
+                    "SELECT s.id, s.tag_id, k.key, s.tag_code, s.value, s.quality, s.reason, "
+                    "s.source_ts, s.received_ts, s.sequence "
+                    "FROM tag_sample s JOIN sample_key k ON k.tag_id = s.tag_id"
+                )
+                db.execute("DROP TABLE tag_sample")
+                db.execute("ALTER TABLE tag_sample_v3 RENAME TO tag_sample")
+                db.execute("UPDATE schema_version SET version = 3")
 
     def close(self) -> None:
         with self._lock:
@@ -318,10 +364,19 @@ class Store:
             return
         with self.tx() as db:
             if samples:
+                keys = self._sample_keys
+                for sample in samples:
+                    if sample[0] not in keys:
+                        db.execute(
+                            "INSERT OR IGNORE INTO sample_key (tag_id) VALUES (?)", (sample[0],)
+                        )
+                        keys[sample[0]] = db.execute(
+                            "SELECT key FROM sample_key WHERE tag_id = ?", (sample[0],)
+                        ).fetchone()[0]
                 db.executemany(
-                    "INSERT INTO tag_sample (tag_id, tag_code, value, quality, reason, source_ts, "
-                    "received_ts, sequence) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    samples,
+                    "INSERT INTO tag_sample (tag_id, tag_key, tag_code, value, quality, reason, "
+                    "source_ts, received_ts, sequence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [(s[0], keys[s[0]], *s[1:]) for s in samples],
                 )
             if events:
                 db.executemany(
@@ -332,7 +387,7 @@ class Store:
 
     def last_samples(self) -> list[dict[str, Any]]:
         return self.query(
-            "SELECT * FROM tag_sample WHERE id IN (SELECT max(id) FROM tag_sample GROUP BY tag_id)"
+            "SELECT * FROM tag_sample WHERE id IN (SELECT max(id) FROM tag_sample GROUP BY tag_key)"
         )
 
     def purge_samples(self, before: datetime) -> int:

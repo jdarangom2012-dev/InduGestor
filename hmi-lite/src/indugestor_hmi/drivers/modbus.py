@@ -129,7 +129,9 @@ INFO = DriverInfo(
             "max": MAX_BITS,
         },
     ),
-    tested_against=("Servidor simulado pymodbus 3.17 (ModbusTcpServer), en el propio equipo",),
+    tested_against=(
+        "Servidor Modbus TCP simulado de HMI Lite (funciones 1 a 4) en el propio equipo, con el cliente pymodbus 3.17",
+    ),
     limits={"max_registers": MAX_REGISTERS, "max_bits": MAX_BITS, "write": "deshabilitada"},
 )
 

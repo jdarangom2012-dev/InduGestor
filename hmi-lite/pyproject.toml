@@ -1,6 +1,6 @@
 [project]
 name = "indugestor-hmi-lite"
-version = "0.1.0"
+version = "0.3.0"
 description = "Servicio edge para comunicación industrial de InduGestor"
 requires-python = ">=3.12,<3.15"
 dependencies = [

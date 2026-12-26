@@ -200,3 +200,105 @@ export function formatValue(value: Value["value"], unit: string | null): string 
   }
   return String(value);
 }
+
+/* Drivers industriales (Sprint 12) ------------------------------------------------------------ */
+
+export interface ProfileField {
+  key: string;
+  label: string;
+  type: "string" | "int" | "choice" | "secret" | "readonly";
+  required?: boolean;
+  default?: string | number;
+  min?: number;
+  max?: number;
+  choices?: string[];
+}
+
+export interface DriverInfo {
+  id: string;
+  label: string;
+  version: string;
+  library: string;
+  capabilities: string[];
+  data_types: string[];
+  address_help: string;
+  profile_fields: ProfileField[];
+  tested_against: string[];
+  limits: Record<string, string | number>;
+  write: boolean;
+}
+
+export interface ConnectionResult {
+  ok: boolean;
+  detail: string;
+  latency_ms: number | null;
+  server_certificate_sha256?: string;
+}
+
+export interface BrowseItem {
+  node_id: string;
+  browse_name: string;
+  display_name: string;
+  node_class: string;
+  data_type: string | null;
+  suggested_type: "bool" | "int" | "float" | "string" | null;
+}
+
+export interface ImportResult {
+  rows: number;
+  valid: boolean;
+  imported: number;
+  errors: { row: number | null; code: string | null; errors: string[] }[];
+  preview: { code: string; name: string; address: string; data_type: string }[];
+}
+
+export interface DeviceDiagnostics {
+  device: Device;
+  driver_info: DriverInfo | null;
+  qualities: Record<Quality, number>;
+  last_read: string | null;
+  state: string;
+  failures: number;
+  reconnects: number;
+  backoff_s: number;
+  last_error: string | null;
+  last_ok: string | null;
+  latency_ms: { p50: number | null; p95: number | null; samples: number };
+  driver: { connected?: boolean; requests_total?: number; request_errors_total?: number; last_request_ms?: number | null; plan?: Record<string, number | string> };
+  groups: { interval_ms: number; tags: number; cycles: number; overruns: number; errors: number; p95_ms: number | null }[];
+  events: { at: string; kind: string; reason: string | null; retry_in_s: number | null }[];
+}
+
+export const DRIVER_LABEL: Record<string, string> = {
+  simulator: "Simulador",
+  modbus_tcp: "Modbus TCP",
+  opcua: "OPC UA",
+};
+
+/** Motivos de error de los drivers, en palabras de planta. */
+export const DRIVER_REASONS: Record<string, string> = {
+  connected: "Conectado",
+  connect_failed: "No se pudo conectar con el equipo",
+  connect_timeout: "El equipo no respondió a tiempo",
+  connection_lost: "Se perdió la conexión",
+  read_timeout: "La lectura no terminó a tiempo",
+  secret_env_missing: "Falta la variable de entorno del secreto",
+  server_certificate_untrusted: "Falta aceptar el certificado del servidor",
+  server_certificate_changed: "El certificado del servidor cambió: conexión bloqueada",
+  security_not_offered: "El servidor no ofrece esa política de seguridad",
+  client_certificate_invalid: "El certificado o la clave del cliente no son válidos",
+  auth_failed: "Usuario o contraseña rechazados por el servidor",
+  subscription_failed: "No se pudo crear la suscripción",
+  invalid_value: "Dato inválido",
+  type_mismatch: "El tipo del dato no coincide con el tag",
+  invalid_address: "Dirección no válida",
+  namespace_unknown: "Espacio de nombres desconocido",
+  no_value: "Sin valor",
+  modbus_exception_2: "Dirección fuera del mapa del equipo",
+  simulated_device_fault: "Falla simulada del equipo",
+};
+
+export function driverReason(code: string | null | undefined): string {
+  if (!code) return "—";
+  return DRIVER_REASONS[code] ?? REASONS[code] ?? code;
+}
