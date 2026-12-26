@@ -31,7 +31,7 @@ Solo se declara lo probado. **Ningún modelo físico de PLC ni servidor OPC UA c
 
 ## Rendimiento medido
 
-Presupuesto aprobado: p95 del ciclo < 200 ms, < 300 MB de memoria y < 50 % de un núcleo, con 5.000 tags (2.500 Modbus y 2.500 OPC UA) a 1 s. Resultado de 10 minutos en el equipo de desarrollo: 5.000 tags buenos, p95 156 ms, 34 % de un núcleo, 177 MB y ningún retraso. Detalle en [SPRINT-12-ENTREGA](claude/SPRINT-12-ENTREGA.md).
+Presupuesto aprobado: p95 del ciclo < 200 ms, < 300 MB de memoria y < 50 % de un núcleo, con 5.000 tags (2.500 Modbus y 2.500 OPC UA) a 1 s. Resultado de 10 minutos en el equipo de desarrollo: 5.000 tags buenos, p95 125 ms, 34 % de un núcleo, 138 MB y ningún retraso. Detalle en [SPRINT-12-ENTREGA](claude/SPRINT-12-ENTREGA.md).
 
 ## Cómo certificar un equipo físico (fuera de este sprint)
 

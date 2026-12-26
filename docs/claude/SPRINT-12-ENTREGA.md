@@ -127,15 +127,18 @@ Consola:
 
 | Ejecución | Tags buenos | p95 del ciclo | p50 Modbus / OPC UA | CPU (de un núcleo) | Memoria | Retrasos |
 | --- | --- | --- | --- | --- | --- | --- |
-| 60 s (la de la CI) | 5.000 | 78 ms | 62 / 0 ms | 21 % | 210 MB | 0 |
-| 10 min | 5.000 | 156 ms | 63 / 15 ms | 34 % | 177 MB | 0 |
+| 60 s, mi equipo | 5.000 | 109 ms | 62 / 15 ms | 20 % | 136 MB | 0 |
+| 60 s, CI de GitHub | 5.000 | 38 ms | 32 / 4 ms | 11 % | ver nota | 0 |
+| 10 min, mi equipo | 5.000 | 125 ms | 78 / 15 ms | 34 % | 138 MB | 0 |
 | Presupuesto | 5.000 | < 200 ms | — | < 50 % | < 300 MB | 0 |
 
-En las 10 min se leyeron 6.020 ciclos y se hicieron 12.140 peticiones Modbus (unas 4 por equipo y segundo para 500 tags). Todos los tags terminaron en «Bueno».
+Todas con la versión final (clave entera y 32 MB de caché). En los 10 min se leyeron 6.030 ciclos y se hicieron 12.220 peticiones Modbus (unas 4 por equipo y segundo para 500 tags). Todos los tags terminaron en «Bueno».
 
 Cómo llegué ahí:
 - El primer intento de 60 s dio p95 de 187 ms y 47 % de CPU. Lo bajé a 156 ms y 43 % con fechas memorizadas, una ruta rápida para valores simples, claves `NodeId` en lugar de texto y servidores simulados en procesos separados.
 - La primera prueba de 10 min **falló**: p95 de 219 ms y 66 % de CPU. El costo de guardar muestras crecía con la tabla porque el índice por UUID en texto ya no cabía en la caché. Con la clave entera y 32 MB de caché (migración v3, sección 5) la prueba de 10 min pasó.
+- Nota de memoria: la primera corrida en GitHub midió 319 MB porque la prueba compartía proceso con las otras 97 y sumaba su memoria. Ahora corre sola en la CI y pasa.
+- Una corrida local de 10 min se invalidó porque el equipo entró en suspensión (9.731 retrasos con el reloj detenido); la repetí con el equipo despierto.
 
 **Demostración en navegador real** (Chrome, servidores simulados en `127.0.0.1`):
 
@@ -149,7 +152,7 @@ MES: este PR no cambia el backend ni el frontend del MES. La CI corre su regresi
 
 ## 8. Riesgos y deuda
 
-- **Margen de la prueba de carga.** En mi equipo el p95 queda en 78 ms (60 s) y 156 ms (10 min) con presupuesto de 200 ms; el p95 de Modbus solo llega a 203 ms en 10 min. Los equipos de GitHub son más lentos; si la CI falla por rendimiento lo investigo sin cambiar el presupuesto aprobado.
+- **Margen de la prueba de carga.** El p95 queda en 125 ms en 10 min (presupuesto 200 ms) y el de Modbus solo en 156 ms. En GitHub la prueba de 60 s dio 38 ms. Si la CI falla por rendimiento lo investigo sin cambiar el presupuesto aprobado.
 - **Un solo bucle de eventos.** Modbus y OPC UA comparten el bucle: la decodificación de OPC UA sube la latencia de Modbus (p50 Modbus 63 ms frente a 15 ms de OPC UA). Para más de 5.000 tags convendrá un proceso por protocolo (backlog).
 - **Sin certificación física.** La matriz declara solo servidores simulados. Certificar un PLC exige una prueba en planta.
 - **LGPL de asyncua.** Se usa sin modificar y como dependencia reemplazable. Un cambio de licencia exigiría revisar el ADR-0007.
