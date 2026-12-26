@@ -231,9 +231,9 @@ class Store:
         self._db.execute("PRAGMA synchronous=NORMAL")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.execute("PRAGMA busy_timeout=5000")
-        # 64 MB de caché: el índice de muestras de miles de tags cabe en memoria y guardar no
+        # 32 MB de caché: el índice de muestras de miles de tags cabe en memoria y guardar no
         # se encarece a medida que crece la tabla.
-        self._db.execute("PRAGMA cache_size=-65536")
+        self._db.execute("PRAGMA cache_size=-32768")
         self._db.executescript(SCHEMA)
         with self.tx() as db:
             if db.execute("SELECT count(*) FROM schema_version").fetchone()[0] == 0:

@@ -98,7 +98,7 @@ Drivers industriales Modbus TCP y OPC UA en HMI Lite. La rama es `claude/sprint-
 - La restricción `CHECK` de `device.driver` ahora admite `simulator`, `modbus_tcp` y `opcua`.
 - SQLite no permite cambiar un `CHECK`, así que la migración v1 a v2 reconstruye la tabla de dispositivos: desactiva las FK, copia las filas, renombra, recrea el índice del código, corre `foreign_key_check` y sube `schema_version` a 2, todo en una transacción. Las tablas de tags, muestras, cola y auditoría no se tocan.
 - La importación escribe los tags, la auditoría `tag.imported` y el evento `config.changed` en una sola transacción.
-- **v2 a v3:** las muestras se indexan por una clave entera del tag (`sample_key`, que nunca se reutiliza aunque se borre el tag) en lugar del UUID en texto. Como `tag_sample` es de solo inserción, la tabla se reconstruye con sus filas, sus `id` y su disparador. La base usa además 64 MB de caché. Sin esto, guardar 5.000 muestras por segundo pasaba de 13 % a 38 % de un núcleo a medida que crecía la tabla (medido aparte); con el cambio se estabiliza cerca de 20 %.
+- **v2 a v3:** las muestras se indexan por una clave entera del tag (`sample_key`, que nunca se reutiliza aunque se borre el tag) en lugar del UUID en texto. Como `tag_sample` es de solo inserción, la tabla se reconstruye con sus filas, sus `id` y su disparador. La base usa además 32 MB de caché. Sin esto, guardar 5.000 muestras por segundo pasaba de 13 % a 38 % de un núcleo a medida que crecía la tabla (medido aparte); con el cambio se estabiliza cerca de 20 %.
 - `test_migra_una_base_del_sprint_11` parte de una base v1 con muestras y comprueba dispositivos, tags, muestras, claves, el disparador de solo inserción y el índice nuevo.
 - Las reglas de dirección se validan en la API; la base garantiza el driver, los códigos únicos y las FK.
 
@@ -116,7 +116,7 @@ Consulta cubre Operación y Soporte (decisión 9).
 HMI Lite (Python 3.12, igual que la CI):
 
 - `ruff check .` y `ruff format --check .`: sin observaciones.
-- `pytest`: **98 pasaron**, incluida la prueba sostenida de 60 s.
+- `pytest`: **98 pasaron**. En la CI la prueba sostenida corre en un proceso aparte, porque mide la memoria del proceso y las demás pruebas la inflaban (319 MB en la primera corrida de GitHub frente a 136 MB sola).
 
 Consola:
 
@@ -135,7 +135,7 @@ En las 10 min se leyeron 6.020 ciclos y se hicieron 12.140 peticiones Modbus (un
 
 Cómo llegué ahí:
 - El primer intento de 60 s dio p95 de 187 ms y 47 % de CPU. Lo bajé a 156 ms y 43 % con fechas memorizadas, una ruta rápida para valores simples, claves `NodeId` en lugar de texto y servidores simulados en procesos separados.
-- La primera prueba de 10 min **falló**: p95 de 219 ms y 66 % de CPU. El costo de guardar muestras crecía con la tabla porque el índice por UUID en texto ya no cabía en la caché. Con la clave entera y 64 MB de caché (migración v3, sección 5) la prueba de 10 min pasó.
+- La primera prueba de 10 min **falló**: p95 de 219 ms y 66 % de CPU. El costo de guardar muestras crecía con la tabla porque el índice por UUID en texto ya no cabía en la caché. Con la clave entera y 32 MB de caché (migración v3, sección 5) la prueba de 10 min pasó.
 
 **Demostración en navegador real** (Chrome, servidores simulados en `127.0.0.1`):
 
@@ -153,7 +153,7 @@ MES: este PR no cambia el backend ni el frontend del MES. La CI corre su regresi
 - **Un solo bucle de eventos.** Modbus y OPC UA comparten el bucle: la decodificación de OPC UA sube la latencia de Modbus (p50 Modbus 63 ms frente a 15 ms de OPC UA). Para más de 5.000 tags convendrá un proceso por protocolo (backlog).
 - **Sin certificación física.** La matriz declara solo servidores simulados. Certificar un PLC exige una prueba en planta.
 - **LGPL de asyncua.** Se usa sin modificar y como dependencia reemplazable. Un cambio de licencia exigiría revisar el ADR-0007.
-- **Volumen de muestras.** La prueba guarda 5.000 muestras por segundo (todo cambia cada segundo). Con la caché de 64 MB la memoria llega a unos 180 a 210 MB, dentro de los 300 MB. Un nodo más grande necesitará banda muerta o un límite por volumen (ya en backlog desde el Sprint 11).
+- **Volumen de muestras.** La prueba guarda 5.000 muestras por segundo (todo cambia cada segundo). Con la caché de 32 MB el proceso usa unos 140 MB en 60 s. Un nodo más grande necesitará banda muerta o un límite por volumen (ya en backlog desde el Sprint 11).
 - **Modbus sin seguridad.** El protocolo no cifra ni autentica: la red del nodo debe estar aislada del resto (lo recomienda la matriz).
 - **Siguiente paso:** Sprint 13 (diseñador HMI, alarmas y tendencias configurables) sobre este contrato de drivers.
 
