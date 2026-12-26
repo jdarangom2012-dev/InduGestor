@@ -79,3 +79,71 @@ def seed_demo(store: Store, settings: Settings, now: datetime) -> str:
     return (
         f"Demostración creada: escenario {DEMO_SCENARIO}, dispositivo {DEMO_DEVICE} y {total} tags."
     )
+
+
+DRIVER_CSV_MODBUS = """code;name;address;data_type;unit;poll_interval_ms
+PLC-TEMP;Temperatura del horno;hr:4:float32;float;°C;1000
+PLC-TEMP-CDAB;Temperatura, palabras invertidas;hr:6:float32:CDAB;float;°C;1000
+PLC-PI;Constante de prueba;hr:8:float64;float;;5000
+PLC-CONT;Contador de piezas;hr:0:int16;int;;1000
+PLC-LOTE;Lote en curso;hr:12:string:4;string;;5000
+PLC-MARCHA;Motor en marcha;co:0;bool;;1000
+PLC-RAMPA;Rampa del simulador;hr:1000;int;;1000
+"""
+
+
+def seed_drivers(
+    store: Store, settings: Settings, now: datetime, modbus_port: int = 5020, opcua_port: int = 4840
+) -> str:
+    """Equipos de demostración que leen de los servidores simulados de ``sim-servers``."""
+    from .services import import_tags
+
+    if store.one("SELECT 1 FROM device WHERE lower(code) = 'plc-sim'"):
+        return "Los equipos de demostración Modbus y OPC UA ya existen; no se cambió nada."
+    ctx = Ctx(
+        store=store,
+        runtime=Runtime(settings, store, SystemClock()),
+        now=now,
+        actor="seed-demo",
+        source="local",
+        correlation_id=new_id(),
+    )
+    plc = create_device(
+        ctx,
+        {
+            "code": "PLC-SIM",
+            "name": "PLC Modbus simulado",
+            "driver": "modbus_tcp",
+            "endpoint_profile": {"host": "127.0.0.1", "port": modbus_port, "unit_id": 1},
+        },
+    )
+    import_tags(
+        ctx,
+        {"device_id": plc["id"], "format": "csv", "content": DRIVER_CSV_MODBUS, "dry_run": False},
+    )
+    opc = create_device(
+        ctx,
+        {
+            "code": "OPC-SIM",
+            "name": "Servidor OPC UA simulado",
+            "driver": "opcua",
+            "endpoint_profile": {"endpoint": f"opc.tcp://127.0.0.1:{opcua_port}/indugestor/sim"},
+        },
+    )
+    rows = [
+        ("OPC-TEMP", "Temperatura", "Temperatura", "float", "°C"),
+        ("OPC-MARCHA", "Encendido", "Encendido", "bool", ""),
+        ("OPC-CONT", "Contador", "Contador", "int", ""),
+        ("OPC-LOTE", "Lote", "Lote", "string", ""),
+        ("OPC-PRES", "Presión", "Presion", "float", "bar"),
+    ]
+    content = "code;name;address;data_type;unit\n" + "".join(
+        f"{code};{name};nsu=urn:indugestor:sim;s=Linea1.{node};{kind};{unit}\n"
+        for code, name, node, kind, unit in rows
+    )
+    import_tags(
+        ctx, {"device_id": opc["id"], "format": "csv", "content": content, "dry_run": False}
+    )
+    return (
+        "Equipos de demostración creados: PLC-SIM (Modbus TCP, 7 tags) y OPC-SIM (OPC UA, 5 tags)."
+    )

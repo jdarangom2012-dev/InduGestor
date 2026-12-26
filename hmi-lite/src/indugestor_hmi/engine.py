@@ -40,7 +40,7 @@ from .domain import (
     scale_value,
 )
 from .metrics import GroupMetrics, Metrics
-from .store import iso, new_id
+from .store import iso, json_scalar, new_id
 
 logger = logging.getLogger("indugestor.hmi")
 REASON_DISABLED = "disabled"
@@ -142,7 +142,7 @@ class ValueCache:
                 (
                     tag.id,
                     tag.code,
-                    json.dumps(value) if value is not None else None,
+                    json_scalar(value) if value is not None else None,
                     quality.value,
                     reason,
                     iso(source),

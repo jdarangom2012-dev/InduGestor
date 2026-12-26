@@ -120,3 +120,57 @@ async def test_retencion_de_siete_dias(settings):
     assert await runtime.purge() == stored
     await runtime.stop()
     runtime.store.close()
+
+
+def test_migra_una_base_del_sprint_11(tmp_path):
+    """Una base v1 (solo simulador) pasa a v2 sin perder dispositivos ni tags."""
+    import sqlite3
+
+    import pytest
+
+    from indugestor_hmi import store as store_module
+
+    path = tmp_path / "v1.db"
+    old = store_module.SCHEMA.replace(
+        "CHECK (driver IN ('simulator', 'modbus_tcp', 'opcua'))", "CHECK (driver IN ('simulator'))"
+    )
+    db = sqlite3.connect(path)
+    db.executescript(old)
+    db.execute("INSERT INTO schema_version VALUES (1)")
+    db.execute(
+        "INSERT INTO device (id, code, name, driver, created_at, updated_at) "
+        "VALUES ('d1', 'SIM-01', 'Simulado', 'simulator', 'x', 'x')"
+    )
+    db.execute(
+        "INSERT INTO tag (id, device_id, code, name, address, data_type, poll_interval_ms, "
+        "created_at, updated_at) VALUES ('t1', 'd1', 'T1', 'T1', 'const(value=1)', 'float', "
+        "1000, 'x', 'x')"
+    )
+    db.commit()
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute(
+            "INSERT INTO device (id, code, name, driver, created_at, updated_at) "
+            "VALUES ('d2', 'PLC', 'PLC', 'modbus_tcp', 'x', 'x')"
+        )
+    db.close()
+    migrated = store_module.Store(path)
+    assert migrated.scalar("SELECT version FROM schema_version") == 2
+    assert migrated.scalar("SELECT count(*) FROM tag WHERE device_id = 'd1'") == 1
+    with migrated.tx() as tx:
+        tx.execute(
+            "INSERT INTO device (id, code, name, driver, created_at, updated_at) "
+            "VALUES ('d2', 'PLC', 'PLC', 'modbus_tcp', 'x', 'x')"
+        )
+    with pytest.raises(sqlite3.IntegrityError), migrated.tx() as tx:
+        tx.execute(
+            "INSERT INTO device (id, code, name, driver, created_at, updated_at) "
+            "VALUES ('d3', 'X', 'X', 'profinet', 'x', 'x')"
+        )
+    with pytest.raises(sqlite3.IntegrityError), migrated.tx() as tx:
+        tx.execute("DELETE FROM device WHERE id = 'd1'")  # la FK del tag sigue activa
+    with pytest.raises(sqlite3.IntegrityError), migrated.tx() as tx:
+        tx.execute(
+            "INSERT INTO device (id, code, name, driver, created_at, updated_at) "
+            "VALUES ('d4', 'sim-01', 'Dup', 'simulator', 'x', 'x')"
+        )
+    migrated.close()

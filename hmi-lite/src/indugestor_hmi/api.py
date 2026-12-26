@@ -36,7 +36,7 @@ class LoginIn(Strict):
 class DeviceIn(Strict):
     code: str = Field(max_length=64)
     name: str = Field(max_length=120)
-    driver: Literal["simulator"] = "simulator"
+    driver: Literal["simulator", "modbus_tcp", "opcua"] = "simulator"
     endpoint_profile: dict[str, Any] = Field(default_factory=dict)
     enabled: bool = True
 
@@ -132,6 +132,34 @@ class PreviewIn(Strict):
     count: int = Field(default=60, ge=1, le=600)
 
 
+class ConnectionTestIn(Strict):
+    driver: Literal["simulator", "modbus_tcp", "opcua"]
+    endpoint_profile: dict[str, Any] = Field(default_factory=dict)
+    device_id: str | None = Field(default=None, max_length=64)
+
+
+class BrowseIn(Strict):
+    node_id: str | None = Field(default=None, max_length=200)
+
+
+class TrustIn(Strict):
+    row_version: int
+    sha256: str = Field(max_length=64)
+
+
+class AddressCheckIn(Strict):
+    device_id: str = Field(max_length=64)
+    address: str = Field(max_length=200)
+    data_type: DataTypeLit | None = None
+
+
+class ImportIn(Strict):
+    device_id: str = Field(max_length=64)
+    format: Literal["csv", "json"] = "csv"
+    content: str = Field(max_length=1_100_000)
+    dry_run: bool = True
+
+
 class NodePatch(Strict):
     name: str = Field(max_length=120)
 
@@ -170,6 +198,7 @@ def make_ctx(request: Request, user: dict[str, Any] | None, actor: str | None = 
         actor=actor or (user["username"] if user else "anonymous"),
         source=request.client.host if request.client else None,
         correlation_id=request.state.correlation_id,
+        role=user["role"] if user else "viewer",
     )
 
 
@@ -399,7 +428,9 @@ async def list_devices(request: Request, ctx: View) -> dict:
         f"FROM device d WHERE {clause} ORDER BY {order} LIMIT ? OFFSET ?",
         [*args, size, (page - 1) * size],
     )
-    results = [services.device_out(row, ctx.runtime, row["tag_count"]) for row in rows]
+    results = [
+        services.device_out(row, ctx.runtime, row["tag_count"], reveal=ctx.reveal) for row in rows
+    ]
     return page_body(count, page, size, results)
 
 
@@ -418,7 +449,9 @@ async def get_device(device_id: str, ctx: View) -> dict:
         row = services.get_device(ctx.store, device_id)
     except services.NotFound:
         raise _not_found() from None
-    return services.device_out(row, ctx.runtime, services._tag_count(ctx.store, device_id))
+    return services.device_out(
+        row, ctx.runtime, services._tag_count(ctx.store, device_id), reveal=ctx.reveal
+    )
 
 
 @router.patch("/devices/{device_id}")
@@ -462,6 +495,51 @@ async def test_device(device_id: str, ctx: Eng) -> dict:
         return await services.test_device(ctx, device_id)
     except services.NotFound:
         raise _not_found() from None
+
+
+@router.post("/devices/test-connection")
+async def test_connection(body: ConnectionTestIn, ctx: Eng) -> dict:
+    return await services.test_connection(ctx, body.model_dump())
+
+
+@router.post("/devices/{device_id}/browse")
+async def browse_device(device_id: str, body: BrowseIn, ctx: Eng) -> dict:
+    try:
+        return await services.browse_device(ctx, device_id, body.node_id)
+    except services.NotFound:
+        raise _not_found() from None
+
+
+@router.post("/devices/{device_id}/trust-certificate")
+async def trust_certificate(device_id: str, body: TrustIn, ctx: Eng) -> dict:
+    try:
+        return services.trust_certificate(ctx, device_id, body.sha256, body.row_version)
+    except services.NotFound:
+        raise _not_found() from None
+
+
+@router.get("/devices/{device_id}/diagnostics")
+async def device_diagnostics(device_id: str, ctx: View) -> dict:
+    try:
+        return services.device_diagnostics(ctx, device_id)
+    except services.NotFound:
+        raise _not_found() from None
+
+
+# Drivers -------------------------------------------------------------------------------------
+
+
+@router.get("/drivers")
+async def list_drivers(ctx: View) -> dict:
+    return {"results": services.drivers_out()}
+
+
+@router.get("/drivers/{driver_id}")
+async def get_driver(driver_id: str, ctx: View) -> dict:
+    for item in services.drivers_out():
+        if item["id"] == driver_id:
+            return item
+    raise _not_found()
 
 
 # Tags ----------------------------------------------------------------------------------------
@@ -512,6 +590,19 @@ async def create_tag(body: TagIn, ctx: Eng) -> dict:
 async def bulk_tags(body: TagBulkIn, ctx: Eng) -> dict:
     created = services.bulk_create_tags(ctx, body.model_dump())
     return {"count": len(created), "results": created}
+
+
+@router.post("/tags/validate-address")
+async def validate_address(body: AddressCheckIn, ctx: Eng) -> dict:
+    return services.validate_address(ctx.store, body.model_dump())
+
+
+@router.post("/tags/import")
+async def import_tags(body: ImportIn, ctx: Eng, response: Response) -> dict:
+    result = services.import_tags(ctx, body.model_dump())
+    if result["imported"]:
+        response.status_code = 201
+    return result
 
 
 @router.get("/tags/{tag_id}")
@@ -843,4 +934,6 @@ async def audit(request: Request, ctx: View) -> dict:
         row.pop("id")
         for key in ("before", "after"):
             row[key] = json.loads(row[key]) if row[key] else None
+            if not ctx.reveal:
+                row[key] = services.hide_connection(row[key])
     return page_body(count, page, size, rows)

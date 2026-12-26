@@ -292,13 +292,21 @@ async def make_certificate(directory: Path, name: str) -> tuple[Path, Path]:
     return cert, key
 
 
-async def serve_forever(modbus_port: int, opcua_port: int, load_tags: int = 0) -> None:
-    modbus = await ModbusSimServer(port=modbus_port).start()
-    opcua = await OpcUaSimServer(port=opcua_port, load_tags=load_tags).start()
-    print(f"Modbus TCP simulado en {LOOPBACK}:{modbus.port}")
-    print(f"OPC UA simulado en {opcua.endpoint}")
+async def serve_forever(
+    modbus_port: int | None, opcua_port: int | None, load_tags: int = 0
+) -> None:
+    """Arranca los servidores pedidos; ``None`` deja uno apagado."""
+    running: list[Any] = []
     try:
+        if modbus_port is not None:
+            modbus = await ModbusSimServer(port=modbus_port).start()
+            running.append(modbus)
+            print(f"Modbus TCP simulado en {LOOPBACK}:{modbus.port}", flush=True)
+        if opcua_port is not None:
+            opcua = await OpcUaSimServer(port=opcua_port, load_tags=load_tags).start()
+            running.append(opcua)
+            print(f"OPC UA simulado en {opcua.endpoint}", flush=True)
         await asyncio.Event().wait()
     finally:
-        await opcua.stop()
-        await modbus.stop()
+        for server in reversed(running):
+            await server.stop()

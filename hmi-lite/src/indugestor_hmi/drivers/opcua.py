@@ -219,7 +219,7 @@ class _Handler:
         self.driver = driver
 
     def datachange_notification(self, node: Any, val: Any, data: Any) -> None:
-        self.driver._latest[node.nodeid.to_string()] = data.monitored_item.Value
+        self.driver._latest[node.nodeid] = data.monitored_item.Value
 
     def status_change_notification(self, status: Any) -> None:
         self.driver._lost = True
@@ -237,10 +237,10 @@ class OpcUaDriver:
         self._ns: list[str] = []
         self._nodes: dict[str, Any] = {}
         self._sub: Any = None
-        self._handles: dict[str, int] = {}
-        self._seen: dict[str, float] = {}
-        self._latest: dict[str, Any] = {}
-        self._retry: dict[str, float] = {}
+        self._handles: dict[Any, int] = {}
+        self._seen: dict[Any, float] = {}
+        self._latest: dict[Any, Any] = {}
+        self._retry: dict[Any, float] = {}
         self._lost = False
 
     # Conexión -------------------------------------------------------------------------------
@@ -400,7 +400,7 @@ class OpcUaDriver:
         else:
             await self._ensure_subscribed(pairs)
             for tag, node in pairs:
-                value = self._latest.get(node.nodeid.to_string())
+                value = self._latest.get(node.nodeid)
                 results.append(
                     self._result(tag, value)
                     if value is not None
@@ -421,9 +421,9 @@ class OpcUaDriver:
                 self._sub = await self.client.create_subscription(period, _Handler(self))
             except Exception as exc:
                 raise DeviceError("subscription_failed") from exc
-        missing: dict[str, tuple[Any, int]] = {}
+        missing: dict[Any, tuple[Any, int]] = {}
         for tag, node in pairs:
-            key = node.nodeid.to_string()
+            key = node.nodeid
             self._seen[key] = now + 3 * tag.poll_interval_ms / 1000
             if key in self._handles or key in missing:
                 continue
@@ -433,7 +433,7 @@ class OpcUaDriver:
         if missing:
             nodes = [node for node, _ in missing.values()]
             # Primer valor por lectura directa; luego llegan los cambios de la suscripción.
-            by_interval: dict[int, list[tuple[str, Any]]] = {}
+            by_interval: dict[int, list[tuple[Any, Any]]] = {}
             for (key, (node, interval)), value in zip(
                 missing.items(), await self._read_values(nodes), strict=True
             ):

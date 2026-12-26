@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import threading
 import uuid
@@ -157,9 +158,34 @@ BEGIN SELECT RAISE(ABORT, 'la auditoría es de solo inserción'); END;
 """
 
 
+_last_iso: tuple[datetime | None, str] = (None, "")
+
+
 def iso(moment: datetime) -> str:
-    """Hora UTC de ancho fijo: el orden del texto es el orden del tiempo."""
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    """Hora UTC de ancho fijo: el orden del texto es el orden del tiempo.
+
+    Un lote de lecturas comparte la misma marca de tiempo: se reutiliza el último texto.
+    """
+    global _last_iso
+    last, text = _last_iso
+    if moment is last:
+        return text
+    text = moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    _last_iso = (moment, text)
+    return text
+
+
+def json_scalar(value: object) -> str:
+    """JSON de un valor de tag; los escalares van por el camino rápido."""
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if type(value) is int:
+        return str(value)
+    if type(value) is float and math.isfinite(value):
+        return repr(value)
+    return json.dumps(value)
 
 
 def parse_iso(text: str) -> datetime:
