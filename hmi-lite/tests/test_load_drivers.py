@@ -46,23 +46,23 @@ def wait_port(port: int, timeout: float = 60) -> None:
     raise TimeoutError(port)
 
 
+def start_servers(modbus_port: int, opcua_port: int, load: int) -> list[subprocess.Popen]:
+    """Un proceso por servidor, para que la carga de uno no frene al otro."""
+    base = [sys.executable, "-m", "indugestor_hmi", "sim-servers"]
+    commands = [
+        [*base, "--only", "modbus", "--modbus-port", str(modbus_port)],
+        [*base, "--only", "opcua", "--opcua-port", str(opcua_port), "--load-tags", str(load)],
+    ]
+    return [
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for cmd in commands
+    ]
+
+
 async def test_carga_sostenida_modbus_y_opcua(settings):
     modbus_port, opcua_port = free_port(), free_port()
     load = DEVICES_PER_PROTOCOL * TAGS_PER_DEVICE
-    base = [sys.executable, "-m", "indugestor_hmi", "sim-servers"]
-    # Un proceso por servidor, para que la carga de uno no frene al otro.
-    servers = [
-        subprocess.Popen(
-            [*base, "--only", "modbus", "--modbus-port", str(modbus_port)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        ),
-        subprocess.Popen(
-            [*base, "--only", "opcua", "--opcua-port", str(opcua_port), "--load-tags", str(load)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        ),
-    ]
+    servers = start_servers(modbus_port, opcua_port, load)
     try:
         wait_port(modbus_port)
         wait_port(opcua_port)
