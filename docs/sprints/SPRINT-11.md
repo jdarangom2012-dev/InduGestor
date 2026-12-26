@@ -90,6 +90,19 @@ Incluir unitarias, API, integración, permisos negativos, concurrencia cuando ap
 
 La demostración debe partir de datos semilla documentados y entregar evidencia de pruebas.
 
+## Decisiones de producto (aprobadas por Juan, 2026-12-25)
+
+1. **Reglas permanentes dentro de HMI Lite.** Solo en `hmi-lite/` se permite modificar HMI Lite, crear el simulador y guardar direcciones de tags y perfiles de conexión (nunca en Django, ADR-0005). Siguen prohibidos los drivers reales de PLC, OPC UA o Modbus, las escrituras al PLC y el envío al MES. Las credenciales nunca se guardan: el perfil referencia el nombre de una variable de entorno y se redacta en API, consola, registros y auditoría.
+2. **Base local.** SQLite en el nodo ([ADR-0006](../ADR/0006-hmi-lite-almacenamiento-local.md)). PostgreSQL sigue siendo la única base del MES.
+3. **Proceso.** Un servicio FastAPI con el ciclo de lectura en segundo plano; funciona sin navegador; instalación como servicio de Windows y Linux con reinicio automático. La configuración se carga en memoria al arrancar.
+4. **Usuarios.** Cuentas locales con roles Ingeniería (configura) y Consulta (solo ve), independientes del MES. El primer usuario se crea con un comando y su contraseña no va a Git. Salud, preparación y métricas responden sin sesión solo desde el propio equipo o las redes configuradas.
+5. **Consola.** Aplicación web pequeña servida por el propio HMI Lite, con los colores y componentes del MES y el logo sin cambios.
+6. **Calidad del dato.** Bueno: lectura correcta. Incierto: primer valor tras reconectar o valor fuera del rango del tag. Malo: falla de lectura, con motivo. Viejo: más de 3 ciclos sin lectura correcta. Reintento del dispositivo con espera creciente de 1 a 60 segundos.
+7. **Ciclo de lectura.** Grupos por dispositivo e intervalo (100 ms a 1 h). Si una lectura no termina, el ciclo siguiente se salta y se cuenta como retraso; nunca se encima. Meta de carga: 5.000 tags simulados a 1 s en 10 dispositivos con el 95 % de los ciclos por debajo de 200 ms.
+8. **Muestras.** El último valor vive en memoria. Se guarda una muestra cuando el valor cambia más que la banda muerta o cambia su calidad. Retención de 7 días.
+9. **Cola local.** Eventos de cambio de calidad, salud de dispositivos y configuración con identificador idempotente, en estado pendiente y visibles en la consola. El envío al MES es del Sprint 14.
+10. **Simulador.** Constante, rampa, seno, pulso, aleatorio acotado y falla, con semilla y reloj controlable: la misma configuración da la misma secuencia.
+
 ## Fuera de alcance
 
 - Drivers PLC reales.

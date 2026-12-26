@@ -84,6 +84,18 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest
+      # Consola local servida por HMI Lite.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: hmi-lite/console/package-lock.json
+      - run: npm ci
+        working-directory: hmi-lite/console
+      - run: npm test
+        working-directory: hmi-lite/console
+      - run: npm run build
+        working-directory: hmi-lite/console
 
   frontend:
     name: Frontend (React)
