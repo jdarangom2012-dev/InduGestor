@@ -25,7 +25,7 @@ from typing import Any
 
 from ..clock import Clock
 from ..domain import DeviceError, ReadResult, TagConfig
-from .base import DriverInfo
+from .base import DriverInfo, WriteRejected
 
 PATTERNS: dict[str, dict[str, float]] = {
     "const": {"value": 0.0},
@@ -38,6 +38,7 @@ PATTERNS: dict[str, dict[str, float]] = {
 ADDRESS_RE = re.compile(r"^\s*([a-z]+)\s*(?:\((.*)\))?\s*$")
 DEFAULT_EPOCH = datetime(2027, 1, 1, tzinfo=UTC)
 MAX_LATENCY_MS = 5000
+WRITE_BEHAVIORS = ("accept", "reject", "ignore", "drift", "hang")
 
 
 class AddressError(ValueError):
@@ -166,6 +167,9 @@ class SimulatorDriver:
         self.latency = float(profile.get("latency_ms", 0)) / 1000
         self.connected = False
         self._patterns: dict[str, Pattern] = {}
+        # Valores escritos (Sprint 14): mandan sobre el patrón hasta reiniciar el driver.
+        self.written: dict[str, Any] = {}
+        self.write_behavior = str(profile.get("write_behavior", "accept"))
 
     def _t(self) -> float:
         return (self.clock.now() - self.scenario.epoch).total_seconds()
@@ -196,6 +200,9 @@ class SimulatorDriver:
             if any(f.target == tag.code and f.active(t) for f in self.scenario.faults):
                 results.append(ReadResult(tag.id, error="simulated_fault"))
                 continue
+            if tag.id in self.written:
+                results.append(ReadResult(tag.id, self.written[tag.id]))
+                continue
             try:
                 results.append(
                     ReadResult(tag.id, evaluate(pattern, t, self.scenario.seed, tag.code))
@@ -203,6 +210,32 @@ class SimulatorDriver:
             except LookupError as exc:
                 results.append(ReadResult(tag.id, error=str(exc)))
         return results
+
+    async def write(self, tag: TagConfig, raw: Any) -> None:
+        """Escritura simulada. ``write_behavior`` del perfil provoca los casos de prueba:
+
+        - ``accept``: guarda el valor y la lectura siguiente lo devuelve.
+        - ``reject``: el «PLC» rechaza la orden (enclavamiento simulado).
+        - ``ignore``: acepta la orden pero el valor no cambia.
+        - ``drift``: guarda el valor con una diferencia de una unidad.
+        - ``hang``: no responde (vence el plazo de escritura).
+        """
+        if self.latency:
+            await self.clock.sleep(self.latency)
+        if not self.connected or self._device_fault(self._t()):
+            self.connected = False
+            raise DeviceError("simulated_device_fault")
+        behavior = self.write_behavior
+        if behavior == "reject":
+            raise WriteRejected("simulated_interlock")
+        if behavior == "hang":
+            await self.clock.sleep(3600)
+            return
+        if behavior == "ignore":
+            return
+        if behavior == "drift" and not isinstance(raw, bool):
+            raw = raw + 1
+        self.written[tag.id] = raw
 
     def health(self) -> dict[str, Any]:
         return {"connected": self.connected}
@@ -224,7 +257,7 @@ class SimulatorDriver:
 
 def validate_profile(profile: dict[str, Any]) -> list[str]:
     errors = []
-    allowed = {"scenario", "latency_ms"}
+    allowed = {"scenario", "latency_ms", "write_behavior"}
     for key in profile:
         if key not in allowed:
             errors.append(f"El simulador no usa «{key}».")
@@ -233,6 +266,8 @@ def validate_profile(profile: dict[str, Any]) -> list[str]:
         errors.append("latency_ms debe ser un número.")
     elif not 0 <= latency <= MAX_LATENCY_MS:
         errors.append(f"latency_ms debe estar entre 0 y {MAX_LATENCY_MS}.")
+    if profile.get("write_behavior", "accept") not in WRITE_BEHAVIORS:
+        errors.append("write_behavior debe ser " + ", ".join(WRITE_BEHAVIORS) + ".")
     scenario = profile.get("scenario")
     if scenario is not None and not isinstance(scenario, str):
         errors.append("scenario debe ser el código de un escenario.")
@@ -261,7 +296,7 @@ INFO = DriverInfo(
     label="Simulador",
     version="1.0.0",
     library="propio",
-    capabilities=("read", "batch_read", "scenarios", "faults", "deterministic"),
+    capabilities=("read", "batch_read", "write", "scenarios", "faults", "deterministic"),
     data_types=("bool", "int", "float", "string"),
     address_help="Patrón: const, ramp, sine, pulse, random o fault, por ejemplo sine(period=30).",
     profile_fields=(
@@ -274,9 +309,16 @@ INFO = DriverInfo(
             "min": 0,
             "max": MAX_LATENCY_MS,
         },
+        {
+            "key": "write_behavior",
+            "label": "Respuesta simulada a escrituras",
+            "type": "choice",
+            "choices": list(WRITE_BEHAVIORS),
+            "default": "accept",
+        },
     ),
     tested_against=("Pruebas propias deterministas",),
-    limits={"write": "deshabilitada"},
+    limits={"write": "valor guardado en memoria; requiere política publicada"},
 )
 
 

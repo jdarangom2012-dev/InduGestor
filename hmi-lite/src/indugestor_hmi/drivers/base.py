@@ -1,4 +1,8 @@
-"""Contrato común de los drivers (ADR-0007). Todos son de solo lectura: no existe ``write``."""
+"""Contrato común de los drivers (ADR-0007 y ADR-0009).
+
+Leer es obligatorio. Escribir es opcional: solo los drivers que declaran la capacidad ``write``
+implementan ``write``, y el servicio de comandos la usa únicamente con una política publicada.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +10,7 @@ import math
 import os
 from collections import deque
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Protocol
 
 from ..domain import DataType, DeviceError, ReadResult, TagConfig
@@ -17,6 +22,15 @@ ERR_CLOSED = "connection_lost"
 ERR_SECRET_MISSING = "secret_env_missing"
 ERR_INVALID_VALUE = "invalid_value"
 ERR_TYPE_MISMATCH = "type_mismatch"
+ERR_NOT_WRITABLE = "address_not_writable"
+ERR_WRITE_TIMEOUT = "write_timeout"
+
+
+class WriteRejected(Exception):
+    """El equipo recibió la escritura y la rechazó (enclavamiento, rango, acceso).
+
+    El motivo es un código corto, sin datos de conexión: se muestra como rechazo, no como error.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +60,7 @@ class DriverInfo:
             "profile_fields": [dict(item) for item in self.profile_fields],
             "tested_against": list(self.tested_against),
             "limits": dict(self.limits),
-            "write": False,
+            "write": "write" in self.capabilities,
         }
 
 
@@ -64,6 +78,33 @@ class PlcDriver(Protocol):
     def health(self) -> dict[str, Any]: ...
 
     async def test(self) -> dict[str, Any]: ...
+
+
+class WritableDriver(PlcDriver, Protocol):
+    """Driver con la capacidad ``write``. ``raw`` ya viene sin escala ni desplazamiento."""
+
+    async def write(self, tag: TagConfig, raw: Any) -> None: ...
+
+
+def unscale(value: Any, tag: TagConfig) -> Any:
+    """Valor de ingeniería → valor crudo del equipo, inverso de ``domain.scale_value``.
+
+    Lanza ``ValueError`` si el resultado no cabe en el tipo (por ejemplo un entero con decimales).
+    """
+    if tag.data_type == DataType.BOOL:
+        if not isinstance(value, bool):
+            raise ValueError(ERR_TYPE_MISMATCH)
+        return value
+    if tag.data_type == DataType.STRING:
+        raise ValueError(ERR_NOT_WRITABLE)
+    if isinstance(value, bool) or not isinstance(value, int | float | Decimal):
+        raise ValueError(ERR_TYPE_MISMATCH)  # noqa: TRY004 - los llamadores esperan ValueError
+    number = (Decimal(str(value)) - tag.offset) / tag.scale
+    if tag.data_type == DataType.INT:
+        if number != number.to_integral_value():
+            raise ValueError(ERR_INVALID_VALUE)
+        return int(number)
+    return float(number)
 
 
 class DriverStats:

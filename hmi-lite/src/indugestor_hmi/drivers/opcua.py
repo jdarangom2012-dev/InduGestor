@@ -1,4 +1,5 @@
-"""Driver OPC UA de solo lectura: suscripción por defecto o lectura periódica (decisiones 6 y 7)."""
+"""Driver OPC UA: suscripción por defecto o lectura periódica (Sprint 12) y escritura del atributo
+Value con política publicada (Sprint 14, ADR-0009)."""
 
 from __future__ import annotations
 
@@ -13,9 +14,11 @@ from ..domain import DeviceError, ReadResult, TagConfig
 from .base import (
     ERR_CLOSED,
     ERR_CONNECT,
+    ERR_INVALID_VALUE,
     ERR_TIMEOUT,
     DriverInfo,
     DriverStats,
+    WriteRejected,
     coerce,
     resolve_secret,
 )
@@ -58,6 +61,7 @@ INFO = DriverInfo(
     capabilities=(
         "read",
         "batch_read",
+        "write",
         "subscription",
         "polling",
         "browse",
@@ -129,7 +133,7 @@ INFO = DriverInfo(
         "browse_nodes": BROWSE_LIMIT,
         "browse_timeout_s": BROWSE_TIMEOUT_S,
         "read_chunk": READ_CHUNK,
-        "write": "deshabilitada",
+        "write": "atributo Value; requiere política publicada",
     },
 )
 
@@ -207,6 +211,26 @@ def suggest_type(type_name: str) -> str | None:
     return None
 
 
+INT_VARIANTS = frozenset({"SByte", "Byte", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64"})
+
+
+def _as_variant_value(raw: Any, variant_type: Any) -> Any:
+    name = getattr(variant_type, "name", "")
+    if name == "Boolean":
+        if not isinstance(raw, bool):
+            raise WriteRejected(ERR_INVALID_VALUE)
+        return raw
+    if isinstance(raw, bool):
+        raise WriteRejected(ERR_INVALID_VALUE)
+    if name in INT_VARIANTS:
+        if isinstance(raw, float) and not raw.is_integer():
+            raise WriteRejected(ERR_INVALID_VALUE)
+        return int(raw)
+    if name in ("Float", "Double"):
+        return float(raw)
+    raise WriteRejected("type_not_writable")
+
+
 def _status_reason(status: Any) -> str:
     name = getattr(status, "name", None) or "bad_status"
     return f"opcua_{name}"
@@ -236,6 +260,7 @@ class OpcUaDriver:
         self.server_sha256: str | None = None
         self._ns: list[str] = []
         self._nodes: dict[str, Any] = {}
+        self._variant_types: dict[str, Any] = {}
         self._sub: Any = None
         self._handles: dict[Any, int] = {}
         self._seen: dict[Any, float] = {}
@@ -313,6 +338,7 @@ class OpcUaDriver:
         self._latest.clear()
         self._retry.clear()
         self._nodes.clear()
+        self._variant_types.clear()
         if client is not None:
             try:
                 await asyncio.wait_for(client.disconnect(), 3)
@@ -345,6 +371,39 @@ class OpcUaDriver:
             raise ValueError("invalid_address") from exc
         node = self._nodes[address] = self.client.get_node(node_id)
         return node
+
+    async def write(self, tag: TagConfig, raw: Any) -> None:
+        """Escribe el atributo Value con el tipo que declara el servidor para el nodo."""
+        from asyncua import ua
+
+        if not self._alive():
+            raise DeviceError(ERR_CLOSED)
+        try:
+            node = self._node(tag.address)
+        except ValueError as exc:
+            raise WriteRejected(str(exc)) from exc
+        self.stats.requests += 1
+        try:
+            variant_type = self._variant_types.get(tag.address)
+            if variant_type is None:
+                variant_type = await node.read_data_type_as_variant_type()
+                self._variant_types[tag.address] = variant_type
+            value = _as_variant_value(raw, variant_type)
+            await node.write_attribute(
+                ua.AttributeIds.Value, ua.DataValue(ua.Variant(value, variant_type))
+            )
+        except WriteRejected:
+            raise
+        except TimeoutError as exc:
+            self.stats.request_errors += 1
+            raise DeviceError(ERR_TIMEOUT) from exc
+        except ua.UaStatusCodeError as exc:
+            # El servidor respondió y rechazó: acceso denegado, no escribible, tipo o rango.
+            self.stats.request_errors += 1
+            raise WriteRejected(_status_reason(ua.StatusCode(exc.code))) from exc
+        except Exception as exc:
+            self.stats.request_errors += 1
+            raise DeviceError(ERR_CLOSED) from exc
 
     def _result(self, tag: TagConfig, data_value: Any) -> ReadResult:
         status = data_value.StatusCode

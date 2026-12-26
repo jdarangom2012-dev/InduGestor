@@ -13,8 +13,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = 4
-ROLE_CHECK = "role IN ('engineering', 'supervisor', 'viewer')"
+SCHEMA_VERSION = 5
+ROLE_CHECK = "role IN ('engineering', 'supervisor', 'operator', 'viewer')"
 DRIVER_CHECK = "driver IN ('simulator', 'modbus_tcp', 'opcua')"
 
 # Índices y disparador de muestras: se crean después de migrar, porque una base anterior a la
@@ -26,6 +26,19 @@ CREATE TRIGGER IF NOT EXISTS sample_no_update BEFORE UPDATE ON tag_sample
 BEGIN SELECT RAISE(ABORT, 'tag_sample es de solo inserción'); END;
 """
 
+ALARM_EVENT_FIELDS = (
+    "rule_id",
+    "rule_code",
+    "tag_code",
+    "kind",
+    "state_after",
+    "severity",
+    "message",
+    "value",
+    "actor",
+    "comment",
+    "at",
+)
 ALARM_EVENT_INSERT = (
     "INSERT INTO alarm_event (rule_id, rule_code, tag_code, kind, state_after, severity, message, "
     "value, actor, comment, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
@@ -130,11 +143,18 @@ CREATE TABLE IF NOT EXISTS outbox (
     state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'sent', 'failed')),
     retries INTEGER NOT NULL DEFAULT 0 CHECK (retries >= 0),
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    delivered_at TEXT,
+    last_error TEXT
 );
 CREATE INDEX IF NOT EXISTS outbox_state ON outbox (state, id);
+-- Solo se purgan eventos ya entregados al MES (retención del Sprint 14).
 CREATE TRIGGER IF NOT EXISTS outbox_no_delete BEFORE DELETE ON outbox
+WHEN OLD.state <> 'sent'
 BEGIN SELECT RAISE(ABORT, 'la cola local no se borra'); END;
+CREATE TRIGGER IF NOT EXISTS outbox_delivered_final BEFORE UPDATE ON outbox
+WHEN OLD.state = 'sent' AND NEW.state <> 'sent'
+BEGIN SELECT RAISE(ABORT, 'un evento entregado no vuelve a la cola'); END;
 CREATE TRIGGER IF NOT EXISTS outbox_immutable BEFORE UPDATE ON outbox
 WHEN NEW.idempotency_id <> OLD.idempotency_id OR NEW.type <> OLD.type
     OR NEW.payload <> OLD.payload OR NEW.created_at <> OLD.created_at
@@ -228,11 +248,108 @@ CREATE INDEX IF NOT EXISTS alarm_event_at ON alarm_event (at);
 CREATE TRIGGER IF NOT EXISTS alarm_event_no_update BEFORE UPDATE ON alarm_event
 BEGIN SELECT RAISE(ABORT, 'los eventos de alarma son de solo inserción'); END;
 
+-- Sprint 14: políticas de escritura por tag, versionadas como las pantallas.
+CREATE TABLE IF NOT EXISTS write_policy (
+    id TEXT PRIMARY KEY,
+    tag_id TEXT NOT NULL,
+    tag_code TEXT NOT NULL,
+    number INTEGER NOT NULL CHECK (number >= 1),
+    state TEXT NOT NULL CHECK (state IN ('draft', 'published', 'retired')),
+    allowed_roles TEXT NOT NULL CHECK (json_valid(allowed_roles) AND json_type(allowed_roles) = 'array'),
+    min_value TEXT,
+    max_value TEXT,
+    allowed_values TEXT CHECK (allowed_values IS NULL OR (json_valid(allowed_values)
+        AND json_type(allowed_values) = 'array')),
+    risk TEXT NOT NULL CHECK (risk IN ('low', 'medium', 'high')),
+    cooldown_s INTEGER NOT NULL DEFAULT 0 CHECK (cooldown_s BETWEEN 0 AND 3600),
+    verify_tag_id TEXT,
+    verify_timeout_s INTEGER NOT NULL DEFAULT 5 CHECK (verify_timeout_s BETWEEN 1 AND 60),
+    tolerance TEXT NOT NULL DEFAULT '0',
+    note TEXT CHECK (note IS NULL OR length(note) <= 200),
+    created_at TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    published_at TEXT,
+    published_by TEXT,
+    retired_at TEXT,
+    UNIQUE (tag_id, number),
+    CHECK (state = 'draft' OR (published_at IS NOT NULL AND published_by IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS policy_one_draft ON write_policy (tag_id) WHERE state = 'draft';
+CREATE UNIQUE INDEX IF NOT EXISTS policy_one_published
+    ON write_policy (tag_id) WHERE state = 'published';
+CREATE TRIGGER IF NOT EXISTS policy_immutable BEFORE UPDATE ON write_policy
+WHEN OLD.state <> 'draft' AND NOT (
+    OLD.state = 'published' AND NEW.state = 'retired'
+    AND NEW.allowed_roles = OLD.allowed_roles AND NEW.min_value IS OLD.min_value
+    AND NEW.max_value IS OLD.max_value AND NEW.allowed_values IS OLD.allowed_values
+    AND NEW.risk = OLD.risk AND NEW.cooldown_s = OLD.cooldown_s
+    AND NEW.verify_tag_id IS OLD.verify_tag_id AND NEW.verify_timeout_s = OLD.verify_timeout_s
+    AND NEW.tolerance = OLD.tolerance AND NEW.number = OLD.number AND NEW.tag_id = OLD.tag_id
+)
+BEGIN SELECT RAISE(ABORT, 'una política publicada no cambia'); END;
+CREATE TRIGGER IF NOT EXISTS policy_no_delete BEFORE DELETE ON write_policy
+WHEN OLD.state <> 'draft'
+BEGIN SELECT RAISE(ABORT, 'una política publicada no se borra'); END;
+-- Un tag con política vigente o en borrador (propia o como verificación) no se borra.
+CREATE TRIGGER IF NOT EXISTS tag_policy_guard BEFORE DELETE ON tag
+WHEN EXISTS (SELECT 1 FROM write_policy WHERE state IN ('draft', 'published')
+    AND (tag_id = OLD.id OR verify_tag_id = OLD.id))
+BEGIN SELECT RAISE(ABORT, 'el tag tiene una política de escritura'); END;
+
+-- Comandos: uno por solicitud; el identificador del navegador evita duplicados.
+CREATE TABLE IF NOT EXISTS command (
+    id TEXT PRIMARY KEY,
+    idempotency_id TEXT NOT NULL UNIQUE,
+    tag_id TEXT NOT NULL,
+    tag_code TEXT NOT NULL,
+    policy_id TEXT NOT NULL REFERENCES write_policy (id),
+    policy_number INTEGER NOT NULL,
+    risk TEXT NOT NULL CHECK (risk IN ('low', 'medium', 'high')),
+    value TEXT NOT NULL CHECK (json_valid(value)),
+    unit TEXT,
+    status TEXT NOT NULL CHECK (status IN ('pending_approval', 'queued', 'sent', 'verified',
+        'rejected', 'mismatch', 'unknown', 'denied', 'expired')),
+    reason TEXT,
+    requested_by TEXT NOT NULL,
+    requested_role TEXT NOT NULL,
+    requested_at TEXT NOT NULL,
+    expires_at TEXT,
+    approved_by TEXT,
+    approved_at TEXT,
+    sent_at TEXT,
+    finished_at TEXT,
+    read_back TEXT,
+    correlation_id TEXT NOT NULL,
+    CHECK (approved_by IS NULL OR approved_by <> requested_by)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS command_one_in_flight ON command (tag_id)
+    WHERE status IN ('pending_approval', 'queued', 'sent');
+CREATE INDEX IF NOT EXISTS command_requested ON command (requested_at);
+CREATE TRIGGER IF NOT EXISTS command_final BEFORE UPDATE ON command
+WHEN OLD.status IN ('verified', 'rejected', 'mismatch', 'unknown', 'denied', 'expired')
+    OR NEW.idempotency_id <> OLD.idempotency_id OR NEW.value <> OLD.value
+    OR NEW.tag_id <> OLD.tag_id OR NEW.requested_by <> OLD.requested_by
+    OR NEW.policy_id <> OLD.policy_id
+BEGIN SELECT RAISE(ABORT, 'un comando terminado no cambia'); END;
+CREATE TRIGGER IF NOT EXISTS command_no_delete BEFORE DELETE ON command
+BEGIN SELECT RAISE(ABORT, 'los comandos no se borran'); END;
+
+-- Estado del envío al MES: una sola fila.
+CREATE TABLE IF NOT EXISTS sync_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    acked_sequence INTEGER NOT NULL DEFAULT 0,
+    last_attempt_at TEXT,
+    last_success_at TEXT,
+    last_error TEXT,
+    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS local_user (
     id TEXT PRIMARY KEY,
     username TEXT NOT NULL CHECK (length(username) BETWEEN 3 AND 64),
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('engineering', 'supervisor', 'viewer')),
+    role TEXT NOT NULL CHECK (role IN ('engineering', 'supervisor', 'operator', 'viewer')),
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
     created_at TEXT NOT NULL
 );
@@ -334,6 +451,8 @@ class Store:
                 db.execute("INSERT INTO schema_version VALUES (?)", (SCHEMA_VERSION,))
         self._migrate()
         self._db.executescript(SAMPLE_DDL)
+        with self.tx() as db:
+            db.execute("INSERT OR IGNORE INTO sync_state (id) VALUES (1)")
         self._sample_keys: dict[str, int] = {
             row[0]: row[1] for row in self._db.execute("SELECT tag_id, key FROM sample_key")
         }
@@ -410,6 +529,43 @@ class Store:
                         if db.execute("PRAGMA foreign_key_check").fetchall():
                             raise RuntimeError("La migración dejó referencias rotas.")
                         db.execute("UPDATE schema_version SET version = 4")
+                finally:
+                    self._db.execute("PRAGMA foreign_keys=ON")
+            version = 4
+        if version == 4:
+            # v5: rol Operador, columnas de entrega en la cola local (Sprint 14). Las tablas de
+            # políticas, comandos y estado de envío ya las creó el esquema.
+            sql = self.scalar("SELECT sql FROM sqlite_master WHERE name = 'local_user'")
+            new_sql = sql.replace(
+                "role IN ('engineering', 'supervisor', 'viewer')", ROLE_CHECK
+            ).replace("CREATE TABLE local_user", "CREATE TABLE local_user_v5", 1)
+            columns = {row[1] for row in self._db.execute("PRAGMA table_info(outbox)")}
+            with self._lock:
+                self._db.execute("PRAGMA foreign_keys=OFF")
+                try:
+                    with self.tx() as db:
+                        # Una base v3 ya recibió el CHECK con Operador al pasar por la v4.
+                        if "'operator'" not in sql:
+                            db.execute(new_sql)
+                            db.execute("INSERT INTO local_user_v5 SELECT * FROM local_user")
+                            db.execute("DROP TABLE local_user")
+                            db.execute("ALTER TABLE local_user_v5 RENAME TO local_user")
+                            db.execute(
+                                "CREATE UNIQUE INDEX IF NOT EXISTS user_username "
+                                "ON local_user (lower(username))"
+                            )
+                        for column in ("delivered_at", "last_error"):
+                            if column not in columns:
+                                db.execute(f"ALTER TABLE outbox ADD COLUMN {column} TEXT")
+                        db.execute("DROP TRIGGER IF EXISTS outbox_no_delete")
+                        db.execute(
+                            "CREATE TRIGGER outbox_no_delete BEFORE DELETE ON outbox "
+                            "WHEN OLD.state <> 'sent' "
+                            "BEGIN SELECT RAISE(ABORT, 'la cola local no se borra'); END"
+                        )
+                        if db.execute("PRAGMA foreign_key_check").fetchall():
+                            raise RuntimeError("La migración dejó referencias rotas.")
+                        db.execute("UPDATE schema_version SET version = 5")
                 finally:
                     self._db.execute("PRAGMA foreign_keys=ON")
 
@@ -506,7 +662,7 @@ class Store:
                     events,
                 )
             if alarm_events:
-                db.executemany(ALARM_EVENT_INSERT, alarm_events)
+                self.insert_alarm_events(db, alarm_events)
 
     def last_samples(self) -> list[dict[str, Any]]:
         return self.query(
@@ -532,6 +688,23 @@ class Store:
             return db.execute(
                 "DELETE FROM tag_sample WHERE received_ts < ?", (iso(before),)
             ).rowcount
+
+    def insert_alarm_events(self, db: sqlite3.Connection, rows: Sequence[tuple]) -> None:
+        """Guarda eventos de alarma y deja cada uno en la cola local para el MES (Sprint 14)."""
+        db.executemany(ALARM_EVENT_INSERT, rows)
+        db.executemany(
+            "INSERT INTO outbox (idempotency_id, type, payload, created_at, updated_at) "
+            "VALUES (?, 'alarm.event', ?, ?, ?)",
+            [
+                (
+                    new_id(),
+                    json.dumps(dict(zip(ALARM_EVENT_FIELDS, row, strict=True)), ensure_ascii=False),
+                    row[-1],
+                    row[-1],
+                )
+                for row in rows
+            ],
+        )
 
     def add_event(self, db: sqlite3.Connection, type_: str, payload: dict, now: datetime) -> None:
         db.execute(

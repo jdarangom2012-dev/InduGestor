@@ -34,6 +34,8 @@ def make_users(settings: Settings, clock: ManualClock) -> None:
     create_user(store, "ingenieria", PASSWORD, "engineering", clock.now())
     create_user(store, "consulta", PASSWORD, "viewer", clock.now())
     create_user(store, "supervisor", PASSWORD, "supervisor", clock.now())
+    create_user(store, "operador", PASSWORD, "operator", clock.now())
+    create_user(store, "jefe2", PASSWORD, "supervisor", clock.now())
     store.close()
 
 
@@ -73,3 +75,13 @@ def view(app, eng) -> TestClient:
 @pytest.fixture
 def sup(app, eng) -> TestClient:
     return login(TestClient(app, client=LOCAL), "supervisor")
+
+
+@pytest.fixture
+def op(app, eng) -> TestClient:
+    return login(TestClient(app, client=LOCAL), "operador")
+
+
+@pytest.fixture
+def sup2(app, eng) -> TestClient:
+    return login(TestClient(app, client=LOCAL), "jefe2")

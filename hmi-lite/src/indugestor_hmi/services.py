@@ -370,8 +370,10 @@ def _validate_tag(data: dict[str, Any], driver: str) -> dict[str, list[str]]:
             errors["address"] = [problem]
         else:
             data["address"] = normalized
-    if driver != "simulator" and data.get("access") == "read_write":
-        errors["access"] = ["La escritura en equipos está deshabilitada; usa read_only."]
+    if data.get("access") == "read_write":
+        problem = drivers.write_problem(driver, data.get("address"), data.get("data_type"))
+        if problem:
+            errors["access"] = [problem]
     interval = data.get("poll_interval_ms")
     if interval is not None and not MIN_INTERVAL_MS <= interval <= MAX_INTERVAL_MS:
         errors["poll_interval_ms"] = ["El intervalo debe estar entre 100 ms y 1 hora."]
@@ -525,6 +527,18 @@ def update_tag(ctx: Ctx, tag_id: str, data: dict[str, Any], version: int | None)
             from .hmi_services import check_tag_change
 
             check_tag_change(db, tag_id, deleting=False)
+        sensitive = ("address", "access", "scale", "offset")
+        if (
+            any(str(merged[key]) != str(row[key]) for key in sensitive)
+            and db.execute(
+                "SELECT 1 FROM write_policy WHERE tag_id = ? AND state IN ('draft', 'published')",
+                (tag_id,),
+            ).fetchone()
+        ):
+            raise Conflict(
+                "tag_has_write_policy",
+                "Retira la política de escritura antes de cambiar dirección, acceso o escala.",
+            )
         before = tag_out(row)
         changes = {}
         for key in TAG_FIELDS:

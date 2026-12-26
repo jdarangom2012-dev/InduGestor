@@ -31,6 +31,9 @@ HR_NAN = 20  # float32 NaN: dato inválido
 HR_FLOAT32_BADC = 22  # 21.5, bytes invertidos en cada registro
 HR_DYNAMIC = 1000  # zona que cambia cada segundo: valor (i + segundo) % 1000
 IR_FIXED = 0  # 777
+# Zona protegida por un enclavamiento simulado: escribir aquí responde la excepción 4.
+HR_INTERLOCK = range(900, 1000)
+CO_INTERLOCK = range(900, 1000)
 REGISTERS = 10_000
 FLOAT_VALUE = 21.5
 
@@ -67,7 +70,7 @@ def fixed_holding() -> dict[int, int]:
 
 @dataclass
 class ModbusSimServer:
-    """Servidor Modbus TCP mínimo (funciones 1 a 4). Cuenta las peticiones recibidas."""
+    """Servidor Modbus TCP mínimo (lectura 1 a 4, escritura 5, 6 y 16). Cuenta las peticiones."""
 
     port: int = 0
     unit_id: int = 1
@@ -76,6 +79,10 @@ class ModbusSimServer:
     delay_s: float = 0.0
     garbage: bool = False
     holding: dict[int, int] = field(default_factory=fixed_holding)
+    coils: dict[int, bool] = field(default_factory=dict)
+    # ``ignore_writes`` acepta la orden y no cambia nada (para probar «valor distinto»).
+    ignore_writes: bool = False
+    writes: int = 0
     _server: asyncio.Server | None = None
     _writers: set[asyncio.StreamWriter] = field(default_factory=set)
 
@@ -103,7 +110,44 @@ class ModbusSimServer:
         raise KeyError(area)
 
     def bit(self, area: str, address: int) -> bool:
-        return address % 2 == 0 if area == "co" else address % 3 == 0
+        if area == "co":
+            return self.coils.get(address, address % 2 == 0)
+        return address % 3 == 0
+
+    def _write(self, function: int, pdu: bytes) -> bytes:
+        if function == 5 and len(pdu) == 5:
+            address, raw = struct.unpack(">HH", pdu[1:5])
+            if raw not in (0x0000, 0xFF00):
+                return bytes([function | 0x80, 3])
+            if address >= REGISTERS:
+                return bytes([function | 0x80, 2])
+            if address in CO_INTERLOCK:
+                return bytes([function | 0x80, 4])
+            self.writes += 1
+            if not self.ignore_writes:
+                self.coils[address] = raw == 0xFF00
+            return pdu[:5]
+        if function == 6 and len(pdu) == 5:
+            address, value = struct.unpack(">HH", pdu[1:5])
+            regs = {address: value}
+            echo = pdu[:5]
+        elif function == 16 and len(pdu) >= 6:
+            address, count, size = struct.unpack(">HHB", pdu[1:6])
+            if not 1 <= count <= 123 or size != 2 * count or len(pdu) != 6 + size:
+                return bytes([function | 0x80, 3])
+            values = struct.unpack(f">{count}H", pdu[6:])
+            regs = {address + i: v for i, v in enumerate(values)}
+            echo = pdu[:5]
+        else:
+            return bytes([function | 0x80, 1])
+        if max(regs) >= REGISTERS or max(regs) >= HR_DYNAMIC:
+            return bytes([function | 0x80, 2])
+        if any(reg in HR_INTERLOCK for reg in regs):
+            return bytes([function | 0x80, 4])
+        self.writes += 1
+        if not self.ignore_writes:
+            self.holding.update(regs)
+        return echo
 
     def _respond(self, function: int, start: int, count: int) -> bytes:
         bit_fn = function in (1, 2)
@@ -140,6 +184,8 @@ class ModbusSimServer:
                 elif function in (1, 2, 3, 4) and len(pdu) == 5:
                     start, count = struct.unpack(">HH", pdu[1:5])
                     body = self._respond(function, start, count)
+                elif function in (5, 6, 16):
+                    body = self._write(function, pdu)
                 else:
                     body = bytes([function | 0x80, 1])
                 if self.garbage:
@@ -225,6 +271,12 @@ class OpcUaSimServer:
         await var("Presion", 2.5, ua.VariantType.Float)
         await var("Matriz", [1, 2, 3], ua.VariantType.Int32)
         await var("Fecha", datetime(2027, 1, 1, tzinfo=UTC), ua.VariantType.DateTime)
+        # Variables escribibles (Sprint 14). Las demás son de solo lectura para los clientes.
+        await var("Consigna", 50.0, ua.VariantType.Double)
+        await var("Marcha", False, ua.VariantType.Boolean)
+        await var("Velocidad", 1200, ua.VariantType.Int32)
+        for name in ("Consigna", "Marcha", "Velocidad"):
+            await self.nodes[name].set_writable()
         if self.load_tags:
             folder = await server.nodes.objects.add_folder_with_id(*ids("Carga", "Carga"))
             for i in range(self.load_tags):

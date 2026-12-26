@@ -21,6 +21,8 @@ from .store import Store
 
 logger = logging.getLogger("indugestor.hmi")
 RETENTION_EVERY_S = 3600
+# Eventos ya entregados al MES (decisión 10 del Sprint 14).
+OUTBOX_RETENTION_DAYS = 90
 
 
 def _decimal(value: str | None) -> Decimal | None:
@@ -75,17 +77,27 @@ class Runtime:
         self._tasks: list[asyncio.Task] = []
         self._started_wall = time.monotonic()
         self._flush_lock = asyncio.Lock()
+        # Importación tardía: commands y sync usan services, que importa este módulo.
+        from .commands import CommandRunner
+        from .sync import SyncClient
+
+        self.commands = CommandRunner(self)
+        self.sync = SyncClient(self)
 
     async def start(self) -> None:
         self.node = self.store.ensure_node(self.settings.version, self.clock.now())
         self.cache.sequence = self.store.max_sequence()
         self.reload()
         self.cache.restore(self.store.last_samples())
+        recovered = self.commands.recover()
+        if recovered:
+            logger.warning("Comandos sin cierre al reiniciar: %s", recovered)
         self.engine.start()
         self._tasks = [
             asyncio.ensure_future(self._flush_loop()),
             asyncio.ensure_future(self._retention_loop()),
             asyncio.ensure_future(self._alarm_loop()),
+            asyncio.ensure_future(self.sync.loop()),
         ]
         self.started = True
         logger.info("HMI Lite en marcha: %s tags", len(self.cache.tags))
@@ -132,6 +144,10 @@ class Runtime:
         while True:
             await self.clock.sleep(1)
             self.alarms.tick()
+            try:
+                self.commands.expire()
+            except Exception:  # pragma: no cover
+                logger.exception("No se pudieron vencer los comandos")
 
     async def purge(self) -> int:
         now = self.clock.now()
@@ -139,6 +155,7 @@ class Runtime:
         await asyncio.to_thread(
             self.store.purge_alarm_events, now - timedelta(days=ALARM_RETENTION_DAYS)
         )
+        await asyncio.to_thread(self.sync.purge, now - timedelta(days=OUTBOX_RETENTION_DAYS))
         return await asyncio.to_thread(self.store.purge_samples, before)
 
     async def _retention_loop(self) -> None:
@@ -156,6 +173,7 @@ class Runtime:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
         self._tasks = []
+        await self.commands.stop()
         await self.engine.stop()
         await self.flush()
         self.started = False
@@ -177,6 +195,9 @@ class Runtime:
             "alarms": self.alarms.summary(),
             "outbox_pending": self.store.scalar(
                 "SELECT count(*) FROM outbox WHERE state = 'pending'"
+            ),
+            "commands_in_flight": self.store.scalar(
+                "SELECT count(*) FROM command WHERE status IN ('pending_approval', 'queued', 'sent')"
             ),
             "totals": {
                 "reads_total": self.metrics.reads_total,

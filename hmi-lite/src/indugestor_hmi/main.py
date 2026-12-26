@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__, errors
 from .api import router
 from .clock import Clock, SystemClock
+from .commands_api import router as commands_router
 from .config import Settings
 from .hmi_api import router as hmi_router
 from .metrics import render_prometheus
@@ -130,6 +131,7 @@ def create_app(
 
     app.include_router(router)
     app.include_router(hmi_router)
+    app.include_router(commands_router)
     _mount_console(app, settings.console_dir)
     return app
 
