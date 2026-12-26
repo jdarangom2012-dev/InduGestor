@@ -6,11 +6,13 @@ import {
   api,
   formatValue,
   type AlarmSnapshot,
+  type Scalar,
   type Severity,
   type Tone,
   type TrendResult,
   type Value,
   type Widget,
+  type WritableTag,
 } from "../api";
 import { Badge } from "../ui";
 import { Pictogram } from "./pictograms";
@@ -31,6 +33,10 @@ export interface WidgetContext {
   stale: boolean;
   /** En el editor no se piden tendencias al nodo. */
   design?: boolean;
+  /** Sprint 14: tags con política publicada, por id. Sin política, el widget queda en solo lectura. */
+  writable?: Record<string, WritableTag>;
+  /** Abre el diálogo de comando; el nodo decide si se permite. */
+  onCommand?: (tag: WritableTag, value?: Scalar) => void;
 }
 
 const SIZE = { sm: "text-sm", md: "text-base", lg: "text-xl", xl: "text-3xl" } as const;
@@ -226,6 +232,65 @@ function ValueWidget({ widget, ctx }: { widget: Widget; ctx: WidgetContext }) {
   );
 }
 
+/** Por qué un widget de escritura no se puede usar ahora (o null si se puede). */
+function blocked(tag: WritableTag | undefined, ctx: WidgetContext): string | null {
+  if (ctx.design) return "Vista de diseño";
+  if (!tag) return "Solo lectura: sin política publicada";
+  if (!tag.can_request) return "Tu rol no puede pedir este comando";
+  if (ctx.stale) return "Sin conexión con el nodo";
+  if (tag.in_flight) return "Hay un comando en curso";
+  return null;
+}
+
+function Setpoint({ widget, ctx }: { widget: Widget; ctx: WidgetContext }) {
+  const tagId = binding(widget, "tag") ?? "";
+  const value = ctx.values[tagId];
+  const tag = ctx.writable?.[tagId];
+  const decimals = Number(prop(widget, "decimals", 1));
+  const reason = blocked(tag, ctx);
+  const text = numberOf(value) === null
+    ? "—"
+    : `${numberOf(value)!.toLocaleString("es-CO", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}${value?.unit ? ` ${value.unit}` : ""}`;
+  return (
+    <Frame label={prop(widget, "label", value?.tag_code ?? "Consigna")} note={qualityNote(value, ctx)}>
+      <div className="flex h-full items-center justify-between gap-2">
+        <p className={`font-technical text-2xl ${usable(value, ctx.stale) ? "text-fg" : "text-muted"}`}>{text}</p>
+        <button type="button" disabled={!!reason} title={reason ?? undefined}
+          aria-label={`Cambiar consigna ${tag?.tag_code ?? tagId}${reason ? ` (${reason})` : ""}`}
+          onClick={() => tag && ctx.onCommand?.(tag)}
+          className="ig-touch min-h-11 shrink-0 rounded-lg border border-line-strong px-3 text-sm font-semibold enabled:hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50">
+          Cambiar
+        </button>
+      </div>
+    </Frame>
+  );
+}
+
+function buttonValue(widget: Widget): Scalar {
+  const action = prop<string>(widget, "action", "on");
+  if (action === "value") return Number(prop(widget, "value", 0));
+  return action === "on";
+}
+
+function CommandButton({ widget, ctx }: { widget: Widget; ctx: WidgetContext }) {
+  const tagId = binding(widget, "tag") ?? "";
+  const tag = ctx.writable?.[tagId];
+  const reason = blocked(tag, ctx);
+  const value = buttonValue(widget);
+  const label = prop(widget, "text", "Enviar");
+  return (
+    <Frame label={prop(widget, "label", "")}>
+      <button type="button" disabled={!!reason} title={reason ?? undefined}
+        aria-label={`${label}${reason ? ` (${reason})` : ""}`}
+        onClick={() => tag && ctx.onCommand?.(tag, value)}
+        className="ig-touch h-full min-h-11 w-full rounded-lg bg-accent px-3 text-sm font-semibold text-on-accent enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-subtle disabled:text-muted">
+        {label}
+      </button>
+      {reason && !ctx.design && <p className="mt-1 truncate text-xs text-muted">{reason}</p>}
+    </Frame>
+  );
+}
+
 function Indicator({ widget, ctx }: { widget: Widget; ctx: WidgetContext }) {
   const value = ctx.values[binding(widget, "tag") ?? ""];
   const on = usable(value, ctx.stale) && value!.value === true;
@@ -385,6 +450,10 @@ export function WidgetView({ widget, ctx }: { widget: Widget; ctx: WidgetContext
       return <TrendWidget widget={widget} ctx={ctx} />;
     case "alarm":
       return <AlarmList widget={widget} ctx={ctx} />;
+    case "setpoint":
+      return <Setpoint widget={widget} ctx={ctx} />;
+    case "button":
+      return <CommandButton widget={widget} ctx={ctx} />;
     default:
       return <Frame label="Widget desconocido"><span /></Frame>;
   }

@@ -342,3 +342,185 @@ def seed_hmi(store: Store, settings: Settings, now: datetime) -> str:
             },
         )
     return f"Pantalla {DEMO_SCREEN} publicada y {len(rules)} reglas de alarma creadas."
+
+
+# Sprint 14: tags escribibles en el PLC Modbus simulado, sus políticas y una pantalla con
+# consigna y botones. Solo apunta al servidor simulado de 127.0.0.1.
+COMMAND_SCREEN = "DEMO-COMANDOS"
+DRIVER_CSV_COMMANDS = """code;name;address;data_type;unit;access;poll_interval_ms
+PLC-CONSIGNA;Consigna de nivel;hr:20:float32;float;%;read_write;500
+PLC-ARRANQUE;Arranque de la bomba;co:1;bool;;read_write;500
+PLC-VELOC;Velocidad del agitador;hr:30:int16;int;rpm;read_write;500
+PLC-BLOQUEO;Consigna con enclavamiento;hr:900:int16;int;;read_write;500
+"""
+
+
+def seed_commands(store: Store, settings: Settings, now: datetime) -> str:
+    """Políticas de escritura de demostración (riesgo bajo, medio y alto) y su pantalla."""
+    from .commands import create_policy, publish_policy
+    from .hmi_services import create_screen, publish, save_draft
+    from .services import import_tags
+
+    plc = store.one("SELECT id FROM device WHERE lower(code) = 'plc-sim'")
+    if plc is None:
+        return "Falta el PLC simulado: ejecuta seed-demo --drivers."
+    if store.one("SELECT 1 FROM tag WHERE code = 'PLC-CONSIGNA'"):
+        return "Las políticas de demostración ya existen; no se cambió nada."
+    ctx = Ctx(
+        store=store,
+        runtime=Runtime(settings, store, SystemClock()),
+        now=now,
+        actor="seed-demo",
+        source="local",
+        correlation_id=new_id(),
+        role="engineering",
+    )
+    _check(
+        import_tags(
+            ctx,
+            {
+                "device_id": plc["id"],
+                "format": "csv",
+                "content": DRIVER_CSV_COMMANDS,
+                "dry_run": False,
+            },
+        )
+    )
+    rows = store.query("SELECT id, code FROM tag WHERE code LIKE 'PLC-%'")
+    ids = {row["code"]: row["id"] for row in rows}
+    everyone = ["operator", "supervisor", "engineering"]
+    policies = [
+        {
+            "tag_id": ids["PLC-CONSIGNA"],
+            "allowed_roles": everyone,
+            "min_value": 0,
+            "max_value": 100,
+            "risk": "low",
+            "cooldown_s": 2,
+            "verify_timeout_s": 5,
+            "tolerance": 0.01,
+            "note": "Demostración: consigna dentro de 0 a 100 %.",
+        },
+        {
+            "tag_id": ids["PLC-ARRANQUE"],
+            "allowed_roles": everyone,
+            "allowed_values": [True, False],
+            "risk": "medium",
+            "verify_timeout_s": 5,
+        },
+        {
+            "tag_id": ids["PLC-VELOC"],
+            "allowed_roles": ["supervisor", "engineering"],
+            "allowed_values": [0, 600, 1200],
+            "risk": "high",
+            "verify_timeout_s": 5,
+        },
+        {
+            "tag_id": ids["PLC-BLOQUEO"],
+            "allowed_roles": everyone,
+            "min_value": 0,
+            "max_value": 100,
+            "risk": "low",
+            "verify_timeout_s": 3,
+            "note": "Demostración: el PLC simulado rechaza la escritura (enclavamiento).",
+        },
+    ]
+    for data in policies:
+        publish_policy(ctx, create_policy(ctx, data)["id"])
+    w = _widget
+    layout = {
+        "schema": 1,
+        "columns": 24,
+        "rows": 8,
+        "widgets": [
+            w("titulo", "text", 0, 0, 24, 1, {"text": "Comandos de demostración", "size": "lg"}),
+            w(
+                "consigna",
+                "setpoint",
+                0,
+                1,
+                6,
+                2,
+                {"label": "Consigna de nivel"},
+                {"tag": ids["PLC-CONSIGNA"]},
+            ),
+            w(
+                "arrancar",
+                "button",
+                6,
+                1,
+                4,
+                2,
+                {"label": "Bomba", "text": "Arrancar", "action": "on"},
+                {"tag": ids["PLC-ARRANQUE"]},
+            ),
+            w(
+                "parar",
+                "button",
+                10,
+                1,
+                4,
+                2,
+                {"label": "Bomba", "text": "Parar", "action": "off"},
+                {"tag": ids["PLC-ARRANQUE"]},
+            ),
+            w(
+                "bomba",
+                "indicator",
+                14,
+                1,
+                4,
+                2,
+                {"label": "Bomba", "on_text": "En marcha", "off_text": "Detenida"},
+                {"tag": ids["PLC-ARRANQUE"]},
+            ),
+            w(
+                "veloc",
+                "button",
+                18,
+                1,
+                6,
+                2,
+                {"label": "Agitador", "text": "1.200 rpm", "action": "value", "value": 1200},
+                {"tag": ids["PLC-VELOC"]},
+            ),
+            w(
+                "veloc-valor",
+                "value",
+                18,
+                3,
+                6,
+                2,
+                {"label": "Velocidad", "decimals": 0},
+                {"tag": ids["PLC-VELOC"]},
+            ),
+            w(
+                "bloqueo",
+                "setpoint",
+                0,
+                3,
+                6,
+                2,
+                {"label": "Consigna con enclavamiento"},
+                {"tag": ids["PLC-BLOQUEO"]},
+            ),
+        ],
+    }
+    screen = create_screen(ctx, {"code": COMMAND_SCREEN, "name": "Comandos de demostración"})
+    saved = save_draft(ctx, screen["id"], layout, screen["row_version"])
+    publish(ctx, screen["id"], saved["row_version"])
+    return "Comandos de demostración: 4 tags escribibles con política y la pantalla DEMO-COMANDOS."
+
+
+def _widget(wid, type_, x, y, w, h, props=None, bindings=None):
+    return {
+        "id": wid,
+        "type": type_,
+        "x": x,
+        "y": y,
+        "w": w,
+        "h": h,
+        "z": 0,
+        "props": props or {},
+        "bindings": bindings or {},
+    }

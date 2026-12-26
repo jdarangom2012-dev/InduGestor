@@ -162,6 +162,27 @@ WIDGETS: dict[str, dict[str, Any]] = {
         "props": {"label": LABEL, "min_severity": _choice(SEVERITIES, "low")},
         "min": (6, 3),
     },
+    # Sprint 14: widgets de escritura. Solo abren el diálogo de comando; el nodo decide con la
+    # política publicada del tag (sin política, el widget queda en solo lectura).
+    "setpoint": {
+        "label": "Consigna",
+        "bindings": {"tag": {"types": NUMERIC, "required": True}},
+        "props": {"label": LABEL, "decimals": _number(0, 6, 1)},
+        "min": (3, 2),
+        "writes": True,
+    },
+    "button": {
+        "label": "Botón",
+        "bindings": {"tag": {"types": STATE, "required": True}},
+        "props": {
+            "label": LABEL,
+            "text": _text(30, required=True),
+            "action": _choice(("on", "off", "value"), "on"),
+            "value": _number(-1e12, 1e12),
+        },
+        "min": (3, 2),
+        "writes": True,
+    },
 }
 
 
@@ -183,7 +204,7 @@ def widget_types() -> list[dict[str, Any]]:
                     for key, binding in spec["bindings"].items()
                 },
                 "props": spec["props"],
-                "writes": False,
+                "writes": spec.get("writes", False),
             }
         )
     return result
@@ -336,6 +357,12 @@ def validate_layout(layout: Any, tags: dict[str, str]) -> dict[str, list[str]]:
             message = _check_prop(key, prop_spec, props.get(key))
             if message:
                 add(f"{base}.props.{key}", message)
+        if (
+            widget.get("type") == "button"
+            and props.get("action") == "value"
+            and not _is_number(props.get("value"))
+        ):
+            add(f"{base}.props.value", "Indica el valor que envía el botón.")
         if (
             "min" in spec["props"]
             and _is_number(props.get("min"))

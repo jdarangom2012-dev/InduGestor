@@ -237,4 +237,18 @@ def test_datos_de_demostracion_con_drivers(settings, clock):
     )
     assert counts == {"OPC-SIM": 5, "PLC-SIM": 7, "SIM-01": 100}
     assert "ya existen" in seed_drivers(store, settings, now)
+    # Sprint 14: tags escribibles con política publicada y su pantalla.
+    from indugestor_hmi.seed import seed_commands
+
+    assert "DEMO-COMANDOS" in seed_commands(store, settings, now)
+    published = store.query(
+        "SELECT tag_code, risk FROM write_policy WHERE state = 'published' ORDER BY tag_code"
+    )
+    assert [(r["tag_code"], r["risk"]) for r in published] == [
+        ("PLC-ARRANQUE", "medium"),
+        ("PLC-BLOQUEO", "low"),
+        ("PLC-CONSIGNA", "low"),
+        ("PLC-VELOC", "high"),
+    ]
+    assert "ya existen" in seed_commands(store, settings, now)
     store.close()

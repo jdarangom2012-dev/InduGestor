@@ -103,6 +103,9 @@ def main(argv: list[str] | None = None) -> int:
                 from .seed import seed_drivers
 
                 print(seed_drivers(store, settings, now))
+                from .seed import seed_commands
+
+                print(seed_commands(store, settings, now))
     except (ValueError, Conflict) as exc:
         print(str(exc), file=sys.stderr)
         return 1

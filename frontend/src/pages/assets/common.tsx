@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Cable, ChevronRight, Cpu, GitBranch, Layers, Power, Radio, Server, Stethoscope, Wrench } from "lucide-react";
+import { Cable, ChevronRight, Cpu, GitBranch, Layers, Power, Radio, RefreshCw, Server, Stethoscope, Wrench } from "lucide-react";
 import { TRANSITIONS, lifecycleLabel, type Lifecycle, type Page } from "../../api/assets";
 import { ApiError, api } from "../../api/client";
 import type { Capabilities } from "../../auth/AuthProvider";
@@ -24,6 +24,7 @@ export const ASSETS_NAV: { label: string; route: Route; icon: typeof Cpu; visibl
   { label: "Asociaciones", route: "/recursos/asociaciones", icon: Cable, visible: (c) => c.view_resources },
   { label: "Configuración", route: "/recursos/configuracion", icon: GitBranch, visible: (c) => c.view_resources },
   { label: "Diagnóstico", route: "/recursos/diagnostico", icon: Stethoscope, visible: (c) => c.view_diagnostics },
+  { label: "Sincronización edge", route: "/recursos/sincronizacion", icon: RefreshCw, visible: (c) => c.view_edge_sync },
 ];
 
 type LayoutProps = { route: Route; title: string; description: string; params: URLSearchParams; context?: string; actions?: ReactNode; children: ReactNode };

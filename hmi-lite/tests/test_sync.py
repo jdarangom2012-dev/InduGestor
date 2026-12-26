@@ -87,6 +87,17 @@ def states(runtime) -> list[str]:
     return [r["state"] for r in runtime.store.query("SELECT state FROM outbox ORDER BY id")]
 
 
+def test_huella_igual_a_la_del_mes():
+    # Mismo vector que backend/tests/test_edge_sync.py: el nodo y el MES calculan la misma huella.
+    vector = {
+        "idempotency_id": "7a1c2f0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
+        "type": "alarm.event",
+        "occurred_at": "2027-06-08T12:00:00.000000Z",
+        "payload": {"rule_code": "LT-ALTO", "value": 85.5, "texto": "Nivel álto", "ok": True},
+    }
+    assert checksum(vector) == "6255b94f539a627ef9c87ce064a0f3f71a005ac85374d7ad26fcdc671e394458"
+
+
 def test_url_y_reintentos():
     assert check_url("https://mes.example.test") is None
     assert check_url("http://127.0.0.1:8000") is None

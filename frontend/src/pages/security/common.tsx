@@ -40,6 +40,7 @@ export const NO_CAPS: Capabilities = {
   override_quality_block: false, manage_sequence_rules: false, record_cleaning: false,
   view_downtime: false, classify_downtime: false, correct_downtime: false, manage_downtime_reasons: false, manage_calendar: false,
   view_oee: false, recalculate_oee: false, manage_ideal_rates: false,
+  view_edge_sync: false, manage_edge_tokens: false, resolve_edge_conflicts: false,
 };
 
 export const control =

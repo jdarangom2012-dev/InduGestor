@@ -15,7 +15,7 @@ def w(type_, wid="w1", x=0, y=0, width=6, height=4, **extra):
     return {"id": wid, "type": type_, "x": x, "y": y, "w": width, "h": height, **extra}
 
 
-def test_catalogo_tiene_los_12_widgets_y_ninguno_escribe():
+def test_catalogo_tiene_los_14_widgets_y_solo_consigna_y_boton_escriben():
     names = [item["type"] for item in screens.widget_types()]
     assert names == [
         "text",
@@ -30,8 +30,11 @@ def test_catalogo_tiene_los_12_widgets_y_ninguno_escribe():
         "image",
         "trend",
         "alarm",
+        "setpoint",
+        "button",
     ]
-    assert all(item["writes"] is False for item in screens.widget_types())
+    writers = {item["type"] for item in screens.widget_types() if item["writes"]}
+    assert writers == {"setpoint", "button"}
 
 
 def test_layout_valido_con_todos_los_widgets():
@@ -100,3 +103,25 @@ def test_cuadricula_tamano_y_limites():
     assert "200 widgets" in screens.validate_layout(many, TAGS)["widgets"][0]
     assert "schema" in screens.validate_layout({"schema": 2, "columns": 12}, TAGS)
     assert screens.validate_layout([], TAGS) == {"layout": ["Debe ser un objeto JSON."]}
+
+
+def test_consigna_y_boton_validan_tag_y_valor():
+    good = layout(
+        w("setpoint", "a", bindings={"tag": "lvl"}, props={"label": "Consigna"}),
+        w("button", "b", x=6, bindings={"tag": "run"}, props={"text": "Arrancar", "action": "on"}),
+        w(
+            "button",
+            "c",
+            x=12,
+            bindings={"tag": "mode"},
+            props={"text": "Auto", "action": "value", "value": 2},
+        ),
+    )
+    assert screens.validate_layout(good, TAGS) == {}
+    bad = layout(
+        w("setpoint", "a", bindings={"tag": "run"}),
+        w("button", "b", x=6, bindings={"tag": "run"}, props={"action": "value"}),
+    )
+    errors = screens.validate_layout(bad, TAGS)
+    assert "widgets.0.bindings.tag" in errors
+    assert "widgets.1.props.text" in errors and "widgets.1.props.value" in errors

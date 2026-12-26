@@ -1,13 +1,15 @@
-import { Activity, BadgeCheck, BellRing, Cpu, FileUp, Gauge, LayoutDashboard, LineChart, ListChecks, LogOut, MonitorPlay, Network, Stethoscope, Tags, Waves } from "lucide-react";
+import { Activity, BadgeCheck, BellRing, Cpu, FileUp, Gauge, LayoutDashboard, LineChart, ListChecks, LogOut, MonitorPlay, Network, Send, ShieldCheck, Stethoscope, Tags, Waves } from "lucide-react";
 import { createContext, useContext, useEffect, useState, type FormEvent } from "react";
 import { ApiError, api, setCsrf, type Me } from "./api";
 import { Alarms } from "./pages/Alarms";
+import { Commands } from "./pages/Commands";
 import { Compatibility } from "./pages/Compatibility";
 import { Devices } from "./pages/Devices";
 import { Diagnostics } from "./pages/Diagnostics";
 import { Health } from "./pages/Health";
 import { ImportPage } from "./pages/Import";
 import { Operate } from "./pages/Operate";
+import { Policies } from "./pages/Policies";
 import { Queue } from "./pages/Queue";
 import { Screens } from "./pages/Screens";
 import { Simulator } from "./pages/Simulator";
@@ -22,16 +24,18 @@ export const useSession = () => useContext(SessionContext)!;
 const NAV = [
   { path: "/", label: "Salud", icon: Gauge, page: Health },
   { path: "/operacion", label: "Operación", icon: MonitorPlay, page: Operate },
+  { path: "/comandos", label: "Comandos", icon: Send, page: Commands },
   { path: "/alarmas", label: "Alarmas", icon: BellRing, page: Alarms },
   { path: "/tendencias", label: "Tendencias", icon: LineChart, page: Trends },
   { path: "/pantallas", label: "Pantallas", icon: LayoutDashboard, page: Screens },
   { path: "/dispositivos", label: "Dispositivos", icon: Cpu, page: Devices },
   { path: "/tags", label: "Tags", icon: Tags, page: TagsPage },
+  { path: "/politicas", label: "Políticas de escritura", icon: ShieldCheck, page: Policies },
   { path: "/importar", label: "Importar tags", icon: FileUp, page: ImportPage },
   { path: "/valores", label: "Valores", icon: Activity, page: Values },
   { path: "/simulador", label: "Simulador", icon: Waves, page: Simulator },
   { path: "/diagnostico", label: "Diagnóstico", icon: Stethoscope, page: Diagnostics },
-  { path: "/cola", label: "Cola local", icon: ListChecks, page: Queue },
+  { path: "/cola", label: "Cola y envío al MES", icon: ListChecks, page: Queue },
   { path: "/compatibilidad", label: "Compatibilidad", icon: BadgeCheck, page: Compatibility },
 ];
 

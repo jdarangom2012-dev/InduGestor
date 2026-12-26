@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     "apps.quality",
     "apps.downtime",
     "apps.oee",
+    "apps.edge",
 ]
 
 MIDDLEWARE = [
@@ -226,6 +227,8 @@ REST_FRAMEWORK = {
         "catalog_export": "10/min",
         # Cargas de órdenes por usuario (cada una puede analizar hasta 20 MB y 50.000 filas).
         "import_upload": env("IMPORT_UPLOAD_THROTTLE_RATE", default="10/min"),
+        # Lotes de eventos de los nodos HMI Lite, por dirección de origen (Sprint 14).
+        "edge_sync": env("EDGE_SYNC_THROTTLE_RATE", default="300/min"),
     },
     "EXCEPTION_HANDLER": "apps.common.errors.api_exception_handler",
 }
