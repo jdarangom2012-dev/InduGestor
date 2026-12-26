@@ -13,7 +13,9 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
+from pathlib import Path
 
 import psutil
 
@@ -36,9 +38,12 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-def wait_port(port: int, timeout: float = 60) -> None:
+def wait_port(port: int, process: subprocess.Popen, log, timeout: float = 60) -> None:
     end = time.monotonic() + timeout
     while time.monotonic() < end:
+        if process.poll() is not None:
+            log.seek(0)
+            raise RuntimeError(f"El servidor simulado terminó: {log.read()[-2000:]!r}")
         with socket.socket() as sock:
             if sock.connect_ex(("127.0.0.1", port)) == 0:
                 return
@@ -46,17 +51,23 @@ def wait_port(port: int, timeout: float = 60) -> None:
     raise TimeoutError(port)
 
 
-def start_servers(modbus_port: int, opcua_port: int, load: int) -> list[subprocess.Popen]:
+def start_servers(modbus_port: int, opcua_port: int, load: int) -> list[tuple]:
     """Un proceso por servidor, para que la carga de uno no frene al otro."""
     base = [sys.executable, "-m", "indugestor_hmi", "sim-servers"]
     commands = [
         [*base, "--only", "modbus", "--modbus-port", str(modbus_port)],
         [*base, "--only", "opcua", "--opcua-port", str(opcua_port), "--load-tags", str(load)],
     ]
-    return [
-        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for cmd in commands
-    ]
+    # La CI instala solo las dependencias y pytest agrega src al path: el subproceso lo necesita.
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    path = os.pathsep.join(filter(None, [src, os.environ.get("PYTHONPATH")]))
+    env = {**os.environ, "PYTHONPATH": path}
+    servers = []
+    for cmd in commands:
+        # stderr a un archivo temporal: una tubería llena bloquearía al servidor.
+        log = tempfile.TemporaryFile("w+")  # noqa: SIM115 - se cierra al terminar la prueba
+        servers.append((subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=log, env=env), log))
+    return servers
 
 
 async def test_carga_sostenida_modbus_y_opcua(settings):
@@ -64,8 +75,8 @@ async def test_carga_sostenida_modbus_y_opcua(settings):
     load = DEVICES_PER_PROTOCOL * TAGS_PER_DEVICE
     servers = start_servers(modbus_port, opcua_port, load)
     try:
-        wait_port(modbus_port)
-        wait_port(opcua_port)
+        wait_port(modbus_port, *servers[0])
+        wait_port(opcua_port, *servers[1])
         await asyncio.sleep(1)
         clock = SystemClock()
         runtime = Runtime(settings, Store(settings.db_path), clock)
@@ -161,6 +172,7 @@ async def test_carga_sostenida_modbus_y_opcua(settings):
         assert report["peak_rss_mb"] < 300
         assert cpu < 0.5
     finally:
-        for server in servers:
+        for server, log in servers:
             server.terminate()
             server.wait(15)
+            log.close()
