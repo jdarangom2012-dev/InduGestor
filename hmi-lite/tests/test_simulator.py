@@ -96,19 +96,19 @@ async def test_driver_respeta_semilla_reloj_y_fallas():
     driver = SimulatorDriver({}, scenario, clock)
     await driver.connect()
     tags = [tag("A", "ramp(min=0, max=10, period=10)"), tag("B", "const(value=1)")]
-    first = await driver.read(tags)
+    first = await driver.read_batch(tags)
     assert first[0].value == 0 and first[1].error == "simulated_fault"
     clock._elapsed = 4
-    second = await driver.read(tags)
+    second = await driver.read_batch(tags)
     assert second[0].value == 4 and second[1].value == 1
     clock._elapsed = 11
     with pytest.raises(DeviceError):
-        await driver.read(tags)
+        await driver.read_batch(tags)
     with pytest.raises(DeviceError):
         await driver.connect()
     clock._elapsed = 16
     await driver.connect()
-    assert (await driver.read(tags))[0].value == 6
+    assert (await driver.read_batch(tags))[0].value == 6
 
 
 async def test_latencia_usa_el_reloj_controlable():
@@ -117,7 +117,7 @@ async def test_latencia_usa_el_reloj_controlable():
     await driver.connect()
     import asyncio
 
-    task = asyncio.ensure_future(driver.read([tag("A", "const(value=1)")]))
+    task = asyncio.ensure_future(driver.read_batch([tag("A", "const(value=1)")]))
     await clock.settle()
     assert not task.done()
     await clock.advance(0.5)

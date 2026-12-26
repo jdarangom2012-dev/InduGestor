@@ -15,6 +15,8 @@ MAX_INTERVAL_MS = 3_600_000
 STALE_CYCLES = 3
 BACKOFF_MIN_S = 1.0
 BACKOFF_MAX_S = 60.0
+# Variación aleatoria de la espera (±20 %) para que los equipos no reintenten a la vez.
+BACKOFF_JITTER = 0.2
 READ_TIMEOUT_S = 10.0
 
 # Claves de un perfil de conexión que solo admiten una referencia a variable de entorno.

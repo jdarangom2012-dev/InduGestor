@@ -118,4 +118,68 @@ describe("consola HMI Lite", () => {
     expect(within(screen.getByRole("table")).getByText("Salud del dispositivo")).toBeTruthy();
     expect(screen.getByText("Pendiente")).toBeTruthy();
   });
+
+  it("el asistente Modbus prueba la conexión antes de guardar", async () => {
+    window.history.pushState({}, "", "/dispositivos");
+    const calls = mockFetch({
+      "/auth/me": engineer,
+      "/devices/test-connection": { ok: true, detail: "connected", latency_ms: 3.2 },
+      "/devices": (path: string, init?: RequestInit) => (init?.method === "POST" ? { ...device, id: "d2" } : page([device])),
+      "/drivers": { results: [modbusInfo] },
+      "/simulator/scenarios": page([]),
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /Nuevo dispositivo/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Modbus TCP/ }));
+    fireEvent.change(await screen.findByLabelText("Código"), { target: { value: "PLC-01" } });
+    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Prensa" } });
+    fireEvent.change(screen.getByLabelText("Equipo (IP o nombre)"), { target: { value: "10.0.0.5" } });
+    fireEvent.change(screen.getByLabelText("Orden de palabras"), { target: { value: "little" } });
+    fireEvent.click(screen.getByRole("button", { name: "Probar conexión" }));
+    expect(await screen.findByText("Conexión correcta (3.2 ms).")).toBeTruthy();
+    const test = calls.find((c) => c.url.endsWith("/devices/test-connection"))!;
+    expect(JSON.parse(String(test.init?.body)).endpoint_profile).toMatchObject({ host: "10.0.0.5", port: 502, word_order: "little" });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/devices") && c.init?.method === "POST")).toBe(true));
+    const saved = calls.find((c) => c.url.endsWith("/devices") && c.init?.method === "POST")!;
+    expect(JSON.parse(String(saved.init?.body))).toMatchObject({ code: "PLC-01", driver: "modbus_tcp" });
+  });
+
+  it("la importación muestra los errores por fila y no deja importar", async () => {
+    window.history.pushState({}, "", "/importar");
+    mockFetch({
+      "/auth/me": engineer,
+      "/devices": page([{ ...device, id: "p1", code: "PLC-01", driver: "modbus_tcp" }]),
+      "/drivers": { results: [modbusInfo] },
+      "/tags/import": { rows: 2, valid: false, imported: 0, preview: [], errors: [{ row: 2, code: "MALO", errors: ["address: bool solo aplica a bobinas."] }] },
+    });
+    render(<App />);
+    const select = await screen.findByLabelText("Dispositivo");
+    await screen.findByRole("option", { name: /PLC-01/ });
+    fireEvent.change(select, { target: { value: "p1" } });
+    fireEvent.change(screen.getByLabelText("Contenido del archivo"), { target: { value: "code;name;address\nMALO;M;hr:1:bool" } });
+    fireEvent.click(screen.getByRole("button", { name: "Validar" }));
+    expect(await screen.findByText(/Fila 2 \(MALO\)/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Importar" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("la matriz de compatibilidad declara solo lo probado", async () => {
+    window.history.pushState({}, "", "/compatibilidad");
+    mockFetch({ "/auth/me": viewer, "/drivers": { results: [modbusInfo] } });
+    render(<App />);
+    expect(await screen.findByText("Capacidades por protocolo")).toBeTruthy();
+    expect(screen.getByText(/Servidor simulado pymodbus/)).toBeTruthy();
+    expect(screen.getByText("Deshabilitada")).toBeTruthy();
+  });
 });
+
+const modbusInfo = {
+  id: "modbus_tcp", label: "Modbus TCP", version: "1.0.0", library: "pymodbus 3",
+  capabilities: ["read", "batch_read", "block_planning"], data_types: ["int16", "float32"], address_help: "hr:100:float32",
+  profile_fields: [
+    { key: "host", label: "Equipo (IP o nombre)", type: "string", required: true },
+    { key: "port", label: "Puerto", type: "int", default: 502, min: 1, max: 65535 },
+    { key: "word_order", label: "Orden de palabras", type: "choice", choices: ["big", "little"], default: "big" },
+  ],
+  tested_against: ["Servidor simulado pymodbus 3.17"], limits: { max_registers: 125 }, write: false,
+};

@@ -36,8 +36,37 @@ def main(argv: list[str] | None = None) -> int:
     create.add_argument("--role", choices=["engineering", "viewer"], default="viewer")
     reset = sub.add_parser("setpassword", help="Cambia la contraseña de un usuario local")
     reset.add_argument("username")
-    sub.add_parser("seed-demo", help="Crea el escenario, el dispositivo simulado y 100 tags")
+    seed = sub.add_parser("seed-demo", help="Crea el escenario, el dispositivo simulado y 100 tags")
+    seed.add_argument(
+        "--drivers",
+        action="store_true",
+        help="Agrega equipos Modbus TCP y OPC UA que apuntan a los servidores simulados locales",
+    )
+    sims = sub.add_parser(
+        "sim-servers", help="Arranca los servidores simulados Modbus TCP y OPC UA en 127.0.0.1"
+    )
+    sims.add_argument("--modbus-port", type=int, default=5020)
+    sims.add_argument("--opcua-port", type=int, default=4840)
+    sims.add_argument("--load-tags", type=int, default=0, help="Variables OPC UA de carga")
+    sims.add_argument("--only", choices=["modbus", "opcua"], help="Arranca solo uno de los dos")
     args = parser.parse_args(argv)
+
+    if args.command == "sim-servers":
+        import asyncio
+        import contextlib
+
+        from .simservers import serve_forever
+
+        with contextlib.suppress(KeyboardInterrupt):
+            asyncio.run(
+                serve_forever(
+                    None if args.only == "opcua" else args.modbus_port,
+                    None if args.only == "modbus" else args.opcua_port,
+                    args.load_tags,
+                )
+            )
+        return 0
+
     settings = Settings.from_env()
 
     if args.command == "serve":
@@ -65,6 +94,10 @@ def main(argv: list[str] | None = None) -> int:
             from .seed import seed_demo
 
             print(seed_demo(store, settings, now))
+            if args.drivers:
+                from .seed import seed_drivers
+
+                print(seed_drivers(store, settings, now))
     except (ValueError, Conflict) as exc:
         print(str(exc), file=sys.stderr)
         return 1

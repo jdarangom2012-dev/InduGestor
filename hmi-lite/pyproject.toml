@@ -1,18 +1,24 @@
 [project]
 name = "indugestor-hmi-lite"
-version = "0.1.0"
+version = "0.3.0"
 description = "Servicio edge para comunicación industrial de InduGestor"
 requires-python = ">=3.12,<3.15"
 dependencies = [
   "fastapi>=0.120,<1",
   "uvicorn[standard]>=0.38,<1",
   "pydantic>=2.12,<3",
+  "pymodbus>=3.17,<4",
+  "asyncua>=3.0,<4",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<9", "pytest-asyncio>=1.2,<2", "httpx>=0.28,<1", "ruff>=0.14,<1"]
-modbus = ["pymodbus>=3.11,<4"]
-opcua = ["asyncua>=1.1,<2"]
+dev = [
+  "pytest>=8,<9",
+  "pytest-asyncio>=1.2,<2",
+  "httpx>=0.28,<1",
+  "ruff>=0.14,<1",
+  "psutil>=7,<8",
+]
 
 [tool.ruff]
 line-length = 100

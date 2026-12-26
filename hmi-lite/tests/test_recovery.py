@@ -120,3 +120,92 @@ async def test_retencion_de_siete_dias(settings):
     assert await runtime.purge() == stored
     await runtime.stop()
     runtime.store.close()
+
+
+def test_migra_una_base_del_sprint_11(tmp_path):
+    """Una base v1 (solo simulador) pasa a v3 sin perder dispositivos, tags ni muestras."""
+    import sqlite3
+
+    import pytest
+
+    from indugestor_hmi import store as store_module
+
+    path = tmp_path / "v1.db"
+    old = (
+        store_module.SCHEMA.replace(
+            "CHECK (driver IN ('simulator', 'modbus_tcp', 'opcua'))",
+            "CHECK (driver IN ('simulator'))",
+        )
+        .replace("    tag_key INTEGER NOT NULL,\n", "")
+        .replace("CREATE TABLE IF NOT EXISTS sample_key", "CREATE TABLE IF NOT EXISTS unused_key")
+    )
+    db = sqlite3.connect(path)
+    db.executescript(old)
+    db.executescript(
+        "CREATE INDEX sample_tag_ts ON tag_sample (tag_id, source_ts);"
+        "CREATE TRIGGER sample_no_update BEFORE UPDATE ON tag_sample "
+        "BEGIN SELECT RAISE(ABORT, 'tag_sample es de solo inserción'); END;"
+    )
+    db.execute("INSERT INTO schema_version VALUES (1)")
+    for seq, tag_id in enumerate(["t1", "t9", "t1"], start=1):
+        db.execute(
+            "INSERT INTO tag_sample (tag_id, tag_code, value, quality, source_ts, received_ts, "
+            "sequence) VALUES (?, 'T', '1', 'good', ?, ?, ?)",
+            (tag_id, f"2026-01-01T00:00:0{seq}Z", f"2026-01-01T00:00:0{seq}Z", seq),
+        )
+    db.execute(
+        "INSERT INTO device (id, code, name, driver, created_at, updated_at) "
+        "VALUES ('d1', 'SIM-01', 'Simulado', 'simulator', 'x', 'x')"
+    )
+    db.execute(
+        "INSERT INTO tag (id, device_id, code, name, address, data_type, poll_interval_ms, "
+        "created_at, updated_at) VALUES ('t1', 'd1', 'T1', 'T1', 'const(value=1)', 'float', "
+        "1000, 'x', 'x')"
+    )
+    db.commit()
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute(
+            "INSERT INTO device (id, code, name, driver, created_at, updated_at) "
+            "VALUES ('d2', 'PLC', 'PLC', 'modbus_tcp', 'x', 'x')"
+        )
+    db.close()
+    migrated = store_module.Store(path)
+    assert migrated.scalar("SELECT version FROM schema_version") == 3
+    keys = dict(migrated.query("SELECT tag_id, key FROM sample_key")[i].values() for i in range(2))
+    assert set(keys) == {"t1", "t9"}
+    rows = migrated.query("SELECT tag_id, tag_key, sequence FROM tag_sample ORDER BY id")
+    assert [(r["tag_id"], r["tag_key"], r["sequence"]) for r in rows] == [
+        ("t1", keys["t1"], 1),
+        ("t9", keys["t9"], 2),
+        ("t1", keys["t1"], 3),
+    ]
+    assert {r["tag_id"] for r in migrated.last_samples()} == {"t1", "t9"}
+    with pytest.raises(sqlite3.IntegrityError), migrated.tx() as tx:
+        tx.execute("UPDATE tag_sample SET value = '2'")  # sigue siendo de solo inserción
+    migrated.write_batch(
+        [("t1", "T", "5", "good", None, "2026-01-01T00:01:00Z", "2026-01-01T00:01:00Z", 4)], []
+    )
+    assert migrated.scalar("SELECT max(id) FROM tag_sample") == 4
+    indexes = {
+        r["name"] for r in migrated.query("SELECT name FROM sqlite_master WHERE type='index'")
+    }
+    assert "sample_tag_key" in indexes and "sample_tag_ts" not in indexes
+    assert migrated.scalar("SELECT count(*) FROM tag WHERE device_id = 'd1'") == 1
+    with migrated.tx() as tx:
+        tx.execute(
+            "INSERT INTO device (id, code, name, driver, created_at, updated_at) "
+            "VALUES ('d2', 'PLC', 'PLC', 'modbus_tcp', 'x', 'x')"
+        )
+    with pytest.raises(sqlite3.IntegrityError), migrated.tx() as tx:
+        tx.execute(
+            "INSERT INTO device (id, code, name, driver, created_at, updated_at) "
+            "VALUES ('d3', 'X', 'X', 'profinet', 'x', 'x')"
+        )
+    with pytest.raises(sqlite3.IntegrityError), migrated.tx() as tx:
+        tx.execute("DELETE FROM device WHERE id = 'd1'")  # la FK del tag sigue activa
+    with pytest.raises(sqlite3.IntegrityError), migrated.tx() as tx:
+        tx.execute(
+            "INSERT INTO device (id, code, name, driver, created_at, updated_at) "
+            "VALUES ('d4', 'sim-01', 'Dup', 'simulator', 'x', 'x')"
+        )
+    migrated.close()

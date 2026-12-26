@@ -252,7 +252,7 @@ async def test_lectura_que_no_termina_se_cancela_por_tiempo(monkeypatch):
     async def hang(tags):
         await asyncio.sleep(10)
 
-    engine.devices["SIM"].driver.read = hang
+    engine.devices["SIM"].driver.read_batch = hang
     engine.start()
     await clock.settle()
     await asyncio.sleep(0.2)
