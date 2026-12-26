@@ -335,3 +335,59 @@ def test_canal_en_vivo_envia_valores_y_alarmas(eng, view):
     assert alarms["results"][0]["rule_code"] == "LAH-101"
     too_many = ",".join(f"t{i}" for i in range(501))
     assert view.get(f"{API}/live?tags={too_many}").status_code == 400
+
+
+def test_seed_publica_la_pantalla_demo_y_sus_reglas(settings, clock):
+    from indugestor_hmi.seed import seed_demo, seed_hmi
+    from indugestor_hmi.store import Store
+
+    store = Store(settings.db_path)
+    seed_demo(store, settings, clock.now())
+    assert "publicada" in seed_hmi(store, settings, clock.now())
+    assert "ya existe" in seed_hmi(store, settings, clock.now())
+    assert store.scalar("SELECT count(*) FROM alarm_rule") == 4
+    state = store.scalar(
+        "SELECT v.state FROM hmi_screen_version v JOIN hmi_screen s ON s.id = v.screen_id "
+        "WHERE s.code = 'PLANTA-01'"
+    )
+    assert state == "published"
+    store.close()
+
+
+def test_estado_de_alarma_sobrevive_al_reinicio_y_purga_de_90_dias(settings, clock):
+    from indugestor_hmi.runtime import Runtime
+    from indugestor_hmi.store import Store
+
+    store = Store(settings.db_path)
+    stamp = iso(clock.now())
+    with store.tx() as db:
+        db.execute(
+            "INSERT INTO device (id, code, name, driver, endpoint_profile, enabled, created_at, "
+            "updated_at) VALUES ('d', 'D', 'D', 'simulator', '{}', 1, ?, ?)",
+            (stamp, stamp),
+        )
+        db.execute(
+            "INSERT INTO tag (id, device_id, code, name, address, data_type, poll_interval_ms, "
+            "created_at, updated_at) VALUES ('t', 'd', 'T', 'T', 'const(value=1)', 'float', 1000, "
+            "?, ?)",
+            (stamp, stamp),
+        )
+        db.execute(
+            "INSERT INTO alarm_rule (id, code, tag_id, kind, threshold, severity, message, "
+            "created_at, updated_at) VALUES ('r', 'R', 't', 'high', '5', 'low', 'm', ?, ?)",
+            (stamp, stamp),
+        )
+    old = iso(clock.now() - timedelta(days=91))
+    store.write_batch(
+        [],
+        [],
+        [
+            ("r", "R", "T", "activated", "active_unack", "low", "m", "9", None, None, old),
+            ("r", "R", "T", "acknowledged", "active_ack", "low", "m", "9", "a", "visto", stamp),
+        ],
+    )
+    runtime = Runtime(settings, store, clock)
+    runtime.reload()
+    assert runtime.alarms.states["r"].state == "active_ack"
+    assert store.purge_alarm_events(clock.now() - timedelta(days=90)) == 1
+    store.close()

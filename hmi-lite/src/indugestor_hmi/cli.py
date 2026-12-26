@@ -94,6 +94,9 @@ def main(argv: list[str] | None = None) -> int:
             from .seed import seed_demo
 
             print(seed_demo(store, settings, now))
+            from .seed import seed_hmi
+
+            print(seed_hmi(store, settings, now))
             if args.drivers:
                 from .seed import seed_drivers
 

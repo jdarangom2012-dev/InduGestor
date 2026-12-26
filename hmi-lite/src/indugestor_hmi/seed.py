@@ -161,3 +161,184 @@ def seed_drivers(
 def _check(result: dict) -> None:
     if not result["imported"]:
         raise ValueError(f"No se pudieron crear los tags de demostración: {result['errors']}")
+
+
+DEMO_SCREEN = "PLANTA-01"
+
+
+def _demo_layout(ids: dict[str, str]) -> dict:
+    def widget(wid, type_, x, y, w, h, props=None, bindings=None, **extra):
+        return {
+            "id": wid,
+            "type": type_,
+            "x": x,
+            "y": y,
+            "w": w,
+            "h": h,
+            "z": 0,
+            "props": props or {},
+            "bindings": bindings or {},
+            **extra,
+        }
+
+    temps = [ids["TEMP-001"], ids["TEMP-002"], ids["TEMP-003"]]
+    return {
+        "schema": 1,
+        "columns": 24,
+        "rows": 16,
+        "widgets": [
+            widget("titulo", "text", 0, 0, 16, 1, {"text": "Línea de mezcla 1", "size": "lg"}),
+            widget(
+                "estado-linea",
+                "indicator",
+                16,
+                0,
+                8,
+                2,
+                {"label": "Mezclador", "on_text": "En marcha", "off_text": "Detenido"},
+                {"tag": ids["MOTOR-001"]},
+            ),
+            widget(
+                "tanque",
+                "tank",
+                0,
+                2,
+                4,
+                6,
+                {"label": "Tanque de premezcla", "min": 0, "max": 100},
+                {"level": ids["NIVEL-001"]},
+            ),
+            widget(
+                "mezclador", "image", 4, 2, 4, 4, {"pictogram": "mezclador", "label": "Mezclador"}
+            ),
+            widget(
+                "motor",
+                "motor",
+                8,
+                2,
+                4,
+                3,
+                {"label": "Motor del mezclador"},
+                {"running": ids["MOTOR-001"]},
+            ),
+            widget(
+                "bomba",
+                "pump",
+                8,
+                5,
+                4,
+                3,
+                {"label": "Bomba de descarga"},
+                {"running": ids["MOTOR-002"]},
+            ),
+            widget(
+                "valvula",
+                "valve",
+                4,
+                6,
+                4,
+                3,
+                {"label": "Válvula de descarga"},
+                {"open": ids["MOTOR-002"]},
+                visibility={"tag": ids["MOTOR-001"], "equals": True},
+            ),
+            widget(
+                "temperatura",
+                "value",
+                12,
+                2,
+                4,
+                2,
+                {"label": "Temperatura", "decimals": 1},
+                {"tag": ids["TEMP-001"]},
+            ),
+            widget(
+                "presion",
+                "value",
+                16,
+                2,
+                4,
+                2,
+                {"label": "Presión", "decimals": 2},
+                {"tag": ids["PRES-001"]},
+            ),
+            widget(
+                "peso",
+                "bar",
+                20,
+                2,
+                4,
+                2,
+                {"label": "Peso en báscula", "min": 450, "max": 550},
+                {"tag": ids["PESO-001"]},
+            ),
+            widget(
+                "tendencia",
+                "trend",
+                12,
+                4,
+                12,
+                6,
+                {"label": "Temperaturas", "window_minutes": 10},
+                {"tags": temps},
+            ),
+            widget("alarmas", "alarm", 0, 10, 24, 5, {"label": "Alarmas de la línea"}),
+        ],
+    }
+
+
+def seed_hmi(store: Store, settings: Settings, now: datetime) -> str:
+    """Pantalla de demostración publicada y cuatro reglas de alarma sobre los tags demo."""
+    from .hmi_services import create_rule, create_screen, publish, save_draft
+
+    if store.one("SELECT 1 FROM hmi_screen WHERE lower(code) = lower(?)", (DEMO_SCREEN,)):
+        return "La pantalla de demostración ya existe; no se cambió nada."
+    codes = ["NIVEL-001", "MOTOR-001", "MOTOR-002", "TEMP-001", "TEMP-002", "TEMP-003"]
+    codes += ["PRES-001", "PESO-001"]
+    rows = store.query(
+        f"SELECT id, code FROM tag WHERE code IN ({','.join('?' * len(codes))})", codes
+    )
+    ids = {row["code"]: row["id"] for row in rows}
+    if len(ids) != len(codes):
+        return "Faltan los tags de demostración: ejecuta primero seed-demo."
+    ctx = Ctx(
+        store=store,
+        runtime=Runtime(settings, store, SystemClock()),
+        now=now,
+        actor="seed-demo",
+        source="local",
+        correlation_id=new_id(),
+    )
+    screen = create_screen(ctx, {"code": DEMO_SCREEN, "name": "Línea de mezcla 1 (demostración)"})
+    saved = save_draft(ctx, screen["id"], _demo_layout(ids), screen["row_version"])
+    publish(ctx, screen["id"], saved["row_version"])
+    rules = [
+        (
+            "LAH-NIVEL-001",
+            "NIVEL-001",
+            "high",
+            "90",
+            "5",
+            0,
+            "critical",
+            "Nivel muy alto en el tanque",
+        ),
+        ("LAL-NIVEL-001", "NIVEL-001", "low", "10", "5", 0, "medium", "Nivel bajo en el tanque"),
+        ("TAH-TEMP-001", "TEMP-001", "high", "76", "1", 5, "high", "Temperatura alta en la mezcla"),
+        ("MS-MOTOR-001", "MOTOR-001", "digital", "false", "0", 10, "low", "Mezclador detenido"),
+    ]
+    for code, tag, kind, threshold, hysteresis, delay, severity, message in rules:
+        create_rule(
+            ctx,
+            {
+                "code": code,
+                "tag_id": ids[tag],
+                "kind": kind,
+                "threshold": threshold,
+                "hysteresis": hysteresis,
+                "delay_s": delay,
+                "severity": severity,
+                "message": message,
+            },
+        )
+    return f"Pantalla {DEMO_SCREEN} publicada y {len(rules)} reglas de alarma creadas."

@@ -4,9 +4,10 @@ export type Quality = "good" | "uncertain" | "bad" | "stale" | "no_data";
 
 export interface Me {
   username: string;
-  role: "engineering" | "viewer";
+  role: "engineering" | "supervisor" | "viewer";
   role_label: string;
   can_configure: boolean;
+  can_acknowledge: boolean;
   csrf_token: string;
 }
 
@@ -301,4 +302,192 @@ export const DRIVER_REASONS: Record<string, string> = {
 export function driverReason(code: string | null | undefined): string {
   if (!code) return "—";
   return DRIVER_REASONS[code] ?? REASONS[code] ?? code;
+}
+
+
+/* Sprint 13: pantallas, alarmas y tendencias -------------------------------------------------- */
+
+export type DataType = Tag["data_type"];
+
+export interface Widget {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z?: number;
+  props?: Record<string, unknown>;
+  bindings?: Record<string, string | string[]>;
+  visibility?: { tag: string; equals?: boolean };
+}
+
+export interface Layout {
+  schema: 1;
+  columns: 24;
+  rows: number;
+  widgets: Widget[];
+}
+
+export interface PropSpec {
+  kind: "text" | "choice" | "number" | "states";
+  max?: number;
+  min?: number;
+  required?: boolean;
+  options?: string[];
+  default?: string | number | null;
+}
+
+export interface WidgetType {
+  type: string;
+  label: string;
+  min_size: { w: number; h: number };
+  bindings: Record<string, { types: DataType[]; required: boolean; multiple: number | null }>;
+  props: Record<string, PropSpec>;
+}
+
+export interface Catalog {
+  columns: number;
+  max_rows: number;
+  max_widgets: number;
+  tones: Tone[];
+  pictograms: string[];
+  results: WidgetType[];
+}
+
+export interface ScreenVersion {
+  number: number;
+  state: "draft" | "published" | "retired";
+  based_on: number | null;
+  created_at: string;
+  created_by: string;
+  published_at: string | null;
+  published_by: string | null;
+  retired_at: string | null;
+  layout?: Layout;
+  widgets?: number;
+}
+
+export interface Screen {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  row_version: number;
+  updated_at: string;
+  draft: ScreenVersion | null;
+  published: ScreenVersion | null;
+  versions?: ScreenVersion[];
+}
+
+export type Severity = "critical" | "high" | "medium" | "low";
+export type AlarmState = "normal" | "active_unack" | "active_ack" | "returned_unack";
+
+export interface AlarmItem {
+  rule_id: string;
+  rule_code: string;
+  tag_id: string;
+  tag_code: string;
+  kind: "high" | "low" | "digital";
+  severity: Severity;
+  message: string;
+  state: AlarmState;
+  evaluable: boolean;
+  since: string | null;
+  last_change: string | null;
+  value: unknown;
+}
+
+export interface AlarmSnapshot {
+  summary: { active: number; unacknowledged: number; not_evaluable: number };
+  results: AlarmItem[];
+}
+
+export interface AlarmRule {
+  id: string;
+  code: string;
+  tag_id: string;
+  tag_code: string;
+  kind: "high" | "low" | "digital";
+  threshold: string;
+  hysteresis: string;
+  delay_s: number;
+  severity: Severity;
+  message: string;
+  enabled: boolean;
+  row_version: number;
+}
+
+export interface AlarmEvent {
+  id: number;
+  rule_id: string;
+  rule_code: string;
+  tag_code: string;
+  kind: "activated" | "acknowledged" | "returned" | "disabled";
+  state_after: AlarmState;
+  severity: Severity;
+  message: string;
+  value: unknown;
+  actor: string | null;
+  comment: string | null;
+  at: string;
+}
+
+export interface TrendPoint {
+  t: string;
+  min: number;
+  max: number;
+  avg: number;
+  last: number | null;
+  count: number;
+  bad: number;
+}
+
+export interface TrendSeries {
+  tag_id: string;
+  tag_code: string;
+  tag_name: string;
+  unit: string | null;
+  initial: { value: number; quality: Quality } | null;
+  points: TrendPoint[];
+}
+
+export interface TrendResult {
+  from: string;
+  to: string;
+  bucket_s: number;
+  series: TrendSeries[];
+}
+
+/** Severidad: siempre icono + texto + color. */
+export const SEVERITY: Record<Severity, { label: string; tone: Tone }> = {
+  critical: { label: "Crítica", tone: "danger" },
+  high: { label: "Alta", tone: "warning" },
+  medium: { label: "Media", tone: "info" },
+  low: { label: "Baja", tone: "neutral" },
+};
+
+export const ALARM_STATE: Record<AlarmState, { label: string; tone: Tone }> = {
+  active_unack: { label: "Activa sin reconocer", tone: "danger" },
+  active_ack: { label: "Activa reconocida", tone: "warning" },
+  returned_unack: { label: "Normalizada sin reconocer", tone: "info" },
+  normal: { label: "Normal", tone: "success" },
+};
+
+export const ALARM_KIND: Record<AlarmRule["kind"], string> = {
+  high: "Alta (sobre el umbral)",
+  low: "Baja (bajo el umbral)",
+  digital: "Digital (sí/no)",
+};
+
+export const EVENT_KIND: Record<AlarmEvent["kind"], string> = {
+  activated: "Activada",
+  acknowledged: "Reconocida",
+  returned: "Volvió a normal",
+  disabled: "Regla deshabilitada o cambiada",
+};
+
+export function formatTime(iso: string | null): string {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "medium" });
 }

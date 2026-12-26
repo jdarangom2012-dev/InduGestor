@@ -1,12 +1,12 @@
 # API local de HMI Lite (v1)
 
-Contrato generado: [`openapi/hmi-lite-local-v1.json`](openapi/hmi-lite-local-v1.json). Este documento agrega lo que el esquema no dice: permisos, errores, idempotencia, paginación y auditoría. Arquitectura: [ADR-0006](ADR/0006-hmi-lite-almacenamiento-local.md) y, para los drivers, [ADR-0007](ADR/0007-hmi-lite-contrato-de-drivers.md). Compatibilidad: [HMI-LITE-COMPATIBILIDAD](HMI-LITE-COMPATIBILIDAD.md).
+Contrato generado: [`openapi/hmi-lite-local-v1.json`](openapi/hmi-lite-local-v1.json). Este documento agrega lo que el esquema no dice: permisos, errores, idempotencia, paginación y auditoría. Arquitectura: [ADR-0006](ADR/0006-hmi-lite-almacenamiento-local.md) y, para los drivers, [ADR-0007](ADR/0007-hmi-lite-contrato-de-drivers.md); pantallas y alarmas: [ADR-0008](ADR/0008-hmi-lite-pantallas-y-alarmas.md). Compatibilidad: [HMI-LITE-COMPATIBILIDAD](HMI-LITE-COMPATIBILIDAD.md).
 
 ## Reglas comunes
 
 - **Red.** Todo el servicio responde solo al propio equipo y a las redes de `HMI_ALLOWED_NETWORKS`. Desde otra red, cualquier ruta responde `403 permission_denied`.
 - **Sesión.** `/api/local/v1/*` exige la cookie `hmi_session` (HttpOnly, SameSite=Strict) que entrega el inicio de sesión; sin ella responde `401 not_authenticated`. Los métodos que cambian algo exigen además el encabezado `X-CSRF-Token` (`403 csrf_failed`).
-- **Roles.** `viewer` (Consulta) lee todo, salvo los datos de conexión: en dispositivos, diagnóstico y auditoría ve `host`, `endpoint` y `username` como `•••`. `engineering` (Ingeniería) además cambia la configuración; un intento de Consulta responde `403 permission_denied` y queda auditado como denegado.
+- **Roles.** `viewer` (Consulta) lee todo, salvo los datos de conexión: en dispositivos, diagnóstico y auditoría ve `host`, `endpoint` y `username` como `•••`. `supervisor` (Supervisor) lee lo mismo y además reconoce alarmas. `engineering` (Ingeniería) además cambia la configuración, diseña y publica pantallas y gestiona reglas de alarma. Un intento sin permiso responde `403 permission_denied` y queda auditado como denegado (`role_viewer` o `role_supervisor`).
 - **Errores.** Siempre `{code, message, fields, correlation_id}`. `X-Correlation-ID` se acepta en la solicitud y se devuelve en la respuesta.
 - **Parámetros estrictos.** Un parámetro de consulta desconocido responde `400 validation_error`.
 - **Paginación.** `page` (desde 1) y `page_size` (1 a 200, 50 por defecto). Respuesta `{count, page, page_size, results}`. `ordering` acepta solo los campos listados; `-` invierte.
@@ -41,7 +41,7 @@ Contrato generado: [`openapi/hmi-lite-local-v1.json`](openapi/hmi-lite-local-v1.
 | `POST /tags/bulk` | Ingeniería | Igual que `POST /tags`; máximo 1.000 | Transaccional: se crean todos o ninguno |
 | `POST /tags/validate-address` | Ingeniería | `400` driver desconocido | Devuelve `{valid, error, normalized}` sin guardar |
 | `POST /tags/import` | Ingeniería | `400` dispositivo ajeno, formato o archivo mayor de 1 MB o 1.000 filas | CSV (`;` o `,`, según el encabezado) o JSON. `dry_run` (por defecto `true`) valida todo sin guardar y reporta errores por fila, códigos existentes y repetidos. Con `dry_run: false` importa todo o nada (`201`), audita `tag.imported` y deja un `config.changed` |
-| `GET/PATCH/DELETE /tags/{id}` | Consulta / Ingeniería | `404`, `409 version_conflict` | Borrar conserva las muestras hasta la retención |
+| `GET/PATCH/DELETE /tags/{id}` | Consulta / Ingeniería | `404`, `409 version_conflict`, `409 tag_in_use` si una regla o pantalla lo usa (al borrar o cambiar el tipo) | Borrar conserva las muestras hasta la retención |
 | `GET /values/latest` | Consulta | `400` calidad desconocida | Filtros `device`, `quality` (incluye `no_data`), `q`, `tags` |
 | `GET /values/stream` | Consulta | — | Server-Sent Events `values`: primero todo y luego los cambios, cada segundo; hasta 500 tags; `limit` corta tras N eventos |
 | `GET /samples?tag=` | Consulta | `400` sin tag o fechas no válidas | `from`, `to` (ISO 8601), `limit` hasta 5.000 |
@@ -49,6 +49,25 @@ Contrato generado: [`openapi/hmi-lite-local-v1.json`](openapi/hmi-lite-local-v1.
 | `POST /simulator/preview` | Consulta | `400` patrón no válido | No guarda nada |
 | `GET /events` | Consulta | — | Cola local; filtros `state`, `type`; incluye `pending` |
 | `GET /audit` | Consulta | — | Filtros `action`, `entity`, `result` |
+| `GET /widget-types` | Consulta | — | Catálogo de widgets: enlaces y tipos aceptados, propiedades, tamaño mínimo, tonos y pictogramas |
+| `GET /screens` | Consulta | — | Ingeniería ve todas; los demás roles solo las publicadas. Filtro `q` |
+| `POST /screens` | Ingeniería | `409 code_taken` | Crea la pantalla con un borrador vacío (versión 1). Auditado |
+| `GET /screens/{id}` · `PATCH /screens/{id}` | Ingeniería | `404`, `409 version_conflict` | Detalle con borrador, publicada y versiones |
+| `DELETE /screens/{id}?row_version=` | Ingeniería | `409 screen_published` | Solo si nunca se publicó |
+| `PUT /screens/{id}/draft` | Ingeniería | `400` layout no válido (errores por ruta, p. ej. `widgets.3.bindings.tag`), `409 no_draft` | Un layout inválido no se guarda |
+| `POST /screens/validate` | Ingeniería | — | `{valid, errors}` sin guardar |
+| `POST /screens/{id}/draft` · `/draft/discard` | Ingeniería | `409 draft_exists`, `409 only_version` | Borrador nuevo desde la publicada; descartar no toca la publicada |
+| `POST /screens/{id}/publish` | Ingeniería | `400` layout inválido o vacío, `409 no_draft` | Retira la publicada anterior. La publicada es inmutable (también en la base) |
+| `POST /screens/{id}/rollback` | Ingeniería | `400` versión no válida, `409 already_published` | Publica una copia de la versión indicada con número nuevo |
+| `POST /screens/{id}/retire` · `/clone` | Ingeniería | `409 not_published`, `409 code_taken` | Retirar conserva el historial; clonar copia el último layout |
+| `GET /screens/{id}/published` | Consulta | `409 not_published` | Lo que ve el modo operador |
+| `GET /alarms/rules` · `GET /alarms/rules/{id}` | Consulta | `404` | — |
+| `POST /alarms/rules` · `PATCH` · `DELETE /alarms/rules/{id}` | Ingeniería | `400` tipo de tag incompatible, umbral, retardo (0–3.600 s); `409 code_taken`, `409 rule_limit` (2.000) | Cambiar, deshabilitar o borrar una regla con alarma viva registra un evento `disabled` |
+| `GET /alarms/active` | Consulta | — | `{summary, results}`: alarmas que no están en normal o sin dato confiable |
+| `POST /alarms/{rule_id}/acknowledge` | Ingeniería, Supervisor | `400` comentario de 3 a 500 caracteres, `409 nothing_to_acknowledge` | Evento inmutable con actor y comentario; auditado |
+| `GET /alarms/events` | Consulta | `400` filtro no válido | Historial de 90 días; filtros `rule`, `kind`, `severity`, `from`, `to`; paginado |
+| `GET /trends?tags=&from=&to=&resolution=` | Consulta | `400` 1 a 8 tags numéricos, rango hasta la retención, `resolution` `auto` o 1–86.400 s | Tramos `{t, min, max, avg, last, count, bad}`, máximo 1.000 por tag, e `initial` (último valor antes del rango) |
+| `GET /live?tags=&alarms=` | Consulta | `400` más de 500 tags | Server-Sent Events `values` y `alarms`, con `retry: 3000`; al reconectar llega todo de nuevo |
 
 ## Direcciones por driver
 
