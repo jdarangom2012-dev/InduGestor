@@ -25,6 +25,7 @@ from typing import Any
 
 from ..clock import Clock
 from ..domain import DeviceError, ReadResult, TagConfig
+from .base import DriverInfo
 
 PATTERNS: dict[str, dict[str, float]] = {
     "const": {"value": 0.0},
@@ -180,7 +181,7 @@ class SimulatorDriver:
     async def disconnect(self) -> None:
         self.connected = False
 
-    async def read(self, tags: list[TagConfig]) -> list[ReadResult]:
+    async def read_batch(self, tags: list[TagConfig]) -> list[ReadResult]:
         if self.latency:
             await self.clock.sleep(self.latency)
         t = self._t()
@@ -202,6 +203,9 @@ class SimulatorDriver:
             except LookupError as exc:
                 results.append(ReadResult(tag.id, error=str(exc)))
         return results
+
+    def health(self) -> dict[str, Any]:
+        return {"connected": self.connected}
 
     async def test(self) -> dict[str, Any]:
         started = self.clock.monotonic()
@@ -250,3 +254,35 @@ def preview(address: str, scenario: Scenario, tag_code: str, start: float, step:
         except LookupError as exc:
             points.append({"t": round(t, 3), "value": None, "error": str(exc)})
     return points
+
+
+INFO = DriverInfo(
+    id="simulator",
+    label="Simulador",
+    version="1.0.0",
+    library="propio",
+    capabilities=("read", "batch_read", "scenarios", "faults", "deterministic"),
+    data_types=("bool", "int", "float", "string"),
+    address_help="Patrón: const, ramp, sine, pulse, random o fault, por ejemplo sine(period=30).",
+    profile_fields=(
+        {"key": "scenario", "label": "Escenario", "type": "string"},
+        {
+            "key": "latency_ms",
+            "label": "Latencia simulada (ms)",
+            "type": "int",
+            "default": 0,
+            "min": 0,
+            "max": MAX_LATENCY_MS,
+        },
+    ),
+    tested_against=("Pruebas propias deterministas",),
+    limits={"write": "deshabilitada"},
+)
+
+
+def check_address(address: str, data_type: str | None) -> tuple[str | None, str | None]:
+    try:
+        parse_address(address)
+    except AddressError as exc:
+        return str(exc), None
+    return None, address.strip()

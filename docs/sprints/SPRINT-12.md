@@ -87,6 +87,19 @@ Añadir pruebas unitarias, integración, contrato, permisos negativos, regresió
 - Apagar un simulador y mantener el otro operativo.
 - Importar tags validados y mostrar diagnóstico.
 
+## Decisiones de producto (aprobadas por Juan, 2026-12-26)
+
+1. **Excepción acotada a HMI Lite.** Se permiten drivers reales Modbus TCP y OPC UA en solo lectura; no existe función de escritura. IP, puerto, endpoint y direcciones viven solo en la base local del nodo, nunca en el MES. Pruebas y demostración usan servidores simulados locales; nunca se conecta a equipos productivos.
+2. **Librerías.** pymodbus (BSD) para Modbus y asyncua (LGPL, sin modificar) para OPC UA.
+3. **Contrato común.** connect, disconnect, read_batch y health, más ficha del driver (versión, capacidades, tipos). Un driver nuevo no modifica el motor de lectura.
+4. **Direcciones Modbus.** Área (coil, discrete input, input register, holding register), posición desde 0 y tipo: bool, int16/uint16, int32/uint32, float32/float64, texto de largo fijo. Orden de bytes y palabras por equipo, con anulación por tag.
+5. **Agrupación Modbus.** Direcciones cercanas en una petición, hasta 125 registros o 2.000 bits; hueco máximo configurable por equipo (10 por defecto).
+6. **Seguridad OPC UA.** Sin seguridad, o Sign/SignAndEncrypt con Basic256Sha256 y Aes; acceso anónimo o con usuario y contraseña por referencia `env:NOMBRE`. El certificado del servidor se acepta una vez desde la consola y se guarda su huella; si cambia, la conexión se bloquea.
+7. **Lectura OPC UA.** Suscripción por defecto y lectura periódica como opción del equipo. Exploración de un nivel por vez, máximo 500 nodos y 10 s por consulta, auditada.
+8. **Importación de tags.** CSV o JSON, hasta 1.000 por archivo; primero validación sin guardar con errores por fila, luego todo o nada.
+9. **Reconexión y roles.** Espera de 1 a 60 s con variación aleatoria del 20 %. Se mantienen dos roles locales: Consulta cubre Operación y Soporte y ve el diagnóstico con IP, endpoint y usuario ocultos.
+10. **Compatibilidad y rendimiento.** La matriz declara solo lo probado; ningún modelo físico queda certificado. Meta: 5.000 tags entre ambos protocolos a 1 s, p95 del ciclo < 200 ms, memoria < 300 MB y CPU < 50 % de un núcleo; 10 min en local y 1 min en CI.
+
 ## Fuera de alcance
 
 - Profinet nativo, EtherNet/IP y drivers propietarios.

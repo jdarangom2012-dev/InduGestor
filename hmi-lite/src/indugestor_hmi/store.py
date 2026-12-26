@@ -12,7 +12,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+DRIVER_CHECK = "driver IN ('simulator', 'modbus_tcp', 'opcua')"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);
@@ -45,7 +46,7 @@ CREATE TABLE IF NOT EXISTS device (
     id TEXT PRIMARY KEY,
     code TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 64),
     name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
-    driver TEXT NOT NULL CHECK (driver IN ('simulator')),
+    driver TEXT NOT NULL CHECK (driver IN ('simulator', 'modbus_tcp', 'opcua')),
     endpoint_profile TEXT NOT NULL DEFAULT '{}'
         CHECK (json_valid(endpoint_profile) AND json_type(endpoint_profile) = 'object'),
     enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
@@ -192,6 +193,34 @@ class Store:
         with self.tx() as db:
             if db.execute("SELECT count(*) FROM schema_version").fetchone()[0] == 0:
                 db.execute("INSERT INTO schema_version VALUES (?)", (SCHEMA_VERSION,))
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """Lleva una base de una versión anterior a la actual, en una transacción por paso."""
+        version = self.scalar("SELECT max(version) FROM schema_version")
+        if version == 1:
+            # v2: la tabla device admite los drivers Modbus TCP y OPC UA. SQLite no cambia un
+            # CHECK en sitio, así que se reconstruye la tabla conservando filas e índices.
+            sql = self.scalar("SELECT sql FROM sqlite_master WHERE name = 'device'")
+            new_sql = sql.replace("driver IN ('simulator')", DRIVER_CHECK).replace(
+                "CREATE TABLE device", "CREATE TABLE device_v2", 1
+            )
+            with self._lock:
+                self._db.execute("PRAGMA foreign_keys=OFF")
+                try:
+                    with self.tx() as db:
+                        db.execute(new_sql)
+                        db.execute("INSERT INTO device_v2 SELECT * FROM device")
+                        db.execute("DROP TABLE device")
+                        db.execute("ALTER TABLE device_v2 RENAME TO device")
+                        db.execute(
+                            "CREATE UNIQUE INDEX IF NOT EXISTS device_code ON device (lower(code))"
+                        )
+                        if db.execute("PRAGMA foreign_key_check").fetchall():
+                            raise RuntimeError("La migración dejó referencias rotas.")
+                        db.execute("UPDATE schema_version SET version = 2")
+                finally:
+                    self._db.execute("PRAGMA foreign_keys=ON")
 
     def close(self) -> None:
         with self._lock:
