@@ -59,6 +59,8 @@ class ValueCache:
         self.samples: list[tuple] = []
         self.events: list[tuple] = []
         self._last_sweep = -math.inf
+        # Evaluador de alarmas: recibe cada valor nuevo (Sprint 13).
+        self.alarms: Any = None
 
     def configure(
         self, tags: list[TagConfig], device_codes: dict[str, str], active: set[str]
@@ -150,6 +152,8 @@ class ValueCache:
                     self.sequence,
                 )
             )
+        if self.alarms is not None:
+            self.alarms.evaluate(tag.id, value, quality.value)
         if (
             previous_quality is not None
             and previous_quality != quality

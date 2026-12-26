@@ -13,8 +13,8 @@ from typing import Any
 
 from .store import Conflict, Store, iso, new_id
 
-ROLES = ("engineering", "viewer")
-ROLE_LABELS = {"engineering": "Ingeniería", "viewer": "Consulta"}
+ROLES = ("engineering", "supervisor", "viewer")
+ROLE_LABELS = {"engineering": "Ingeniería", "supervisor": "Supervisor", "viewer": "Consulta"}
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,63}$")
 MIN_PASSWORD = 12
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1

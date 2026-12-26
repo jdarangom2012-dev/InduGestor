@@ -202,22 +202,34 @@ def make_ctx(request: Request, user: dict[str, Any] | None, actor: str | None = 
     )
 
 
+def _deny(request: Request, ctx: Ctx, role: str) -> ApiError:
+    ctx.store.audit(
+        at=ctx.now,
+        actor=ctx.actor,
+        source=ctx.source,
+        action=f"{request.method} {request.url.path}",
+        entity="api",
+        entity_id=None,
+        result="denied",
+        reason=f"role_{role}",
+        correlation_id=ctx.correlation_id,
+    )
+    return ApiError(403, "permission_denied", "No tienes permiso para realizar esta acción.")
+
+
 def engineering(request: Request, user: Annotated[dict, Depends(current_user)]) -> Ctx:
     """Solo el rol Ingeniería cambia la configuración; un intento denegado queda auditado."""
     ctx = make_ctx(request, user)
     if user["role"] != "engineering":
-        ctx.store.audit(
-            at=ctx.now,
-            actor=ctx.actor,
-            source=ctx.source,
-            action=f"{request.method} {request.url.path}",
-            entity="api",
-            entity_id=None,
-            result="denied",
-            reason="role_viewer",
-            correlation_id=ctx.correlation_id,
-        )
-        raise ApiError(403, "permission_denied", "No tienes permiso para realizar esta acción.")
+        raise _deny(request, ctx, user["role"])
+    return ctx
+
+
+def acknowledger(request: Request, user: Annotated[dict, Depends(current_user)]) -> Ctx:
+    """Reconocer alarmas: Ingeniería y Supervisor (decisión 2 del Sprint 13)."""
+    ctx = make_ctx(request, user)
+    if user["role"] not in ("engineering", "supervisor"):
+        raise _deny(request, ctx, user["role"])
     return ctx
 
 
@@ -226,6 +238,7 @@ def viewer(request: Request, user: Annotated[dict, Depends(current_user)]) -> Ct
 
 
 Eng = Annotated[Ctx, Depends(engineering)]
+Ack = Annotated[Ctx, Depends(acknowledger)]
 View = Annotated[Ctx, Depends(viewer)]
 
 
@@ -345,6 +358,7 @@ def _me(user: dict, csrf: str) -> dict:
         "role": user["role"],
         "role_label": security.ROLE_LABELS[user["role"]],
         "can_configure": user["role"] == "engineering",
+        "can_acknowledge": user["role"] in ("engineering", "supervisor"),
         "csrf_token": csrf,
     }
 

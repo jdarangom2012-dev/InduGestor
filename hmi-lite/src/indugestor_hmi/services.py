@@ -521,6 +521,10 @@ def update_tag(ctx: Ctx, tag_id: str, data: dict[str, Any], version: int | None)
         errors = _validate_tag(merged, row["driver"])
         if errors:
             raise Invalid(errors)
+        if merged["data_type"] != row["data_type"]:
+            from .hmi_services import check_tag_change
+
+            check_tag_change(db, tag_id, deleting=False)
         before = tag_out(row)
         changes = {}
         for key in TAG_FIELDS:
@@ -558,6 +562,9 @@ def delete_tag(ctx: Ctx, tag_id: str) -> None:
         if found is None:
             raise NotFound()
         row = dict(found)
+        from .hmi_services import check_tag_change
+
+        check_tag_change(db, tag_id, deleting=True)
         db.execute("DELETE FROM tag WHERE id = ?", (tag_id,))
         ctx.audit(db, "tag.deleted", "tag", tag_id, before=tag_out(row))
         ctx.event(db, "tag", "deleted", row["code"])
