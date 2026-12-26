@@ -6,6 +6,8 @@ import asyncio
 import json
 import logging
 import math
+import random
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -14,6 +16,7 @@ from typing import Any
 from . import drivers
 from .clock import Clock
 from .domain import (
+    BACKOFF_JITTER,
     BACKOFF_MAX_S,
     BACKOFF_MIN_S,
     DEVICE_REASONS,
@@ -37,7 +40,7 @@ from .domain import (
     scale_value,
 )
 from .metrics import GroupMetrics, Metrics
-from .store import iso, new_id
+from .store import iso, json_scalar, new_id
 
 logger = logging.getLogger("indugestor.hmi")
 REASON_DISABLED = "disabled"
@@ -139,7 +142,7 @@ class ValueCache:
                 (
                     tag.id,
                     tag.code,
-                    json.dumps(value) if value is not None else None,
+                    json_scalar(value) if value is not None else None,
                     quality.value,
                     reason,
                     iso(source),
@@ -255,6 +258,9 @@ class DeviceRuntime:
     last_error: str | None = None
     last_ok: datetime | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # Eventos de diagnóstico recientes del dispositivo (DriverDiagnosticEvent), solo en memoria.
+    events: deque = field(default_factory=lambda: deque(maxlen=50))
+    read_ms: deque = field(default_factory=lambda: deque(maxlen=200))
 
 
 @dataclass
@@ -287,6 +293,8 @@ class Engine:
         self._task: asyncio.Task | None = None
         self._orphans: set[asyncio.Task] = set()
         self.driver_factory: Callable[..., Any] = drivers.build
+        self.rng = random.Random()
+        self.jitter = BACKOFF_JITTER
 
     # Configuración ---------------------------------------------------------------------------
 
@@ -418,7 +426,7 @@ class Engine:
         tags = list(group.tags)
         started = self.clock.monotonic()
         try:
-            results = await asyncio.wait_for(device.driver.read(tags), READ_TIMEOUT_S)
+            results = await asyncio.wait_for(device.driver.read_batch(tags), READ_TIMEOUT_S)
         except DeviceError as exc:
             group.metrics.errors += 1
             await self._fail(device, str(exc))
@@ -429,7 +437,9 @@ class Engine:
             await self._fail(device, REASON_READ_TIMEOUT)
             return
         errors = self.cache.apply(tags, results)
-        group.metrics.record((self.clock.monotonic() - started) * 1000)
+        elapsed = (self.clock.monotonic() - started) * 1000
+        group.metrics.record(elapsed)
+        device.read_ms.append(elapsed)
         self.metrics.reads_total += len(tags)
         self.metrics.read_errors_total += errors
         device.last_ok = self.clock.now()
@@ -456,6 +466,7 @@ class Engine:
                 device.reconnects += 1
                 device.failures = 0
                 self.cache.mark_reconnected(self._device_tags(device))
+            self._diag(device, "reconnected" if recovered else "connected")
             if previous != DeviceState.CONNECTED:
                 self.cache.device_event(
                     {
@@ -481,8 +492,10 @@ class Engine:
         device.backoff = (
             BACKOFF_MIN_S if device.backoff == 0 else min(BACKOFF_MAX_S, device.backoff * 2)
         )
-        device.next_retry = self.clock.monotonic() + device.backoff
+        spread = 1 + self.rng.uniform(-self.jitter, self.jitter) if self.jitter else 1
+        device.next_retry = self.clock.monotonic() + device.backoff * spread
         device.last_error = error
+        self._diag(device, "failed", error, round(device.backoff * spread, 3))
         device.state = DeviceState.BACKOFF
         try:
             await device.driver.disconnect()
@@ -498,6 +511,50 @@ class Engine:
                     "reason": error,
                 }
             )
+
+    def _diag(
+        self,
+        device: DeviceRuntime,
+        kind: str,
+        reason: str | None = None,
+        retry_s: float | None = None,
+    ) -> None:
+        device.events.appendleft(
+            {"at": iso(self.clock.now()), "kind": kind, "reason": reason, "retry_in_s": retry_s}
+        )
+
+    def device_diagnostics(self, device_id: str) -> dict[str, Any] | None:
+        device = self.devices.get(device_id)
+        if device is None:
+            return None
+        durations = sorted(device.read_ms)
+
+        def pct(p: float) -> float | None:
+            if not durations:
+                return None
+            return round(durations[min(len(durations) - 1, int(p * len(durations)))], 2)
+
+        try:
+            health = dict(device.driver.health())
+        except Exception:  # noqa: BLE001  # pragma: no cover - el diagnóstico no debe fallar
+            health = {}
+        groups = [
+            {"interval_ms": g.interval_ms, "tags": len(g.tags), **g.metrics.summary()}
+            for g in self.groups.values()
+            if g.device_id == device_id
+        ]
+        return {
+            "state": device.state.value,
+            "failures": device.failures,
+            "reconnects": device.reconnects,
+            "backoff_s": device.backoff,
+            "last_error": device.last_error,
+            "last_ok": iso(device.last_ok) if device.last_ok else None,
+            "latency_ms": {"p50": pct(0.5), "p95": pct(0.95), "samples": len(durations)},
+            "driver": health,
+            "groups": groups,
+            "events": list(device.events),
+        }
 
     async def test_device(self, device: DeviceConfig, scenario: dict | None) -> dict[str, Any]:
         """Prueba de conexión con un driver aparte: no toca el ciclo en marcha."""

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import csv
+import io
 import json
 from dataclasses import dataclass
 from datetime import datetime
@@ -13,6 +16,8 @@ from .domain import (
     CODE_RE,
     MAX_INTERVAL_MS,
     MIN_INTERVAL_MS,
+    READ_TIMEOUT_S,
+    DeviceError,
     check_profile_secrets,
     merge_profile,
     redact_profile,
@@ -22,6 +27,11 @@ from .store import Conflict, Store, iso, new_id
 
 MAX_BULK = 1000
 MAX_TAGS = 20000
+MAX_IMPORT = 1000
+MAX_IMPORT_BYTES = 1_000_000
+# Datos de conexión que el rol Consulta no ve (decisión 9).
+CONNECTION_KEYS = frozenset({"host", "endpoint", "username"})
+HIDDEN = "•••"
 
 
 class Invalid(Exception):
@@ -42,6 +52,11 @@ class Ctx:
     actor: str
     source: str | None
     correlation_id: str
+    role: str = "engineering"
+
+    @property
+    def reveal(self) -> bool:
+        return self.role == "engineering"
 
     def audit(self, db, action, entity, entity_id, before=None, after=None, reason=None):
         self.store.audit(
@@ -83,17 +98,34 @@ def _check_name(name: str | None, errors: dict[str, list[str]]) -> None:
 # Dispositivos -------------------------------------------------------------------------------
 
 
-def device_out(row: dict[str, Any], runtime: Runtime, tag_count: int | None = None) -> dict:
+def hide_connection(value: Any) -> Any:
+    """Oculta IP, endpoint y usuario en cualquier estructura (para el rol Consulta)."""
+    if isinstance(value, dict):
+        return {
+            key: (HIDDEN if key in CONNECTION_KEYS and item else hide_connection(item))
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [hide_connection(item) for item in value]
+    return value
+
+
+def device_out(
+    row: dict[str, Any], runtime: Runtime, tag_count: int | None = None, reveal: bool = True
+) -> dict:
     profile = row["endpoint_profile"]
     if isinstance(profile, str):
         profile = json.loads(profile)
+    profile = redact_profile(profile)
+    if not reveal:
+        profile = hide_connection(profile)
     live = runtime.engine.devices.get(row["id"])
     return {
         "id": row["id"],
         "code": row["code"],
         "name": row["name"],
         "driver": row["driver"],
-        "endpoint_profile": redact_profile(profile),
+        "endpoint_profile": profile,
         "enabled": bool(row["enabled"]),
         "state": live.state.value if live else "stopped",
         "last_error": live.last_error if live else None,
@@ -112,14 +144,18 @@ def _validate_device(data: dict[str, Any], scenario_codes: set[str]) -> dict[str
     driver = data.get("driver", "simulator")
     if driver not in drivers.DRIVERS:
         errors.setdefault("driver", []).append(
-            "En este sprint solo existe el driver simulator; no hay drivers de PLC reales."
+            f"Driver desconocido. Usa uno de: {', '.join(drivers.DRIVERS)}."
         )
         return errors
     profile = data.get("endpoint_profile")
     if profile is not None:
         problems = check_profile_secrets(profile) + drivers.validate_profile(driver, profile)
         scenario = profile.get("scenario")
-        if isinstance(scenario, str) and scenario.lower() not in scenario_codes:
+        if (
+            driver == "simulator"
+            and isinstance(scenario, str)
+            and (scenario.lower() not in scenario_codes)
+        ):
             problems.append("El escenario no existe.")
         if problems:
             errors["endpoint_profile"] = problems
@@ -329,9 +365,13 @@ def _validate_tag(data: dict[str, Any], driver: str) -> dict[str, list[str]]:
         _check_code(data["code"], errors)
     _check_name(data.get("name"), errors)
     if data.get("address") is not None:
-        problem = drivers.validate_address(driver, data["address"])
+        problem, normalized = drivers.check_address(driver, data["address"], data.get("data_type"))
         if problem:
             errors["address"] = [problem]
+        else:
+            data["address"] = normalized
+    if driver != "simulator" and data.get("access") == "read_write":
+        errors["access"] = ["La escritura en equipos está deshabilitada; usa read_only."]
     interval = data.get("poll_interval_ms")
     if interval is not None and not MIN_INTERVAL_MS <= interval <= MAX_INTERVAL_MS:
         errors["poll_interval_ms"] = ["El intervalo debe estar entre 100 ms y 1 hora."]
@@ -670,3 +710,278 @@ def rename_node(ctx: Ctx, name: str) -> dict:
         ctx.audit(db, "node.renamed", "edge_node", "1", before=before, after={"name": name.strip()})
         ctx.event(db, "edge_node", "renamed", name.strip())
     return ctx.store.one("SELECT * FROM edge_node WHERE id = 1") or {}
+
+
+# Drivers, conexión, exploración, importación y diagnóstico (Sprint 12) ----------------------
+
+
+def drivers_out() -> list[dict]:
+    return [module.INFO.as_dict() for module in drivers.PLUGINS.values()]
+
+
+def _scenario_for(store: Store, profile: dict[str, Any]) -> dict | None:
+    code = profile.get("scenario")
+    if not code:
+        return None
+    found = store.one("SELECT * FROM simulator_scenario WHERE lower(code) = lower(?)", (code,))
+    if found:
+        found["faults"] = json.loads(found["faults"])
+    return found
+
+
+def _audit_plain(ctx: Ctx, action: str, entity_id: str | None, after: dict, result="ok") -> None:
+    ctx.store.audit(
+        at=ctx.now,
+        actor=ctx.actor,
+        source=ctx.source,
+        action=action,
+        entity="device",
+        entity_id=entity_id,
+        result=result,
+        correlation_id=ctx.correlation_id,
+        after=after,
+    )
+
+
+async def test_connection(ctx: Ctx, data: dict[str, Any]) -> dict:
+    """Prueba un perfil antes de guardarlo, con un driver aparte que no toca el ciclo."""
+    driver = data.get("driver")
+    profile = dict(data.get("endpoint_profile") or {})
+    device_id = data.get("device_id")
+    if device_id:
+        row = ctx.store.one("SELECT * FROM device WHERE id = ?", (device_id,))
+        if row is None or row["driver"] != driver:
+            raise Invalid({"device_id": ["El dispositivo no es válido."]})
+        profile = merge_profile(json.loads(row["endpoint_profile"]), profile)
+    errors = _validate_device(
+        {"driver": driver, "endpoint_profile": profile}, _scenario_codes_store(ctx.store)
+    )
+    errors.pop("name", None)
+    if errors:
+        raise Invalid(errors)
+    instance = drivers.build(driver, profile, _scenario_for(ctx.store, profile), ctx.runtime.clock)
+    try:
+        result = await asyncio.wait_for(instance.test(), READ_TIMEOUT_S)
+    except TimeoutError:
+        result = {"ok": False, "detail": "connect_timeout", "latency_ms": None}
+    finally:
+        await instance.disconnect()
+    _audit_plain(
+        ctx,
+        "device.connection_tested",
+        device_id,
+        {"driver": driver, "ok": result["ok"], "detail": result["detail"]},
+    )
+    return result
+
+
+def _scenario_codes_store(store: Store) -> set[str]:
+    return {row["code"].lower() for row in store.query("SELECT code FROM simulator_scenario")}
+
+
+async def browse_device(ctx: Ctx, device_id: str, node_id: str | None) -> dict:
+    """Explora un nivel de nodos OPC UA (máximo 500, 10 s) con una sesión aparte."""
+    row = get_device(ctx.store, device_id)
+    if row["driver"] != "opcua":
+        raise Invalid({"driver": ["Solo los equipos OPC UA se pueden explorar."]})
+    if node_id is not None:
+        problem, node_id = drivers.check_address("opcua", node_id)
+        if problem:
+            raise Invalid({"node_id": [problem]})
+    profile = json.loads(row["endpoint_profile"])
+    instance = drivers.build("opcua", profile, None, ctx.runtime.clock)
+    try:
+        await asyncio.wait_for(instance.connect(), READ_TIMEOUT_S)
+        result = await instance.browse(node_id)
+    except (DeviceError, TimeoutError) as exc:
+        reason = str(exc) or "connect_timeout"
+        _audit_plain(
+            ctx, "device.browsed", device_id, {"node_id": node_id, "error": reason}, result="failed"
+        )
+        raise Conflict("device_unavailable", f"No se pudo explorar el equipo ({reason}).") from exc
+    finally:
+        await instance.disconnect()
+    _audit_plain(
+        ctx,
+        "device.browsed",
+        device_id,
+        {"node_id": node_id, "items": len(result["items"]), "truncated": result["truncated"]},
+    )
+    return result
+
+
+def trust_certificate(ctx: Ctx, device_id: str, sha256: str, version: int) -> dict:
+    """Acepta la huella del certificado del servidor OPC UA (decisión 6)."""
+    row = get_device(ctx.store, device_id)
+    if row["driver"] != "opcua":
+        raise Invalid({"driver": ["Solo los equipos OPC UA usan certificado de servidor."]})
+    profile = json.loads(row["endpoint_profile"])
+    profile["trusted_server_sha256"] = (sha256 or "").strip().lower()
+    return update_device(ctx, device_id, {"endpoint_profile": profile}, version)
+
+
+def validate_address(store: Store, data: dict[str, Any]) -> dict:
+    row = store.one("SELECT * FROM device WHERE id = ?", (data["device_id"],))
+    if row is None:
+        raise Invalid({"device_id": ["El dispositivo no es válido."]})
+    problem, normalized = drivers.check_address(
+        row["driver"], data["address"], data.get("data_type")
+    )
+    return {"valid": problem is None, "error": problem, "normalized": normalized}
+
+
+IMPORT_COLUMNS = (
+    "code",
+    "name",
+    "address",
+    *[f for f in TAG_FIELDS if f not in ("name", "address")],
+)
+
+
+def _parse_import(fmt: str, content: str) -> list[dict[str, Any]]:
+    if len(content.encode("utf-8")) > MAX_IMPORT_BYTES:
+        raise Invalid({"content": ["El archivo supera 1 MB."]})
+    if fmt == "json":
+        try:
+            rows = json.loads(content)
+        except json.JSONDecodeError as exc:
+            raise Invalid({"content": [f"JSON no válido (línea {exc.lineno})."]}) from exc
+        if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+            raise Invalid({"content": ["El JSON debe ser una lista de objetos."]})
+    else:
+        # El separador sale del encabezado: una dirección OPC UA lleva «;» en sus datos.
+        header = content.lstrip("\ufeff").splitlines()[0] if content.strip() else ""
+        delimiter = ";" if header.count(";") > header.count(",") else ","
+        reader = csv.DictReader(io.StringIO(content.lstrip("\ufeff")), delimiter=delimiter)
+        rows = [
+            {k.strip(): (v.strip() if isinstance(v, str) else v) for k, v in r.items() if k}
+            for r in reader
+        ]
+    if not rows:
+        raise Invalid({"content": ["El archivo no trae filas."]})
+    if len(rows) > MAX_IMPORT:
+        raise Invalid({"content": [f"Se pueden importar hasta {MAX_IMPORT} tags por archivo."]})
+    return rows
+
+
+def _import_row(raw: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    problems = [f"Columna desconocida «{key}»." for key in raw if key not in IMPORT_COLUMNS]
+    item: dict[str, Any] = {}
+    for key in IMPORT_COLUMNS:
+        value = raw.get(key)
+        if value is None or value == "":
+            continue
+        if key == "poll_interval_ms":
+            try:
+                value = int(value)
+            except (TypeError, ValueError):
+                problems.append("poll_interval_ms debe ser un entero.")
+                continue
+        elif key == "enabled" and isinstance(value, str):
+            value = value.lower() in {"1", "true", "si", "sí", "yes"}
+        elif key in ("scale", "offset", "deadband", "min_value", "max_value"):
+            try:
+                Decimal(str(value))
+            except ArithmeticError:
+                problems.append(f"{key} debe ser un número.")
+                continue
+        item[key] = value
+    item.setdefault("data_type", "float")
+    item.setdefault("poll_interval_ms", 1000)
+    item.setdefault("access", "read_only")
+    for key in ("code", "name", "address"):
+        if not item.get(key):
+            problems.append(f"Falta «{key}».")
+    if item.get("data_type") not in ("bool", "int", "float", "string"):
+        problems.append("data_type debe ser bool, int, float o string.")
+    return item, problems
+
+
+def import_tags(ctx: Ctx, data: dict[str, Any]) -> dict:
+    """Valida todas las filas; si se pide importar y no hay errores, crea todo o nada."""
+    rows = _parse_import(data.get("format", "csv"), data.get("content") or "")
+    with ctx.store.tx() as db:
+        device = _device_for(db, data["device_id"])
+        existing = {r[0].lower() for r in db.execute("SELECT code FROM tag")}
+        seen: set[str] = set()
+        report, items = [], []
+        for number, raw in enumerate(rows, start=1):
+            item, problems = _import_row(raw)
+            if not problems:
+                errors = _validate_tag(item, device["driver"])
+                problems = [f"{key}: {msg}" for key, msgs in errors.items() for msg in msgs]
+            code = str(item.get("code") or "").lower()
+            if code and code in existing:
+                problems.append("Ya existe un tag con ese código.")
+            if code and code in seen:
+                problems.append("El código se repite en el archivo.")
+            seen.add(code)
+            if problems:
+                report.append({"row": number, "code": item.get("code"), "errors": problems})
+            items.append(item)
+        total = db.execute("SELECT count(*) FROM tag").fetchone()[0]
+        if total + len(items) > MAX_TAGS:
+            report.append(
+                {"row": None, "code": None, "errors": [f"El nodo admite hasta {MAX_TAGS} tags."]}
+            )
+        summary = {
+            "rows": len(items),
+            "valid": not report,
+            "errors": report,
+            "preview": [
+                {k: item.get(k) for k in ("code", "name", "address", "data_type")}
+                for item in items[:20]
+            ],
+        }
+        if data.get("dry_run", True) or report:
+            return {**summary, "imported": 0}
+        for item in items:
+            _insert_tag(db, ctx, device, item)
+        ctx.audit(
+            db,
+            "tag.imported",
+            "device",
+            device["id"],
+            after={"count": len(items), "first": items[0]["code"], "last": items[-1]["code"]},
+        )
+        ctx.event(db, "tag", "imported", device["code"])
+    ctx.runtime.reload()
+    return {**summary, "imported": len(items)}
+
+
+def device_diagnostics(ctx: Ctx, device_id: str) -> dict:
+    row = get_device(ctx.store, device_id)
+    live = ctx.runtime.engine.device_diagnostics(device_id) or {
+        "state": "disabled" if not row["enabled"] else "stopped",
+        "failures": 0,
+        "reconnects": 0,
+        "backoff_s": 0,
+        "last_error": None,
+        "last_ok": None,
+        "latency_ms": {"p50": None, "p95": None, "samples": 0},
+        "driver": {},
+        "groups": [],
+        "events": [],
+    }
+    cache = ctx.runtime.cache
+    tag_ids = [
+        r["id"] for r in ctx.store.query("SELECT id FROM tag WHERE device_id = ?", (device_id,))
+    ]
+    qualities: dict[str, int] = {"good": 0, "uncertain": 0, "bad": 0, "stale": 0, "no_data": 0}
+    last_read = None
+    for tag_id in tag_ids:
+        value = cache.values.get(tag_id)
+        if value is None:
+            qualities["no_data"] += 1
+            continue
+        qualities[value.quality.value] += 1
+        if last_read is None or value.received_ts > last_read:
+            last_read = value.received_ts
+    info = drivers.info(row["driver"])
+    return {
+        "device": device_out(row, ctx.runtime, len(tag_ids), reveal=ctx.reveal),
+        "driver_info": info.as_dict() if info else None,
+        "qualities": qualities,
+        "last_read": iso(last_read) if last_read else None,
+        **live,
+    }

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InduGestor HMI Lite",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "paths": {
     "/health": {
@@ -509,6 +509,250 @@
         }
       }
     },
+    "/api/local/v1/devices/test-connection": {
+      "post": {
+        "summary": "Test Connection",
+        "operationId": "test_connection_api_local_v1_devices_test_connection_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionTestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Test Connection Api Local V1 Devices Test Connection Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/local/v1/devices/{device_id}/browse": {
+      "post": {
+        "summary": "Browse Device",
+        "operationId": "browse_device_api_local_v1_devices__device_id__browse_post",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowseIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Browse Device Api Local V1 Devices  Device Id  Browse Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/local/v1/devices/{device_id}/trust-certificate": {
+      "post": {
+        "summary": "Trust Certificate",
+        "operationId": "trust_certificate_api_local_v1_devices__device_id__trust_certificate_post",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Trust Certificate Api Local V1 Devices  Device Id  Trust Certificate Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/local/v1/devices/{device_id}/diagnostics": {
+      "get": {
+        "summary": "Device Diagnostics",
+        "operationId": "device_diagnostics_api_local_v1_devices__device_id__diagnostics_get",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Device Diagnostics Api Local V1 Devices  Device Id  Diagnostics Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/local/v1/drivers": {
+      "get": {
+        "summary": "List Drivers",
+        "operationId": "list_drivers_api_local_v1_drivers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response List Drivers Api Local V1 Drivers Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/local/v1/drivers/{driver_id}": {
+      "get": {
+        "summary": "Get Driver",
+        "operationId": "get_driver_api_local_v1_drivers__driver_id__get",
+        "parameters": [
+          {
+            "name": "driver_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Driver Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Driver Api Local V1 Drivers  Driver Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/local/v1/tags": {
       "get": {
         "summary": "List Tags",
@@ -590,6 +834,86 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response Bulk Tags Api Local V1 Tags Bulk Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/local/v1/tags/validate-address": {
+      "post": {
+        "summary": "Validate Address",
+        "operationId": "validate_address_api_local_v1_tags_validate_address_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Validate Address Api Local V1 Tags Validate Address Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/local/v1/tags/import": {
+      "post": {
+        "summary": "Import Tags",
+        "operationId": "import_tags_api_local_v1_tags_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Import Tags Api Local V1 Tags Import Post"
                 }
               }
             }
@@ -1046,6 +1370,99 @@
   },
   "components": {
     "schemas": {
+      "AddressCheckIn": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Device Id"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Address"
+          },
+          "data_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "bool",
+                  "int",
+                  "float",
+                  "string"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device_id",
+          "address"
+        ],
+        "title": "AddressCheckIn"
+      },
+      "BrowseIn": {
+        "properties": {
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BrowseIn"
+      },
+      "ConnectionTestIn": {
+        "properties": {
+          "driver": {
+            "type": "string",
+            "enum": [
+              "simulator",
+              "modbus_tcp",
+              "opcua"
+            ],
+            "title": "Driver"
+          },
+          "endpoint_profile": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Endpoint Profile"
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "driver"
+        ],
+        "title": "ConnectionTestIn"
+      },
       "DeviceIn": {
         "properties": {
           "code": {
@@ -1060,7 +1477,11 @@
           },
           "driver": {
             "type": "string",
-            "const": "simulator",
+            "enum": [
+              "simulator",
+              "modbus_tcp",
+              "opcua"
+            ],
             "title": "Driver",
             "default": "simulator"
           },
@@ -1187,6 +1608,41 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "ImportIn": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Device Id"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "csv",
+              "json"
+            ],
+            "title": "Format",
+            "default": "csv"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 1100000,
+            "title": "Content"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device_id",
+          "content"
+        ],
+        "title": "ImportIn"
       },
       "LoginIn": {
         "properties": {
@@ -1829,6 +2285,26 @@
           "row_version"
         ],
         "title": "TagPatch"
+      },
+      "TrustIn": {
+        "properties": {
+          "row_version": {
+            "type": "integer",
+            "title": "Row Version"
+          },
+          "sha256": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Sha256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "row_version",
+          "sha256"
+        ],
+        "title": "TrustIn"
       },
       "ValidationError": {
         "properties": {

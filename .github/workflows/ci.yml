@@ -83,7 +83,10 @@ jobs:
       - run: uv pip install -r pyproject.toml --extra dev
       - run: ruff check .
       - run: ruff format --check .
-      - run: pytest
+      - run: pytest --ignore=tests/test_load_drivers.py
+      # La prueba sostenida mide la memoria del proceso: corre sola para no sumar la de las
+      # demás pruebas.
+      - run: pytest tests/test_load_drivers.py
       # Consola local servida por HMI Lite.
       - uses: actions/setup-node@v5
         with:
