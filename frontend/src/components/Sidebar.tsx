@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Cog, Factory, FlaskConical, Gauge, Library, Lock, LogOut, Network, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
+import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Cog, Factory, FlaskConical, Gauge, Library, Lock, LogOut, Network, Plug, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { ORG_NAV } from "../org/navigation";
 import { ASSETS_NAV } from "../pages/assets/common";
@@ -108,6 +108,12 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
               </a>
             );
           })}
+          {(user?.capabilities ?? NO_CAPS).view_integrations && (
+            <a href={href("/integraciones")} onClick={close} aria-current={route === "/integraciones" ? "page" : undefined} className={link(route === "/integraciones")}>
+              <Plug size={19} aria-hidden="true" />
+              Integraciones
+            </a>
+          )}
           <div className="pt-3">
             <p className="px-4 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Maestros</p>
             <button

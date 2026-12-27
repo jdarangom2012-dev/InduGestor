@@ -1,0 +1,18 @@
+{
+  "fields": {
+    "external_no": {"source": "AUFNR", "transforms": ["trim"]},
+    "plant_code": {"source": "WERKS", "transforms": ["trim", {"code_map": "plant"}]},
+    "product_code": {"source": "MATNR", "transforms": ["trim"]},
+    "quantity": {"source": "GAMNG", "transforms": [{"decimal": ","}]},
+    "uom": {"source": "MEINS", "transforms": [{"code_map": "unit"}]},
+    "planned_start": {"source": "GSTRP", "transforms": [{"date": "%d/%m/%Y %H:%M", "tz": "America/Bogota"}]}
+  },
+  "lines": {
+    "source": "ITEMS",
+    "fields": {
+      "material_code": {"source": "IDNRK"},
+      "quantity": {"source": "MENGE", "transforms": [{"decimal": ","}]},
+      "uom": {"source": "MEINS", "transforms": [{"code_map": "unit"}]}
+    }
+  }
+}

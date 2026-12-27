@@ -94,6 +94,11 @@ export type Capabilities = {
   view_edge_sync: boolean;
   manage_edge_tokens: boolean;
   resolve_edge_conflicts: boolean;
+  // Integraciones ERP, SCADA y archivos (Sprint 15)
+  view_integrations: boolean;
+  manage_integrations: boolean;
+  retry_integration_messages: boolean;
+  view_integration_payload: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */

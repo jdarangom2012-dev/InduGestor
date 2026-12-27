@@ -36,6 +36,7 @@ from .audit import audit, snapshot
 from .models import (
     CONTRACT_VERSION,
     EDITABLE,
+    ERP_ORIGINS,
     MAX_REQUIREMENTS,
     MAX_SPLIT_CHILDREN,
     ConstraintKind,
@@ -374,7 +375,7 @@ def refresh_content(order: ProductionOrder) -> None:
         order.deviation_status = DeviationStatus.NONE
         order.deviation_summary = []
         return
-    if order.origin == Origin.FILE_IMPORT and order.parent_id is None:
+    if order.origin in ERP_ORIGINS and order.parent_id is None:
         summary = compute_deviation(order)
         order.deviation_summary = summary
         order.deviation_status = DeviationStatus.PENDING if summary else DeviationStatus.NONE

@@ -1,0 +1,16 @@
+{
+  "message_id": "SAPX-4711",
+  "data": {
+    "AUFNR": " 000004711 ",
+    "WERKS": "PLANTA-1",
+    "MATNR": "{product}",
+    "GAMNG": "1.250,500",
+    "MEINS": "KGM",
+    "GSTRP": "01/03/2027 06:00",
+    "STATUS_TXT": "liberada",
+    "ITEMS": [
+      {"IDNRK": "{m1}", "MENGE": "750,3", "MEINS": "KGM"},
+      {"IDNRK": "{m2}", "MENGE": "500,2", "MEINS": "KGM"}
+    ]
+  }
+}

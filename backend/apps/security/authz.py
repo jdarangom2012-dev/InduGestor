@@ -81,6 +81,11 @@ COMPANY_LEVEL_PERMS = frozenset(
         # Sprint 10: el catálogo de causas de paro es de la empresa; paros, calendario, velocidades
         # ideales y OEE se aplican por planta.
         "downtime.manage_reasons",
+        # Sprint 15: las integraciones son de la empresa; la consulta del monitor vale por planta.
+        "integrations.manage",
+        "integrations.test",
+        "integrations.retry",
+        "integrations.view_payload_sensitive",
     }
 )
 # Crear empresas no tiene alcance previo: reservado al superusuario.

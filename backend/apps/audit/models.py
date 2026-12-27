@@ -287,6 +287,37 @@ class AuditEvent(models.Model):
         EDGE_CONFLICT_RESOLVED = "edge.conflict_resolved", "Conflicto de sincronización resuelto"
         EDGE_EVENTS_PURGED = "edge.events_purged", "Eventos edge purgados por retención"
         EDGE_DENIED = "edge.denied", "Operación de sincronización edge rechazada"
+        INTEGRATION_CREATED = "integrations.created", "Integración creada"
+        INTEGRATION_UPDATED = "integrations.updated", "Integración modificada"
+        INTEGRATION_ENABLED = "integrations.enabled", "Integración activada"
+        INTEGRATION_DISABLED = "integrations.disabled", "Integración desactivada"
+        INTEGRATION_TESTED = "integrations.tested", "Integración probada"
+        INTEGRATION_KEY_ISSUED = "integrations.key_issued", "Llave de integración generada"
+        INTEGRATION_KEY_REVOKED = "integrations.key_revoked", "Llave de integración revocada"
+        INTEGRATION_AUTH_FAILED = "integrations.auth_failed", "Solicitud de integración rechazada"
+        INTEGRATION_MAPPING_CHANGED = (
+            "integrations.mapping_changed",
+            "Mapeo de integración modificado",
+        )
+        INTEGRATION_MAPPING_PUBLISHED = (
+            "integrations.mapping_published",
+            "Mapeo de integración publicado",
+        )
+        INTEGRATION_MAPPING_RETIRED = (
+            "integrations.mapping_retired",
+            "Mapeo de integración retirado",
+        )
+        INTEGRATION_MESSAGE_RECEIVED = (
+            "integrations.message_received",
+            "Mensaje de integración recibido",
+        )
+        INTEGRATION_MESSAGE_DEAD = "integrations.message_dead", "Mensaje enviado a dead-letter"
+        INTEGRATION_MESSAGE_RETRIED = "integrations.message_retried", "Mensaje reintentado a mano"
+        INTEGRATION_MESSAGE_CANCELLED = "integrations.message_cancelled", "Mensaje cancelado"
+        INTEGRATION_PAYLOAD_VIEWED = "integrations.payload_viewed", "Contenido completo consultado"
+        INTEGRATION_FILE_IMPORTED = "integrations.file_imported", "Archivo de integración importado"
+        INTEGRATION_PURGED = "integrations.purged", "Mensajes de integración purgados"
+        INTEGRATION_DENIED = "integrations.denied", "Operación de integración rechazada"
 
     class Outcome(models.TextChoices):
         SUCCESS = "success", "Éxito"

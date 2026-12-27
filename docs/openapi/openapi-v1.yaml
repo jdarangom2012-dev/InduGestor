@@ -13332,12 +13332,775 @@ paths:
         "403": { "$ref": "#/components/responses/Forbidden" }
         "404": { "$ref": "#/components/responses/NotFound" }
         "409": { "$ref": "#/components/responses/Conflict" }
+  /inbound/v1/orders/:
+    post:
+      operationId: inbound_order
+      tags: [Integraciones]
+      summary: Recibir una orden de producción del ERP
+      description: "Lo llama el ERP, no una persona (`security: []`). Autenticación: `Authorization: Bearer <llave igk_…>` más firma HMAC-SHA256 en `X-IG-Timestamp` (segundos Unix), `X-IG-Nonce` (16 a 64 caracteres `A-Za-z0-9_-`) y `X-IG-Signature: v1=<hex>` sobre `\"<timestamp>.<nonce>.<cuerpo>\"` con el secreto de la integración (variable de entorno nombrada en `auth_ref`). Ventana de 5 minutos; la misma firma no se acepta dos veces (409 `replay`). Idempotencia por sistema + `message_id` + tipo: un duplicado exacto responde 200 con el mismo resultado (`duplicate: true`); el mismo `message_id` con otro contenido responde 409 `conflict` y no cambia nada. La orden entra siempre en **borrador** (origen `integration`) y nunca se libera sola; una revisión posterior solo la actualiza mientras siga en borrador (si no, 422 `order_not_draft`); una revisión menor que la ya aplicada se rechaza con `out_of_order`. Datos inválidos o códigos desconocidos: 422 con `errors` por campo; el mensaje queda en el monitor para reintentar. Opcional `X-Correlation-ID` (se propaga a la orden, la ejecución y el resultado de salida). Límite 1 MB y `INTEGRATIONS_THROTTLE_RATE`."
+      security: []
+      parameters:
+        - { "$ref": "#/components/parameters/IgTimestamp" }
+        - { "$ref": "#/components/parameters/IgNonce" }
+        - { "$ref": "#/components/parameters/IgSignature" }
+        - { "$ref": "#/components/parameters/CorrelationIdHeader" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/IntegrationEnvelope" }
+            example:
+              message_id: ERPDEMO-OF-1001-r1
+              revision: 1
+              data:
+                external_no: OF-1001
+                plant_code: P1
+                product_code: PT-1
+                quantity: "1000"
+                uom: kg
+                line_code: L1
+                planned_start: "2027-03-01T06:00:00+00:00"
+                components:
+                  - { material_code: MP-1, quantity: "600", uom: kg, position: "10" }
+      responses:
+        "200": { "$ref": "#/components/responses/IntegrationReceived" }
+        "201": { "$ref": "#/components/responses/IntegrationReceived" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "403": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "409": { "$ref": "#/components/responses/IntegrationReceived" }
+        "422": { "$ref": "#/components/responses/IntegrationReceived" }
+        "429": { "$ref": "#/components/responses/Throttled" }
+  /inbound/v1/materials/:
+    post:
+      operationId: inbound_material
+      tags: [Integraciones]
+      summary: Recibir un material del ERP
+      description: "Igual autenticación, idempotencia y respuestas que `/inbound/v1/orders/`. Alta o cambio por `code` en la empresa de la integración (`code`, `name`, `base_uom`, `material_type`; opcionales `description`, `active`). La unidad base no cambia si el material ya tiene dependencias. Auditado en el catálogo con la integración como origen."
+      security: []
+      parameters:
+        - { "$ref": "#/components/parameters/IgTimestamp" }
+        - { "$ref": "#/components/parameters/IgNonce" }
+        - { "$ref": "#/components/parameters/IgSignature" }
+        - { "$ref": "#/components/parameters/CorrelationIdHeader" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/IntegrationEnvelope" }
+      responses:
+        "200": { "$ref": "#/components/responses/IntegrationReceived" }
+        "201": { "$ref": "#/components/responses/IntegrationReceived" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "403": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "409": { "$ref": "#/components/responses/IntegrationReceived" }
+        "422": { "$ref": "#/components/responses/IntegrationReceived" }
+        "429": { "$ref": "#/components/responses/Throttled" }
+  /inbound/v1/products/:
+    post:
+      operationId: inbound_product
+      tags: [Integraciones]
+      summary: Recibir un producto del ERP
+      description: "Igual que materiales: alta o cambio por `code` (`code`, `name`, `base_uom`; opcionales `description`, `active`)."
+      security: []
+      parameters:
+        - { "$ref": "#/components/parameters/IgTimestamp" }
+        - { "$ref": "#/components/parameters/IgNonce" }
+        - { "$ref": "#/components/parameters/IgSignature" }
+        - { "$ref": "#/components/parameters/CorrelationIdHeader" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/IntegrationEnvelope" }
+      responses:
+        "200": { "$ref": "#/components/responses/IntegrationReceived" }
+        "201": { "$ref": "#/components/responses/IntegrationReceived" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "403": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "409": { "$ref": "#/components/responses/IntegrationReceived" }
+        "422": { "$ref": "#/components/responses/IntegrationReceived" }
+        "429": { "$ref": "#/components/responses/Throttled" }
+  /webhooks/{id}/receiver/:
+    post:
+      operationId: webhook_receiver
+      tags: [Integraciones]
+      summary: Recibir eventos del SCADA existente
+      description: "`{id}` es el **código** de la integración (por ejemplo `SCADA-1`); la llave debe ser de esa integración. Misma firma e idempotencia que la entrada del ERP. `type` obligatorio: `scada_state` (abre o cierra un estado de equipo con origen `existing_scada`, que genera el paro como en el Sprint 10) o `scada_alarm` (queda como mensaje consultable; no crea registros productivos). El SCADA no se reemplaza ni recibe comandos."
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, description: "Código de la integración.", schema: { type: string } }
+        - { "$ref": "#/components/parameters/IgTimestamp" }
+        - { "$ref": "#/components/parameters/IgNonce" }
+        - { "$ref": "#/components/parameters/IgSignature" }
+        - { "$ref": "#/components/parameters/CorrelationIdHeader" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { "$ref": "#/components/schemas/IntegrationEnvelope" }
+                - type: object
+                  required: [type]
+                  properties:
+                    type: { type: string, enum: [scada_state, scada_alarm] }
+            example:
+              message_id: EV-1
+              type: scada_state
+              data: { event_id: EV-1, line_code: L1, state: fault, started_at: "2027-03-01T12:00:00Z" }
+      responses:
+        "200": { "$ref": "#/components/responses/IntegrationReceived" }
+        "201": { "$ref": "#/components/responses/IntegrationReceived" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "403": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "409": { "$ref": "#/components/responses/IntegrationReceived" }
+        "422": { "$ref": "#/components/responses/IntegrationReceived" }
+        "429": { "$ref": "#/components/responses/Throttled" }
+  /outbound/v1/production-results/:
+    get:
+      operationId: outbound_production_results
+      tags: [Integraciones]
+      summary: Resultados de producción para el ERP (cursor)
+      description: "Lo llama el ERP con su llave. La firma de un GET se calcula sobre la ruta con su consulta (por ejemplo `/api/v1/outbound/v1/production-results/?after=0&limit=100`) en lugar del cuerpo. Devuelve los mensajes de salida con `seq` mayor que `after`, en orden; `cursor` es el `seq` del último. Solo se generan resultados de órdenes que vinieron de ese mismo sistema externo. Contrato: ver `golden/integrations/production-result-outbound-v1.json` en las pruebas. Leer no confirma: el ERP confirma con `/outbound/v1/acks/`."
+      security: []
+      parameters:
+        - { "$ref": "#/components/parameters/IgTimestamp" }
+        - { "$ref": "#/components/parameters/IgNonce" }
+        - { "$ref": "#/components/parameters/IgSignature" }
+        - { name: after, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200": { "$ref": "#/components/responses/OutboundPage" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "403": { "$ref": "#/components/responses/IntegrationAuthError" }
+  /outbound/v1/consumptions/:
+    get:
+      operationId: outbound_consumptions
+      tags: [Integraciones]
+      summary: Consumos para el ERP (cursor)
+      description: "Igual que resultados de producción, para consumos de material (con lote y, si se anuló, `reverses`)."
+      security: []
+      parameters:
+        - { "$ref": "#/components/parameters/IgTimestamp" }
+        - { "$ref": "#/components/parameters/IgNonce" }
+        - { "$ref": "#/components/parameters/IgSignature" }
+        - { name: after, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200": { "$ref": "#/components/responses/OutboundPage" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "403": { "$ref": "#/components/responses/IntegrationAuthError" }
+  /outbound/v1/acks/:
+    post:
+      operationId: outbound_acks
+      tags: [Integraciones]
+      summary: Confirmar recepción de mensajes de salida (conciliación)
+      description: "El ERP confirma lo que ya aplicó (hasta 500 identificadores). Idempotente: lo ya confirmado se cuenta en `already_confirmed`; identificadores ajenos o inexistentes en `unknown`."
+      security: []
+      parameters:
+        - { "$ref": "#/components/parameters/IgTimestamp" }
+        - { "$ref": "#/components/parameters/IgNonce" }
+        - { "$ref": "#/components/parameters/IgSignature" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message_ids]
+              properties:
+                message_ids: { type: array, minItems: 1, maxItems: 500, items: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "Resultado de la conciliación."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [confirmed, already_confirmed, unknown]
+                properties:
+                  confirmed: { type: integer }
+                  already_confirmed: { type: integer }
+                  unknown: { type: integer }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "403": { "$ref": "#/components/responses/IntegrationAuthError" }
+  /integrations/:
+    get:
+      operationId: list_integrations
+      tags: [Integraciones]
+      summary: Catálogo de integraciones
+      description: "`integrations.view` en la empresa (Administrador de integraciones, Administrador corporativo, Supervisor y Auditor). Incluye estado, si el secreto está disponible en el servidor (nunca su valor), prefijo de la llave, conteo de mensajes de las últimas 24 h por estado y dead-letter abiertos."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - { name: company, in: query, schema: { type: string, format: uuid } }
+        - { name: type, in: query, schema: { type: string, enum: [erp, scada, file] } }
+        - { name: active, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: "Página de integraciones."
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results: { type: array, items: { "$ref": "#/components/schemas/Integration" } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_integration
+      tags: [Integraciones]
+      summary: Crear una integración
+      description: "`integrations.manage` con alcance de empresa. Nace inactiva. `auth_ref` es solo la referencia `env:NOMBRE` a la variable del servidor que contiene el secreto (mínimo 32 caracteres); el secreto nunca viaja por la API. `endpoint_url` solo https (http únicamente hacia 127.0.0.1 o localhost para pruebas), sin usuario ni clave en la URL. Código y sistema externo únicos por empresa (409). Auditado como `integrations.created`. Exige `X-CSRFToken`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/IntegrationWrite" }
+      responses:
+        "201":
+          description: "Integración creada."
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Integration" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /integrations/{id}/:
+    get:
+      operationId: get_integration
+      tags: [Integraciones]
+      summary: Detalle de una integración
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "Integración."
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Integration" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    patch:
+      operationId: update_integration
+      tags: [Integraciones]
+      summary: Editar una integración
+      description: "`integrations.manage`. Código, tipo, dirección y sistema no cambian. Auditado como `integrations.updated` con antes y después."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                plant: { type: [string, "null"], format: uuid }
+                name: { type: string, maxLength: 200 }
+                endpoint_url: { type: string }
+                auth_ref: { type: string, pattern: "^env:[A-Z][A-Z0-9_]{2,63}$" }
+                outbound_types: { type: array, items: { type: string, enum: [production_result, consumption] } }
+                notes: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: "Integración actualizada."
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/Integration" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /integrations/{id}/enable/:
+    post:
+      operationId: enable_integration
+      tags: [Integraciones]
+      summary: Activar una integración
+      description: "`integrations.manage`. Exige que el secreto esté disponible en el servidor (409 `secret_missing`). Motivo opcional. Auditado como `integrations.enabled`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: { reason: { type: string, maxLength: 500 } } }
+      responses:
+        "200": { description: "Integración activa.", content: { application/json: { schema: { "$ref": "#/components/schemas/Integration" } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /integrations/{id}/disable/:
+    post:
+      operationId: disable_integration
+      tags: [Integraciones]
+      summary: Desactivar una integración
+      description: "`integrations.manage`. Motivo obligatorio. Lo que llegue después responde 403 `integration_inactive`; lo ya recibido se conserva. Auditado como `integrations.disabled`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/IntegrationReason" }
+      responses:
+        "200": { description: "Integración inactiva.", content: { application/json: { schema: { "$ref": "#/components/schemas/Integration" } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /integrations/{id}/test/:
+    post:
+      operationId: test_integration
+      tags: [Integraciones]
+      summary: Probar la configuración
+      description: "`integrations.test`. Comprueba que el secreto esté en el servidor, que haya llave activa y, si hay URL, envía un ping firmado al ERP. No crea mensajes. Auditado como `integrations.tested`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "Resultado por comprobación."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, checks]
+                properties:
+                  ok: { type: boolean }
+                  checks:
+                    type: array
+                    items:
+                      type: object
+                      required: [check, ok, detail]
+                      properties:
+                        check: { type: string, enum: [secret, key, endpoint] }
+                        ok: { type: boolean }
+                        detail: { type: string }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /integrations/{id}/key/:
+    post:
+      operationId: issue_integration_key
+      tags: [Integraciones]
+      summary: Generar o rotar la llave de la integración
+      description: "`integrations.manage`. La llave se muestra solo en esta respuesta; el MES guarda su SHA-256 y un prefijo. Generar otra revoca la anterior. Auditado como `integrations.key_issued` sin la llave."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "201":
+          description: "Llave nueva (única vez que se muestra)."
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/IntegrationKey" }
+                  - type: object
+                    required: [key]
+                    properties:
+                      key: { type: string, description: "igk_<prefijo>.<secreto>" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /integrations/{id}/key/revoke/:
+    post:
+      operationId: revoke_integration_key
+      tags: [Integraciones]
+      summary: Revocar la llave de la integración
+      description: "`integrations.manage`. Sin llave activa: 409 `no_active_key`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: "Revocada." }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /integrations/{id}/mappings/:
+    get:
+      operationId: list_mapping_profiles
+      tags: [Integraciones]
+      summary: Versiones de mapeo de la integración
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - { name: message_type, in: query, schema: { type: string, enum: [order, material, product, scada_state, scada_alarm] } }
+      responses:
+        "200":
+          description: "Página de mapeos."
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results: { type: array, items: { "$ref": "#/components/schemas/MappingProfile" } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    post:
+      operationId: save_mapping_draft
+      tags: [Integraciones]
+      summary: Guardar el borrador de un mapeo
+      description: "`integrations.manage`. Mapeo declarativo: `fields` (campo del contrato → `source` y `transforms`) y, para órdenes, `lines` (componentes). Transformaciones permitidas: `trim`, `upper`, `lower`, `{decimal: \",\"|\".\"}`, `{date: formato, tz}`, `{code_map: plant|line|product|material|unit|equipment}` (equivalencias del Sprint 06), `{map: {externo: interno}}`. Cualquier otra clave se rechaza: no se ejecuta código. Un borrador por tipo; guardar de nuevo lo reemplaza."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message_type, definition]
+              properties:
+                message_type: { type: string, enum: [order, material, product, scada_state, scada_alarm] }
+                definition: { type: object }
+                change_summary: { type: string, maxLength: 500 }
+      responses:
+        "201":
+          description: "Borrador guardado."
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/MappingProfile" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /mapping-profiles/{id}/publish/:
+    post:
+      operationId: publish_mapping_profile
+      tags: [Integraciones]
+      summary: Publicar un mapeo
+      description: "`integrations.manage`. Retira la versión publicada anterior. Una versión publicada es inmutable (PostgreSQL lo impide). Auditado como `integrations.mapping_published`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Publicado.", content: { application/json: { schema: { "$ref": "#/components/schemas/MappingProfile" } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /mapping-profiles/{id}/retire/:
+    post:
+      operationId: retire_mapping_profile
+      tags: [Integraciones]
+      summary: Retirar un mapeo publicado
+      description: "`integrations.manage`. Sin mapeo publicado se aplica el contrato v1 tal cual."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Retirado.", content: { application/json: { schema: { "$ref": "#/components/schemas/MappingProfile" } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /mapping-profiles/{id}/discard/:
+    post:
+      operationId: discard_mapping_profile
+      tags: [Integraciones]
+      summary: Descartar un borrador de mapeo
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: "Descartado." }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /integrations/{id}/files/preview/:
+    post:
+      operationId: preview_integration_file
+      tags: [Integraciones]
+      summary: Vista previa de un archivo JSON o CSV
+      description: "`integrations.manage` e integración activa. Multipart con `message_type` (order, material o product) y `file`. Hasta 10 MB y 10.000 filas; CSV con separador coma, punto y coma o tabulador (UTF-8). Se aplica el mapeo publicado a todas las filas y se valida con el procesador real en una transacción que se deshace (sin escribir datos). Columnas inesperadas: aviso y se ignoran. Celdas que empiezan con `= + - @` se neutralizan con un apóstrofo (los números negativos se conservan). Órdenes en CSV: las filas con el mismo `external_no` se agrupan como componentes. El archivo se guarda cifrado (AES-GCM) hasta importarlo o vencer."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [message_type, file]
+              properties:
+                message_type: { type: string, enum: [order, material, product] }
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: "Vista previa."
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/IntegrationFile" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /integration-files/{id}/:
+    get:
+      operationId: get_integration_file
+      tags: [Integraciones]
+      summary: Estado de un archivo cargado
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Archivo.", content: { application/json: { schema: { "$ref": "#/components/schemas/IntegrationFile" } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /integration-files/{id}/import/:
+    post:
+      operationId: import_integration_file
+      tags: [Integraciones]
+      summary: Confirmar la importación de un archivo
+      description: "`integrations.manage`. Cada fila (u orden agrupada) se procesa como un mensaje con la misma idempotencia que la API; todos comparten el `correlation_id` del archivo. Importar dos veces no duplica. Auditado como `integrations.file_imported`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Importado.", content: { application/json: { schema: { "$ref": "#/components/schemas/IntegrationFile" } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /integrations/{id}/export/:
+    get:
+      operationId: export_integration_messages
+      tags: [Integraciones]
+      summary: Exportar mensajes de salida para conciliación
+      description: "`integrations.view` con alcance de empresa. CSV (UTF-8 con BOM, celdas con fórmula neutralizadas) o JSON a partir del resumen redactado; no descifra contenido."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: type, in: query, required: true, schema: { type: string, enum: [production_result, consumption] } }
+        - { name: format, in: query, schema: { type: string, enum: [csv, json], default: csv } }
+        - { name: status, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: "Archivo de conciliación."
+          content:
+            text/csv: { schema: { type: string } }
+            application/json: { schema: { type: array, items: { type: object } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /integration-messages/:
+    get:
+      operationId: list_integration_messages
+      tags: [Integraciones]
+      summary: Monitor de mensajes
+      description: "`integrations.view` en la empresa, o en la planta del mensaje. Resumen redactado (lista blanca de campos), errores por campo, intentos y correlación; nunca el contenido completo."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - { name: integration, in: query, schema: { type: string, format: uuid } }
+        - { name: plant, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { "$ref": "#/components/schemas/IntegrationMessageStatus" } }
+        - { name: message_type, in: query, schema: { type: string } }
+        - { name: direction, in: query, schema: { type: string, enum: [inbound, outbound] } }
+        - { name: correlation_id, in: query, schema: { type: string, maxLength: 64 } }
+        - { name: q, in: query, description: "Busca en el identificador externo.", schema: { type: string } }
+      responses:
+        "200":
+          description: "Página de mensajes (más recientes primero)."
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results: { type: array, items: { "$ref": "#/components/schemas/IntegrationMessage" } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /integration-messages/{id}/:
+    get:
+      operationId: get_integration_message
+      tags: [Integraciones]
+      summary: Detalle de un mensaje con intentos y dead-letter
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "Mensaje."
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/IntegrationMessage" }
+                  - type: object
+                    properties:
+                      attempts_detail: { type: array, items: { type: object } }
+                      dead_letters: { type: array, items: { type: object } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /integration-messages/{id}/retry/:
+    post:
+      operationId: retry_integration_message
+      tags: [Integraciones]
+      summary: Reintentar un mensaje
+      description: "`integrations.retry` con alcance de empresa. Motivo obligatorio. Entrada rechazada: se procesa de nuevo con el mapeo publicado hoy (el contenido original se conserva y el intento guarda la versión de mapeo). Salida en dead-letter: vuelve a la cola con intentos nuevos. Auditado como `integrations.message_retried`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/IntegrationReason" }
+      responses:
+        "200": { description: "Mensaje tras el reintento.", content: { application/json: { schema: { "$ref": "#/components/schemas/IntegrationMessage" } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /integration-messages/{id}/cancel/:
+    post:
+      operationId: cancel_integration_message
+      tags: [Integraciones]
+      summary: Cancelar un mensaje
+      description: "`integrations.retry`. Motivo obligatorio. No se vuelve a procesar ni enviar; cierra el dead-letter abierto. Auditado como `integrations.message_cancelled`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/IntegrationReason" }
+      responses:
+        "200": { description: "Cancelado.", content: { application/json: { schema: { "$ref": "#/components/schemas/IntegrationMessage" } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /integration-messages/{id}/payload/:
+    post:
+      operationId: view_integration_payload
+      tags: [Integraciones]
+      summary: Ver el contenido completo de un mensaje
+      description: "`integrations.view_payload_sensitive` con alcance de empresa (solo Administrador de integraciones). Motivo obligatorio; se descifra el contenido guardado y el acceso queda auditado como `integrations.payload_viewed` con el motivo. Contenido ya purgado por retención (90 días): 410 `payload_purged`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/IntegrationReason" }
+      responses:
+        "200":
+          description: "Contenido original."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, payload]
+                properties:
+                  id: { type: string, format: uuid }
+                  payload: {}
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "410": { description: "El contenido se eliminó por retención." }
+  /integration-trace/:
+    get:
+      operationId: integration_trace
+      tags: [Integraciones]
+      summary: Traza por correlation_id
+      description: "`integrations.view`. Une, en orden de tiempo, los mensajes de entrada y salida, las órdenes creadas desde ellos y los pasos del historial de esas órdenes con la misma correlación."
+      parameters:
+        - { name: correlation_id, in: query, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200":
+          description: "Traza."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [correlation_id, orders, steps]
+                properties:
+                  correlation_id: { type: string }
+                  orders: { type: array, items: { type: object } }
+                  steps:
+                    type: array
+                    items:
+                      type: object
+                      required: [at, kind, label, status]
+                      properties:
+                        at: { type: string, format: date-time }
+                        kind: { type: string, enum: [message, order] }
+                        label: { type: string }
+                        status: { type: string }
+                        message: { "$ref": "#/components/schemas/IntegrationMessage" }
+                        order: { type: object }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
 components:
   headers:
     XRequestId:
       description: Identificador de correlación de la solicitud.
       schema: { type: string }
   responses:
+    IntegrationReceived:
+      description: "Resultado del mensaje: 201 procesado o rechazado ya guardado (422), 200 duplicado exacto, 409 conflicto."
+      content:
+        application/json:
+          schema: { "$ref": "#/components/schemas/IntegrationReceipt" }
+    IntegrationAuthError:
+      description: "Llave, firma o integración no válidas (401 `invalid_key`, `missing_signature`, `invalid_signature`, `stale_signature`; 403 `integration_inactive`, `wrong_direction`, `secret_missing`). Auditado como `integrations.auth_failed` sin la llave ni el secreto."
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, detail]
+            properties:
+              code: { type: string }
+              detail: { type: string }
+    Throttled:
+      description: "Demasiadas solicitudes (`INTEGRATIONS_THROTTLE_RATE`, 600/min por defecto)."
+    OutboundPage:
+      description: "Mensajes de salida a partir del cursor."
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [contract, type, cursor, items]
+            properties:
+              contract: { type: string, const: v1 }
+              type: { type: string, enum: [production_result, consumption] }
+              cursor: { type: integer }
+              items:
+                type: array
+                items:
+                  type: object
+                  required: [id, seq, status, correlation_id, data]
+                  properties:
+                    id: { type: string, format: uuid }
+                    seq: { type: integer }
+                    status: { type: string }
+                    correlation_id: { type: string }
+                    data: { type: object }
     InternalOnly:
       description: En producción, solo disponible desde la red interna.
       headers:
@@ -13432,6 +14195,30 @@ components:
         application/json:
           schema: { "$ref": "#/components/schemas/Error" }
   parameters:
+    IgTimestamp:
+      name: X-IG-Timestamp
+      in: header
+      required: true
+      schema: { type: string, pattern: "^[0-9]{9,11}$" }
+      description: "Segundos Unix al firmar. Ventana de 5 minutos."
+    IgNonce:
+      name: X-IG-Nonce
+      in: header
+      required: true
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]{16,64}$" }
+      description: "Valor aleatorio por solicitud; forma parte de lo firmado."
+    IgSignature:
+      name: X-IG-Signature
+      in: header
+      required: true
+      schema: { type: string, pattern: "^v1=[0-9a-f]{64}$" }
+      description: "HMAC-SHA256 hexadecimal de \"<timestamp>.<nonce>.<cuerpo>\" (en un GET, de la ruta con su consulta) con el secreto de la integración."
+    CorrelationIdHeader:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      schema: { type: string, maxLength: 64 }
+      description: "Correlación del sistema externo; si falta, se usa la de la solicitud."
     Page:
       name: page
       in: query
@@ -13449,6 +14236,162 @@ components:
       schema: { type: string, maxLength: 200 }
       description: "Clave única por intención del usuario; se reutiliza al reintentar. Vigencia 24 h por usuario y operación."
   schemas:
+    IntegrationEnvelope:
+      type: object
+      additionalProperties: false
+      required: [message_id, data]
+      properties:
+        message_id: { type: string, maxLength: 100, pattern: "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$", description: "Identificador del mensaje en el sistema externo (idempotencia)." }
+        revision: { type: integer, minimum: 1, description: "Versión del dato; mensajes del mismo objeto se aplican en orden." }
+        data: { type: object, description: "Datos del contrato v1 o en el formato del ERP si hay un mapeo publicado." }
+    IntegrationReceipt:
+      type: object
+      required: [id, status, duplicate, correlation_id, errors, warnings]
+      properties:
+        id: { type: string, format: uuid }
+        status: { "$ref": "#/components/schemas/IntegrationMessageStatus" }
+        duplicate: { type: boolean }
+        correlation_id: { type: string }
+        result:
+          type: [object, "null"]
+          properties:
+            entity_type: { type: string }
+            entity_id: { type: [string, "null"], format: uuid }
+            note: { type: string }
+        errors: { type: array, items: { "$ref": "#/components/schemas/IntegrationProblem" } }
+        warnings: { type: array, items: { "$ref": "#/components/schemas/IntegrationProblem" } }
+    IntegrationProblem:
+      type: object
+      required: [field, code, message]
+      properties:
+        field: { type: string }
+        code: { type: string, description: "required, invalid, unknown_code, incompatible_unit, invalid_date, out_of_range, out_of_order, order_not_draft, ignored_field, formula_neutralized, …" }
+        message: { type: string }
+        row: { type: integer }
+    IntegrationMessageStatus:
+      type: string
+      enum: [processed, rejected, conflict, pending, retrying, available, delivered, confirmed, dead_letter, cancelled]
+    IntegrationReason:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 500 }
+    IntegrationKey:
+      type: object
+      required: [prefix, created_at, created_by, last_used_at]
+      properties:
+        prefix: { type: string }
+        created_at: { type: string, format: date-time }
+        created_by: { type: [object, "null"] }
+        last_used_at: { type: [string, "null"], format: date-time }
+    IntegrationWrite:
+      type: object
+      additionalProperties: false
+      required: [company, code, name, type, direction, system, auth_ref]
+      properties:
+        company: { type: string, format: uuid }
+        plant: { type: [string, "null"], format: uuid }
+        code: { type: string, pattern: "^[A-Z0-9][A-Z0-9_-]{1,39}$" }
+        name: { type: string, maxLength: 200 }
+        type: { type: string, enum: [erp, scada, file] }
+        direction: { type: string, enum: [inbound, outbound, both] }
+        system: { type: string, maxLength: 50 }
+        endpoint_url: { type: string, description: "https; http solo hacia 127.0.0.1 o localhost." }
+        auth_ref: { type: string, pattern: "^env:[A-Z][A-Z0-9_]{2,63}$" }
+        outbound_types: { type: array, items: { type: string, enum: [production_result, consumption] } }
+        notes: { type: string, maxLength: 500 }
+    Integration:
+      type: object
+      required: [id, company, code, name, type, direction, contract_version, system, auth_ref, secret_available, is_active, key, last_24h, open_dead_letters, capabilities]
+      properties:
+        id: { type: string, format: uuid }
+        company: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } }
+        plant: { type: [object, "null"] }
+        code: { type: string }
+        name: { type: string }
+        type: { type: string, enum: [erp, scada, file] }
+        direction: { type: string, enum: [inbound, outbound, both] }
+        contract_version: { type: string, const: v1 }
+        system: { type: string }
+        endpoint_url: { type: string }
+        auth_ref: { type: string, description: "Referencia env:NOMBRE; nunca el secreto." }
+        secret_available: { type: boolean }
+        outbound_types: { type: array, items: { type: string } }
+        is_active: { type: boolean }
+        notes: { type: string }
+        key: { oneOf: [{ "$ref": "#/components/schemas/IntegrationKey" }, { type: "null" }] }
+        last_24h: { type: object, additionalProperties: { type: integer } }
+        open_dead_letters: { type: integer }
+        capabilities:
+          type: object
+          properties:
+            manage: { type: boolean }
+            test: { type: boolean }
+            retry: { type: boolean }
+            view_payload: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    MappingProfile:
+      type: object
+      required: [id, message_type, version_no, status, definition]
+      properties:
+        id: { type: string, format: uuid }
+        message_type: { type: string }
+        version_no: { type: integer }
+        status: { type: string, enum: [draft, published, retired] }
+        definition: { type: object }
+        change_summary: { type: string }
+        created_at: { type: string, format: date-time }
+        published_at: { type: [string, "null"], format: date-time }
+        published_by: { type: [object, "null"] }
+        retired_at: { type: [string, "null"], format: date-time }
+    IntegrationMessage:
+      type: object
+      required: [id, seq, integration, direction, message_type, source, external_id, status, summary, errors, correlation_id, attempts, received_at, payload_available]
+      properties:
+        id: { type: string, format: uuid }
+        seq: { type: integer }
+        integration: { type: object, properties: { id: { type: string, format: uuid }, code: { type: string } } }
+        plant: { type: [object, "null"] }
+        direction: { type: string, enum: [inbound, outbound] }
+        message_type: { type: string }
+        source: { type: string, enum: [api, webhook, file, mes] }
+        system: { type: string }
+        external_id: { type: string }
+        revision: { type: [integer, "null"] }
+        status: { "$ref": "#/components/schemas/IntegrationMessageStatus" }
+        summary: { type: object, description: "Resumen redactado." }
+        errors: { type: array, items: { "$ref": "#/components/schemas/IntegrationProblem" } }
+        mapping_version: { type: [integer, "null"] }
+        entity: { type: [object, "null"] }
+        duplicate_of: { type: [string, "null"], format: uuid }
+        correlation_id: { type: string }
+        attempts: { type: integer, maximum: 8 }
+        next_attempt_at: { type: [string, "null"], format: date-time }
+        received_at: { type: string, format: date-time }
+        processed_at: { type: [string, "null"], format: date-time }
+        confirmed_at: { type: [string, "null"], format: date-time }
+        cancelled_at: { type: [string, "null"], format: date-time }
+        cancel_reason: { type: string }
+        payload_available: { type: boolean }
+    IntegrationFile:
+      type: object
+      required: [id, integration, message_type, file_name, file_format, rows, status, counts, warnings, correlation_id]
+      properties:
+        id: { type: string, format: uuid }
+        integration: { type: object }
+        message_type: { type: string, enum: [order, material, product] }
+        file_name: { type: string }
+        file_format: { type: string, enum: [csv, json] }
+        rows: { type: integer }
+        status: { type: string, enum: [preview, imported, expired] }
+        counts: { type: object }
+        warnings: { type: array, items: { "$ref": "#/components/schemas/IntegrationProblem" } }
+        correlation_id: { type: string }
+        created_at: { type: string, format: date-time }
+        imported_at: { type: [string, "null"], format: date-time }
+        expires_at: { type: string, format: date-time }
     Health:
       type: object
       required: [service, status]

@@ -31,6 +31,7 @@ from . import services
 from .access import OrdersAccess, get_access
 from .audit import audit_denied
 from .models import (
+    ERP_ORIGINS,
     ExecutionOutbox,
     ExecutionRoute,
     OrderNumberSequence,
@@ -321,7 +322,7 @@ class ProductionOrderViewSet(OrdersViewSet):
         return Response(
             {
                 "order": str(order.pk),
-                "source": "imported" if order.origin == Origin.FILE_IMPORT else "recipe",
+                "source": "imported" if order.origin in ERP_ORIGINS else "recipe",
                 "deviation": {
                     "status": order.deviation_status,
                     "differences": order.deviation_summary,

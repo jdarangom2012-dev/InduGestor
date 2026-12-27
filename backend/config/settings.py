@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "apps.downtime",
     "apps.oee",
     "apps.edge",
+    "apps.integrations",
 ]
 
 MIDDLEWARE = [
@@ -229,6 +230,7 @@ REST_FRAMEWORK = {
         "import_upload": env("IMPORT_UPLOAD_THROTTLE_RATE", default="10/min"),
         # Lotes de eventos de los nodos HMI Lite, por dirección de origen (Sprint 14).
         "edge_sync": env("EDGE_SYNC_THROTTLE_RATE", default="300/min"),
+        "integrations": env("INTEGRATIONS_THROTTLE_RATE", default="600/min"),
     },
     "EXCEPTION_HANDLER": "apps.common.errors.api_exception_handler",
 }

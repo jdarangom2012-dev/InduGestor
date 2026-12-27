@@ -72,6 +72,11 @@ OPEN = (OrderStatus.DRAFT, OrderStatus.PLANNED, OrderStatus.RELEASED, OrderStatu
 class Origin(models.TextChoices):
     MANUAL = "manual", "Manual"
     FILE_IMPORT = "file_import", "Importación de archivo"
+    INTEGRATION = "integration", "Integración ERP"
+
+
+# Órdenes cuyos componentes vienen del ERP (archivo o integración).
+ERP_ORIGINS = ("file_import", "integration")
 
 
 class DeviationStatus(models.TextChoices):

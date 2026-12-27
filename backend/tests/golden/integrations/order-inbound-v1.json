@@ -1,0 +1,20 @@
+{
+  "message_id": "ERPDEMO-OF-1001-r1",
+  "revision": 1,
+  "data": {
+    "external_no": "OF-1001",
+    "plant_code": "P1",
+    "product_code": "{product}",
+    "quantity": "1000",
+    "uom": "kg",
+    "line_code": "L1",
+    "planned_start": "2027-03-01T06:00:00+00:00",
+    "planned_end": "2027-03-01T14:00:00+00:00",
+    "priority": 3,
+    "external_type": "ZP01",
+    "components": [
+      {"material_code": "{m1}", "quantity": "600", "uom": "kg", "position": "10"},
+      {"material_code": "{m2}", "quantity": "400", "uom": "kg", "position": "20"}
+    ]
+  }
+}
