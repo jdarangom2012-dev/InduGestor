@@ -13109,6 +13109,229 @@ paths:
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
         "409": { "$ref": "#/components/responses/Conflict" }
+  /edge/events/batch/:
+    post:
+      operationId: edge_events_batch
+      tags: [Sincronización edge]
+      summary: Recibir un lote de eventos de un nodo HMI Lite
+      description: "Lo llama el nodo, no una persona. Autenticación con `Authorization: Bearer <token del nodo>` (sin sesión ni CSRF; en producción solo desde `INTERNAL_NETWORKS`). Hasta 500 eventos en orden de secuencia. Cada evento se guarda una sola vez por nodo e `idempotency_id`; la huella SHA-256 se recalcula sobre `idempotency_id`, `type`, `occurred_at` y `payload` (JSON canónico con claves ordenadas). Respuesta por evento: `stored`, `duplicate` (el acuse se perdió y el nodo reenvió), `conflict` (mismo identificador con otra huella o secuencia ya usada; queda abierto para una persona) o `invalid` (la huella no coincide). `ack` es la secuencia más alta recibida sin huecos. Token inválido o revocado: 401 auditado como `edge.auth_failed`. Nunca recibe muestras ni envía comandos al PLC."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { "$ref": "#/components/schemas/EdgeBatch" }
+      responses:
+        "200":
+          description: "Resultado por evento y acuse."
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EdgeBatchResult" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /edge/ack/:
+    get:
+      operationId: edge_ack
+      tags: [Sincronización edge]
+      summary: Acuse actual del nodo
+      description: "Lo llama el nodo con su token. Devuelve la secuencia más alta recibida sin huecos."
+      security: []
+      responses:
+        "200":
+          description: "Acuse."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [node, ack, server_time]
+                properties:
+                  node: { type: string, format: uuid, description: "Identificador de instalación del nodo." }
+                  ack: { type: integer }
+                  server_time: { type: string, format: date-time }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+  /edge/sync/:
+    get:
+      operationId: list_edge_sync
+      tags: [Sincronización edge]
+      summary: Estado de sincronización por nodo
+      description: "`edge.view_sync`, `edge.manage_tokens` o `edge.resolve_conflicts` en la planta del nodo. Última conexión, acuse, secuencia más alta, eventos, duplicados, conflictos abiertos y prefijo del token activo (nunca el token)."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Página de nodos."
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/EdgeSyncNode" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /edge/nodes/{id}/token/:
+    post:
+      operationId: issue_edge_token
+      tags: [Sincronización edge]
+      summary: Generar o rotar el token de un nodo
+      description: "`edge.manage_tokens` en la planta del nodo (Administrador de planta, Administrador corporativo). El token se muestra solo en esta respuesta; el MES guarda su SHA-256 y un prefijo. Generar uno nuevo revoca el anterior. En el nodo se configura como `HMI_MES_TOKEN`. Auditado como `edge.token_issued` sin el token. Exige `X-CSRFToken`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "201":
+          description: "Token nuevo (única vez que se muestra)."
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EdgeTokenIssued" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /edge/nodes/{id}/token/revoke/:
+    post:
+      operationId: revoke_edge_token
+      tags: [Sincronización edge]
+      summary: Revocar el token de un nodo
+      description: "`edge.manage_tokens` en la planta del nodo. Revocar es definitivo; el nodo deja de enviar hasta recibir un token nuevo. Sin token activo: 409 `no_active_token`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: "Revocado."
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /edge/events/:
+    get:
+      operationId: list_edge_events
+      tags: [Sincronización edge]
+      summary: Eventos recibidos de los nodos
+      description: "Permiso de consulta edge en la planta. Se conservan 90 días (`purge_edge_events`)."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: node
+          in: query
+          description: "Nodo."
+          schema: { type: string, format: uuid }
+        - name: type
+          in: query
+          description: "Tipo de evento, por ejemplo `alarm.event` o `command.result`."
+          schema: { type: string }
+      responses:
+        "200":
+          description: "Página de eventos."
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/EdgeEvent" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /edge/conflicts/:
+    get:
+      operationId: list_edge_conflicts
+      tags: [Sincronización edge]
+      summary: Conflictos de sincronización
+      description: "Permiso de consulta edge en la planta. Un conflicto nunca se resuelve solo."
+      parameters:
+        - { "$ref": "#/components/parameters/Page" }
+        - { "$ref": "#/components/parameters/PageSize" }
+        - name: plant
+          in: query
+          description: "Planta."
+          schema: { type: string, format: uuid }
+        - name: node
+          in: query
+          description: "Nodo."
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          description: "Estado."
+          schema: { type: string, enum: [open, accepted, discarded] }
+      responses:
+        "200":
+          description: "Página de conflictos."
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { "$ref": "#/components/schemas/PageMeta" }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        items: { "$ref": "#/components/schemas/EdgeConflict" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /edge/conflicts/{id}/:
+    get:
+      operationId: get_edge_conflict
+      tags: [Sincronización edge]
+      summary: Detalle de un conflicto
+      description: "Versión recibida y evento guardado, para compararlos."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "Conflicto."
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EdgeConflict" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /edge/conflicts/{id}/resolve/:
+    post:
+      operationId: resolve_edge_conflict
+      tags: [Sincronización edge]
+      summary: Aceptar o descartar un conflicto
+      description: "`edge.resolve_conflicts` en la planta (Administrador de planta, Administrador corporativo). `accept`: la versión recibida queda registrada como válida junto al evento guardado; `discard`: se ignora. Motivo obligatorio (5 a 500 caracteres). Solo una vez: 409 `already_resolved`. Auditado como `edge.conflict_resolved`. Exige `X-CSRFToken`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, reason]
+              properties:
+                decision: { type: string, enum: [accept, discard] }
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        "200":
+          description: "Conflicto resuelto."
+          content:
+            application/json:
+              schema: { "$ref": "#/components/schemas/EdgeConflict" }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
 components:
   headers:
     XRequestId:
@@ -13272,6 +13495,105 @@ components:
             type: array
             items: { type: string }
         correlation_id: { type: string }
+    EdgeBatchEvent:
+      type: object
+      additionalProperties: false
+      required: [sequence, idempotency_id, type, occurred_at, payload, checksum]
+      properties:
+        sequence: { type: integer, minimum: 1, description: "Secuencia del nodo, creciente y sin huecos." }
+        idempotency_id: { type: string, format: uuid }
+        type: { type: string, maxLength: 64, example: alarm.event }
+        occurred_at: { type: string, format: date-time }
+        payload: { type: object }
+        checksum: { type: string, pattern: "^[0-9a-f]{64}$" }
+    EdgeBatch:
+      type: object
+      additionalProperties: false
+      required: [schema, events]
+      properties:
+        schema: { type: integer, enum: [1] }
+        node_version: { type: string, maxLength: 40 }
+        events:
+          type: array
+          maxItems: 500
+          items: { "$ref": "#/components/schemas/EdgeBatchEvent" }
+    EdgeBatchResult:
+      type: object
+      required: [ack, results]
+      properties:
+        ack: { type: integer }
+        results:
+          type: array
+          items:
+            type: object
+            required: [idempotency_id, status]
+            properties:
+              idempotency_id: { type: string, format: uuid }
+              status: { type: string, enum: [stored, duplicate, conflict, invalid] }
+    EdgeToken:
+      type: object
+      properties:
+        prefix: { type: string }
+        created_at: { type: string, format: date-time }
+        created_by: { type: [object, "null"] }
+        last_used_at: { type: [string, "null"], format: date-time }
+    EdgeTokenIssued:
+      allOf:
+        - { "$ref": "#/components/schemas/EdgeToken" }
+        - type: object
+          required: [token]
+          properties:
+            token: { type: string, description: "Se muestra una sola vez." }
+    EdgeSyncNode:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        plant: { type: object }
+        lifecycle_status: { type: string }
+        token: { oneOf: [{ "$ref": "#/components/schemas/EdgeToken" }, { type: "null" }] }
+        last_batch_at: { type: [string, "null"], format: date-time }
+        seconds_since_last_batch: { type: [integer, "null"] }
+        acked_sequence: { type: integer }
+        max_sequence: { type: integer }
+        gap: { type: integer, description: "Eventos recibidos por encima del acuse (hay huecos)." }
+        events_received: { type: integer }
+        duplicates_received: { type: integer }
+        node_version: { type: string }
+        open_conflicts: { type: integer }
+        capabilities: { type: object }
+    EdgeEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        node: { type: object }
+        sequence: { type: integer }
+        idempotency_id: { type: string, format: uuid }
+        type: { type: string }
+        payload: { type: object }
+        checksum: { type: string }
+        occurred_at: { type: string, format: date-time }
+        received_at: { type: string, format: date-time }
+    EdgeConflict:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        node: { type: object }
+        kind: { type: string, enum: [checksum_mismatch, sequence_reused] }
+        kind_label: { type: string }
+        sequence: { type: integer }
+        idempotency_id: { type: string, format: uuid }
+        type: { type: string }
+        payload: { type: object }
+        checksum: { type: string }
+        occurred_at: { type: string, format: date-time }
+        existing: { oneOf: [{ "$ref": "#/components/schemas/EdgeEvent" }, { type: "null" }] }
+        status: { type: string, enum: [open, accepted, discarded] }
+        reason: { type: string }
+        resolved_at: { type: [string, "null"], format: date-time }
+        resolved_by: { type: [object, "null"] }
+        created_at: { type: string, format: date-time }
     PageMeta:
       type: object
       required: [count, page, page_size, total_pages]

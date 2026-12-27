@@ -33,13 +33,26 @@ $env:HMI_DB_PATH = "data\hmi-lite.db"
 - **Alarmas** (`/alarmas`): activas, historial de 90 días y reglas (alta, baja o digital, con retardo e histéresis). Reconocer pide un comentario.
 - **Tendencias** (`/tendencias`): hasta 8 tags numéricos y hasta 7 días, con mínimo, máximo y promedio por tramo.
 
+## Comandos y envío al MES (Sprint 14)
+
+- **Políticas de escritura** (`/politicas`, Ingeniería): un tag solo se escribe con una política publicada que dice qué roles pueden pedirlo, el rango o la lista de valores, el riesgo, la espera entre comandos y cómo se verifica. Una política publicada no se edita: se crea otra versión.
+- **Comandos** (`/comandos`) y widgets **Consigna** y **Botón** en Operación: riesgo bajo pide confirmar, medio pide escribir otra vez el valor y alto además lo aprueba otra persona (Supervisor o Ingeniería) en 5 minutos. El resultado solo es «Verificado» si el valor leído de vuelta coincide. El rol **Operador** pide comandos; Consulta nunca escribe.
+- **Cola y envío al MES** (`/cola`): el nodo guarda alarmas, resultados de comando y cambios aunque el MES no responda, y los envía en orden cuando vuelve. Se activa con dos variables de entorno del servicio:
+
+```powershell
+$env:HMI_MES_URL = "https://mes.planta.local"   # http solo en 127.0.0.1
+$env:HMI_MES_TOKEN = "<token que muestra una vez la página «Sincronización edge» del MES>"
+```
+
+Con `seed-demo --drivers` también se crean cuatro tags escribibles del PLC simulado con sus políticas (riesgo bajo, medio y alto, y uno que el PLC rechaza por enclavamiento) y la pantalla `DEMO-COMANDOS`.
+
 ## Drivers Modbus TCP y OPC UA
 
 Para probar sin equipos reales, levanta los servidores simulados en el propio equipo y crea los dispositivos de demostración:
 
 ```powershell
 .venv\Scripts\python.exe -m indugestor_hmi sim-servers              # Modbus en 127.0.0.1:5020 y OPC UA en opc.tcp://127.0.0.1:4840/indugestor/sim
-.venv\Scripts\python.exe -m indugestor_hmi seed-demo --drivers      # PLC-SIM (7 tags) y OPC-SIM (5 tags)
+.venv\Scripts\python.exe -m indugestor_hmi seed-demo --drivers      # PLC-SIM, OPC-SIM y los comandos de demostración
 ```
 
 - Direcciones Modbus: `área:posición[:tipo[:registros]][:orden]`, por ejemplo `hr:100:float32`, `hr:6:float32:CDAB`, `co:5` o `hr:200:string:8`.

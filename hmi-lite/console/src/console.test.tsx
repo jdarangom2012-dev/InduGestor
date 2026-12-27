@@ -111,12 +111,17 @@ describe("consola HMI Lite", () => {
     window.history.pushState({}, "", "/cola");
     mockFetch({
       "/auth/me": viewer,
-      "/events": { ...page([{ idempotency_id: "abcdef123456", type: "device.health_changed", payload: { device_code: "SIM-01" }, state: "pending", retries: 0, created_at: "2027-06-08T12:00:00.000000Z" }]), pending: 1 },
+      "/sync/outbox": {
+        ...page([{ sequence: 3, idempotency_id: "abcdef123456", type: "device.health_changed", payload: { device_code: "SIM-01" }, state: "pending", retries: 0, created_at: "2027-06-08T12:00:00.000000Z", delivered_at: null, last_error: null }]),
+        sync: { configured: false, problem: "not_configured", acked_sequence: 2, last_sequence: 3, pending: 1, delivered: 2, failed: 0, oldest_pending_at: null, last_attempt_at: null, last_success_at: null, last_error: null, consecutive_failures: 0, next_attempt_at: null },
+      },
     });
     render(<App />);
     expect(await screen.findByText("1 eventos pendientes de sincronización")).toBeTruthy();
     expect(within(screen.getByRole("table")).getByText("Salud del dispositivo")).toBeTruthy();
-    expect(screen.getByText("Pendiente")).toBeTruthy();
+    expect(within(screen.getByRole("table")).getByText("Pendiente")).toBeTruthy();
+    expect(screen.getByText("2 / 3")).toBeTruthy();
+    expect(screen.getByText(/Falta configurar HMI_MES_URL y HMI_MES_TOKEN/)).toBeTruthy();
   });
 
   it("el asistente Modbus prueba la conexión antes de guardar", async () => {

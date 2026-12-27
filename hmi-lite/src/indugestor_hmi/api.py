@@ -233,12 +233,21 @@ def acknowledger(request: Request, user: Annotated[dict, Depends(current_user)])
     return ctx
 
 
+def operator(request: Request, user: Annotated[dict, Depends(current_user)]) -> Ctx:
+    """Pedir comandos: cualquier rol menos Consulta; la política del tag decide (Sprint 14)."""
+    ctx = make_ctx(request, user)
+    if user["role"] == "viewer":
+        raise _deny(request, ctx, user["role"])
+    return ctx
+
+
 def viewer(request: Request, user: Annotated[dict, Depends(current_user)]) -> Ctx:
     return make_ctx(request, user)
 
 
 Eng = Annotated[Ctx, Depends(engineering)]
 Ack = Annotated[Ctx, Depends(acknowledger)]
+Operate = Annotated[Ctx, Depends(operator)]
 View = Annotated[Ctx, Depends(viewer)]
 
 
@@ -359,6 +368,8 @@ def _me(user: dict, csrf: str) -> dict:
         "role_label": security.ROLE_LABELS[user["role"]],
         "can_configure": user["role"] == "engineering",
         "can_acknowledge": user["role"] in ("engineering", "supervisor"),
+        "can_command": user["role"] != "viewer",
+        "can_approve": user["role"] in ("engineering", "supervisor"),
         "csrf_token": csrf,
     }
 

@@ -1,5 +1,8 @@
 import { BellRing, Maximize2, WifiOff } from "lucide-react";
-import type { Screen, ScreenVersion } from "../api";
+import { useMemo, useState } from "react";
+import type { Scalar, Screen, ScreenVersion, WritableTag } from "../api";
+import { useSession } from "../App";
+import { CommandDialog } from "../hmi/CommandDialog";
 import { useLive } from "../hmi/live";
 import { GridCanvas, WidgetView, cellStyle, isVisible, layoutTags } from "../hmi/widgets";
 import { Badge, Button, Card, PageHeader, StateView, inputClass, navigate, useParams, useQuery } from "../ui";
@@ -21,6 +24,11 @@ export function Operate() {
   const live = useLive(layoutTags(widgets));
   const options = (screens.data?.results ?? []).filter((s) => s.published);
   const summary = live.alarms?.summary;
+  const me = useSession();
+  // Sprint 14: tags con política publicada; el widget sin política queda en solo lectura.
+  const policies = useQuery<{ results: WritableTag[] }>(me.can_command ? "/writable-tags" : null, 5000);
+  const writable = useMemo(() => Object.fromEntries((policies.data?.results ?? []).map((t) => [t.tag_id, t])), [policies.data]);
+  const [dialog, setDialog] = useState<{ tag: WritableTag; value?: Scalar } | null>(null);
 
   return (
     <>
@@ -54,7 +62,10 @@ export function Operate() {
           <div className="overflow-x-auto rounded-xl border border-line bg-canvas p-1">
             <GridCanvas rows={published.data.version.layout!.rows} className="min-w-[720px]">
               {[...widgets].sort((a, b) => (a.z ?? 0) - (b.z ?? 0)).map((widget) => {
-                const ctx = { values: live.values, alarms: live.alarms, stale: !live.connected };
+                const ctx = {
+                  values: live.values, alarms: live.alarms, stale: !live.connected, writable,
+                  onCommand: (tag: WritableTag, value?: Scalar) => setDialog({ tag, value }),
+                };
                 if (!isVisible(widget, ctx)) return null;
                 return <div key={widget.id} style={cellStyle(widget)} className="min-w-0"><WidgetView widget={widget} ctx={ctx} /></div>;
               })}
@@ -62,6 +73,7 @@ export function Operate() {
           </div>
         )}
       </StateView>
+      {dialog && <CommandDialog key={dialog.tag.tag_id} tag={dialog.tag} initial={dialog.value} onClose={() => { setDialog(null); policies.reload(); }} />}
       {live.alarms && live.alarms.summary.not_evaluable > 0 && (
         <Card><Badge tone="neutral">{live.alarms.summary.not_evaluable} alarmas sin dato confiable</Badge></Card>
       )}

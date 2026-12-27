@@ -4,10 +4,13 @@ export type Quality = "good" | "uncertain" | "bad" | "stale" | "no_data";
 
 export interface Me {
   username: string;
-  role: "engineering" | "supervisor" | "viewer";
+  role: "engineering" | "supervisor" | "operator" | "viewer";
   role_label: string;
   can_configure: boolean;
   can_acknowledge: boolean;
+  /** Sprint 14: pedir comandos (Operador, Supervisor, Ingeniería) y aprobar los de riesgo alto. */
+  can_command?: boolean;
+  can_approve?: boolean;
   csrf_token: string;
 }
 
@@ -490,4 +493,139 @@ export const EVENT_KIND: Record<AlarmEvent["kind"], string> = {
 export function formatTime(iso: string | null): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "medium" });
+}
+
+
+/* Sprint 14: escritura segura y envío al MES ------------------------------------------------- */
+
+export type Risk = "low" | "medium" | "high";
+export type CommandRole = "operator" | "supervisor" | "engineering";
+export type Scalar = boolean | number;
+
+export const RISK: Record<Risk, { label: string; tone: Tone; help: string }> = {
+  low: { label: "Riesgo bajo", tone: "info", help: "Confirma el valor antes de enviar." },
+  medium: { label: "Riesgo medio", tone: "warning", help: "Escribe otra vez el valor para confirmar." },
+  high: { label: "Riesgo alto", tone: "danger", help: "Escribe otra vez el valor; otra persona (Supervisor o Ingeniería) debe aprobarlo en 5 minutos." },
+};
+
+export const COMMAND_ROLE: Record<CommandRole, string> = { operator: "Operador", supervisor: "Supervisor", engineering: "Ingeniería" };
+
+export interface WritePolicy {
+  id: string;
+  tag_id: string;
+  tag_code: string;
+  number: number;
+  state: "draft" | "published" | "retired";
+  allowed_roles: CommandRole[];
+  min_value: number | string | null;
+  max_value: number | string | null;
+  allowed_values: Scalar[] | null;
+  risk: Risk;
+  cooldown_s: number;
+  verify_tag_id: string | null;
+  verify_timeout_s: number;
+  tolerance: number | string | null;
+  note: string | null;
+  created_at: string;
+  created_by: string;
+  published_at: string | null;
+  published_by: string | null;
+  retired_at: string | null;
+}
+
+export interface WritableTag extends WritePolicy {
+  tag_name: string;
+  data_type: "bool" | "int" | "float" | "string";
+  unit: string | null;
+  can_request: boolean;
+  cooldown_left_s: number;
+  in_flight: string | null;
+}
+
+export type CommandStatus = "pending_approval" | "queued" | "sent" | "verified" | "rejected" | "mismatch" | "unknown" | "denied" | "expired";
+
+export interface Command {
+  id: string;
+  idempotency_id: string;
+  tag_id: string;
+  tag_code: string;
+  policy_number: number;
+  risk: Risk;
+  value: Scalar;
+  unit: string | null;
+  status: CommandStatus;
+  reason: string | null;
+  requested_by: string;
+  requested_role: string;
+  requested_at: string;
+  expires_at: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  sent_at: string | null;
+  finished_at: string | null;
+  read_back: Scalar | null;
+  can_approve?: boolean;
+  can_cancel?: boolean;
+}
+
+export const COMMAND_STATUS: Record<CommandStatus, { label: string; tone: Tone; final: boolean }> = {
+  pending_approval: { label: "Espera aprobación", tone: "warning", final: false },
+  queued: { label: "En cola", tone: "info", final: false },
+  sent: { label: "Enviado, verificando", tone: "info", final: false },
+  verified: { label: "Verificado", tone: "success", final: true },
+  rejected: { label: "Rechazado por el equipo", tone: "danger", final: true },
+  mismatch: { label: "No coincide", tone: "danger", final: true },
+  unknown: { label: "Resultado desconocido", tone: "warning", final: true },
+  denied: { label: "Denegado", tone: "neutral", final: true },
+  expired: { label: "Vencido", tone: "neutral", final: true },
+};
+
+export const COMMAND_REASON: Record<string, string> = {
+  approval_timeout: "Nadie lo aprobó en 5 minutos.",
+  cancelled_by_requester: "Cancelado por quien lo pidió.",
+  rejected_by_approver: "Rechazado por quien aprueba.",
+  restart_before_send: "El nodo se reinició antes de enviarlo.",
+  restart_during_command: "El nodo se reinició mientras se enviaba: revisa el equipo.",
+  write_timeout: "El equipo no respondió a tiempo.",
+  verify_timeout: "No se pudo leer el valor de vuelta a tiempo.",
+  verify_tag_unavailable: "El tag de verificación no está disponible.",
+  value_differs: "El valor leído de vuelta es distinto del pedido.",
+  policy_retired: "La política se retiró antes de enviarlo.",
+  policy_replaced: "Se publicó otra política para este tag.",
+  device_unavailable: "El dispositivo no está disponible.",
+  device_offline: "El dispositivo está desconectado.",
+  connection_lost: "Se perdió la conexión durante la escritura.",
+  simulated_interlock: "El equipo lo bloqueó (enclavamiento).",
+  internal_error: "Error interno del nodo.",
+};
+
+export function commandReason(reason: string | null): string {
+  if (!reason) return "";
+  if (COMMAND_REASON[reason]) return COMMAND_REASON[reason];
+  if (reason.startsWith("modbus_exception_")) return `El equipo respondió con la excepción Modbus ${reason.slice(17)}.`;
+  if (reason.startsWith("opcua_")) return `El servidor OPC UA rechazó la escritura (${reason.slice(6)}).`;
+  return reason;
+}
+
+export interface SyncState {
+  configured: boolean;
+  problem: string | null;
+  acked_sequence: number;
+  last_sequence: number;
+  pending: number;
+  delivered: number;
+  failed: number;
+  oldest_pending_at: string | null;
+  last_attempt_at: string | null;
+  last_success_at: string | null;
+  last_error: string | null;
+  consecutive_failures: number;
+  next_attempt_at: string | null;
+}
+
+/** Identificador de idempotencia: el doble clic reenvía el mismo y el nodo no duplica. */
+export function newIdempotencyId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  const hex = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }

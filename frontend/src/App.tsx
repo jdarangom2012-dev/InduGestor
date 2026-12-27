@@ -35,6 +35,7 @@ import { Associations } from "./pages/assets/Associations";
 import { Configuration } from "./pages/assets/Configuration";
 import { Devices } from "./pages/assets/Devices";
 import { Diagnostics } from "./pages/assets/Diagnostics";
+import { EdgeSync } from "./pages/assets/EdgeSync";
 import { EquipmentPage } from "./pages/assets/Equipment";
 import { EquipmentTypes } from "./pages/assets/EquipmentTypes";
 import { Nodes } from "./pages/assets/Nodes";
@@ -77,7 +78,7 @@ const titles: Record<Route, string> = {
   "/catalogos/productos": "Productos", "/catalogos/importaciones": "Importaciones", "/catalogos/busqueda": "Búsqueda en catálogos",
   "/recursos/equipos": "Equipos", "/recursos/tipos": "Tipos de equipo", "/recursos/nodos": "Nodos edge",
   "/recursos/dispositivos": "Dispositivos lógicos", "/recursos/senales": "Señales lógicas", "/recursos/asociaciones": "Asociaciones",
-  "/recursos/configuracion": "Configuración de planta", "/recursos/diagnostico": "Diagnóstico de configuración",
+  "/recursos/configuracion": "Configuración de planta", "/recursos/diagnostico": "Diagnóstico de configuración", "/recursos/sincronizacion": "Sincronización edge",
   "/recetas": "Recetas", "/recetas/tipos": "Tipos de receta", "/recetas/version": "Versión de receta", "/recetas/comparar": "Comparar versiones",
   "/recetas/elegibles": "Versiones elegibles",
   "/ordenes/detalle": "Orden", "/ordenes/cola": "Cola por línea", "/ordenes/conflictos": "Conflictos de planeación",
@@ -162,6 +163,7 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/recursos/asociaciones") return <Associations params={params} />;
   if (route === "/recursos/configuracion") return <Configuration params={params} />;
   if (route === "/recursos/diagnostico") return <Diagnostics params={params} />;
+  if (route === "/recursos/sincronizacion") return <EdgeSync params={params} />;
   if (route === "/recetas") return <Recipes params={params} />;
   if (route === "/recetas/tipos") return <RecipeTypes params={params} />;
   if (route === "/recetas/version") return <VersionPage params={params} />;

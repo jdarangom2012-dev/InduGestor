@@ -35,7 +35,8 @@ def modbus_device(client, port, code="PLC-01", **profile):
 def test_drivers_y_capacidades(eng, view):
     drivers = {d["id"]: d for d in view.get(f"{API}/drivers").json()["results"]}
     assert set(drivers) == {"simulator", "modbus_tcp", "opcua"}
-    assert all(d["write"] is False for d in drivers.values())
+    # Sprint 14: los tres declaran escritura; el uso exige tag read_write y política publicada.
+    assert all(d["write"] is True and "write" in d["capabilities"] for d in drivers.values())
     assert "block_planning" in drivers["modbus_tcp"]["capabilities"]
     assert "subscription" in drivers["opcua"]["capabilities"]
     assert drivers["opcua"]["tested_against"]
@@ -84,11 +85,14 @@ def test_consulta_no_ve_ip_endpoint_ni_usuario(eng, view, opcua):
     assert opcua.endpoint in json.dumps(eng.get(f"{API}/audit").json())
 
 
-def test_escritura_deshabilitada_y_direccion_segun_tipo(eng, modbus):
+def test_escritura_solo_en_areas_escribibles_y_direccion_segun_tipo(eng, modbus):
     device = modbus_device(eng, modbus.port)
     base = {"device_id": device["id"], "code": "T1", "name": "T1", "data_type": "float"}
-    rw = eng.post(f"{API}/tags", json={**base, "address": "hr:4:float32", "access": "read_write"})
+    # Registros de entrada (ir) y entradas discretas (di) no se escriben.
+    rw = eng.post(f"{API}/tags", json={**base, "address": "ir:4:float32", "access": "read_write"})
     assert rw.status_code == 400 and "access" in rw.json()["fields"]
+    ok = {**base, "code": "SP1", "address": "hr:40:float32", "access": "read_write"}
+    assert eng.post(f"{API}/tags", json=ok).status_code == 201
     mismatch = eng.post(f"{API}/tags", json={**base, "address": "co:1"})
     assert mismatch.status_code == 400 and "address" in mismatch.json()["fields"]
     created = eng.post(f"{API}/tags", json={**base, "address": "HR:4:FLOAT32"})
@@ -233,4 +237,18 @@ def test_datos_de_demostracion_con_drivers(settings, clock):
     )
     assert counts == {"OPC-SIM": 5, "PLC-SIM": 7, "SIM-01": 100}
     assert "ya existen" in seed_drivers(store, settings, now)
+    # Sprint 14: tags escribibles con política publicada y su pantalla.
+    from indugestor_hmi.seed import seed_commands
+
+    assert "DEMO-COMANDOS" in seed_commands(store, settings, now)
+    published = store.query(
+        "SELECT tag_code, risk FROM write_policy WHERE state = 'published' ORDER BY tag_code"
+    )
+    assert [(r["tag_code"], r["risk"]) for r in published] == [
+        ("PLC-ARRANQUE", "medium"),
+        ("PLC-BLOQUEO", "low"),
+        ("PLC-CONSIGNA", "low"),
+        ("PLC-VELOC", "high"),
+    ]
+    assert "ya existen" in seed_commands(store, settings, now)
     store.close()

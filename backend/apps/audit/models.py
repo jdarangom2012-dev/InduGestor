@@ -281,6 +281,12 @@ class AuditEvent(models.Model):
         IDEAL_RATE_CHANGED = "oee.rate_changed", "Velocidad ideal modificada"
         OEE_RECALCULATED = "oee.recalculated", "OEE recalculado"
         OEE_DENIED = "oee.denied", "Operación de OEE rechazada"
+        EDGE_TOKEN_ISSUED = "edge.token_issued", "Token de nodo edge generado"
+        EDGE_TOKEN_REVOKED = "edge.token_revoked", "Token de nodo edge revocado"
+        EDGE_AUTH_FAILED = "edge.auth_failed", "Token de nodo edge rechazado"
+        EDGE_CONFLICT_RESOLVED = "edge.conflict_resolved", "Conflicto de sincronización resuelto"
+        EDGE_EVENTS_PURGED = "edge.events_purged", "Eventos edge purgados por retención"
+        EDGE_DENIED = "edge.denied", "Operación de sincronización edge rechazada"
 
     class Outcome(models.TextChoices):
         SUCCESS = "success", "Éxito"

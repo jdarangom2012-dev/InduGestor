@@ -180,13 +180,20 @@ def test_migra_una_base_del_sprint_11(tmp_path):
         )
     db.close()
     migrated = store_module.Store(path)
-    assert migrated.scalar("SELECT version FROM schema_version") == 4
+    assert migrated.scalar("SELECT version FROM schema_version") == 5
     assert migrated.scalar("SELECT role FROM local_user WHERE id = 'u1'") == "engineering"
-    with migrated.tx() as tx:  # v4: existe el rol Supervisor
+    with migrated.tx() as tx:  # v4: rol Supervisor; v5: rol Operador
         tx.execute(
             "INSERT INTO local_user (id, username, password_hash, role, created_at) "
             "VALUES ('u2', 'jefe', 'x', 'supervisor', 'x')"
         )
+        tx.execute(
+            "INSERT INTO local_user (id, username, password_hash, role, created_at) "
+            "VALUES ('u3', 'opera', 'x', 'operator', 'x')"
+        )
+    outbox_columns = {r["name"] for r in migrated.query("PRAGMA table_info(outbox)")}
+    assert {"delivered_at", "last_error"} <= outbox_columns
+    assert migrated.scalar("SELECT acked_sequence FROM sync_state") == 0
     keys = dict(migrated.query("SELECT tag_id, key FROM sample_key")[i].values() for i in range(2))
     assert set(keys) == {"t1", "t9"}
     rows = migrated.query("SELECT tag_id, tag_key, sequence FROM tag_sample ORDER BY id")

@@ -90,6 +90,10 @@ export type Capabilities = {
   view_oee: boolean;
   recalculate_oee: boolean;
   manage_ideal_rates: boolean;
+  // Sincronización edge (Sprint 14)
+  view_edge_sync: boolean;
+  manage_edge_tokens: boolean;
+  resolve_edge_conflicts: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */

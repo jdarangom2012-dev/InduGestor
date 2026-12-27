@@ -1,4 +1,5 @@
-"""Driver Modbus TCP de solo lectura con lecturas agrupadas en bloques (decisiones 4 y 5)."""
+"""Driver Modbus TCP con lecturas agrupadas en bloques (Sprint 12) y escritura en bobinas y
+registros de retención con política publicada (Sprint 14, ADR-0009)."""
 
 from __future__ import annotations
 
@@ -16,13 +17,16 @@ from .base import (
     ERR_CLOSED,
     ERR_CONNECT,
     ERR_INVALID_VALUE,
+    ERR_NOT_WRITABLE,
     ERR_TIMEOUT,
     DriverInfo,
     DriverStats,
+    WriteRejected,
 )
 
 AREAS = {"co": "coil", "di": "discrete_input", "ir": "input_register", "hr": "holding_register"}
 BIT_AREAS = frozenset({"co", "di"})
+WRITABLE_AREAS = frozenset({"co", "hr"})
 # Registros que ocupa cada tipo.
 TYPES = {
     "bool": 0,
@@ -71,7 +75,7 @@ INFO = DriverInfo(
     label="Modbus TCP",
     version="1.0.0",
     library="pymodbus 3",
-    capabilities=("read", "batch_read", "block_planning", "byte_order", "word_order"),
+    capabilities=("read", "batch_read", "write", "block_planning", "byte_order", "word_order"),
     data_types=tuple(TYPES),
     address_help=(
         "área:posición[:tipo[:registros]][:orden]. Áreas co, di, ir, hr; posición desde 0; "
@@ -311,6 +315,37 @@ def decode(registers: list[int], address: ModbusAddress, byte_order: str, word_o
     return value
 
 
+def encode(value: Any, address: ModbusAddress, byte_order: str, word_order: str) -> list[int]:
+    """Inverso de ``decode`` para los tipos numéricos. Lanza ``ValueError`` si no cabe."""
+    if address.type not in STRUCT:
+        raise ValueError(ERR_NOT_WRITABLE)
+    if address.order:
+        byte_order, word_order = ORDERS[address.order]
+    fmt = STRUCT[address.type]
+    if fmt in "hHiI" and isinstance(value, float):
+        if not value.is_integer():
+            raise ValueError(ERR_INVALID_VALUE)
+        value = int(value)
+    try:
+        raw = struct.pack(">" + fmt, value)
+    except struct.error as exc:
+        raise ValueError(ERR_INVALID_VALUE) from exc
+    words = [raw[i : i + 2] for i in range(0, len(raw), 2)]
+    if word_order == "little":
+        words = words[::-1]
+    if byte_order == "little":
+        words = [word[::-1] for word in words]
+    return [int.from_bytes(word, "big") for word in words]
+
+
+def writable(address: str) -> bool:
+    try:
+        parsed = parse_address(address)
+    except AddressError:
+        return False
+    return parsed.area in WRITABLE_AREAS and (parsed.area == "co" or parsed.type in STRUCT)
+
+
 # Driver -------------------------------------------------------------------------------------
 
 
@@ -442,6 +477,51 @@ class ModbusTcpDriver:
                 continue
             out.append(ReadResult(tag.id, value))
         return out
+
+    async def write(self, tag: TagConfig, raw: Any) -> None:
+        """Escribe una bobina (función 5) o registros de retención (funciones 6 y 16)."""
+        from pymodbus.exceptions import ModbusException
+
+        if self.client is None or not self.client.connected:
+            raise DeviceError(ERR_CLOSED)
+        try:
+            address = parse_address(tag.address)
+        except AddressError as exc:
+            raise WriteRejected(ERR_NOT_WRITABLE) from exc
+        if address.area not in WRITABLE_AREAS:
+            raise WriteRejected(ERR_NOT_WRITABLE)
+        unit = self.profile["unit_id"]
+        self.stats.requests += 1
+        try:
+            if address.area == "co":
+                if not isinstance(raw, bool):
+                    raise WriteRejected(ERR_INVALID_VALUE)
+                response = await self.client.write_coil(address.offset, raw, device_id=unit)
+            else:
+                try:
+                    regs = encode(
+                        raw, address, self.profile["byte_order"], self.profile["word_order"]
+                    )
+                except ValueError as exc:
+                    raise WriteRejected(str(exc)) from exc
+                if len(regs) == 1:
+                    response = await self.client.write_register(
+                        address.offset, regs[0], device_id=unit
+                    )
+                else:
+                    response = await self.client.write_registers(
+                        address.offset, regs, device_id=unit
+                    )
+        except TimeoutError as exc:
+            self.stats.request_errors += 1
+            raise DeviceError(ERR_TIMEOUT) from exc
+        except ModbusException as exc:
+            self.stats.request_errors += 1
+            text = str(exc).lower()
+            raise DeviceError(ERR_TIMEOUT if "timeout" in text else ERR_CLOSED) from exc
+        if response.isError():
+            self.stats.request_errors += 1
+            raise WriteRejected(f"modbus_exception_{getattr(response, 'exception_code', 0)}")
 
     def health(self) -> dict[str, Any]:
         return {"connected": bool(self.client and self.client.connected), **self.stats.as_dict()}

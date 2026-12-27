@@ -11,7 +11,7 @@ from typing import Any
 from . import screens
 from .alarms import KINDS, MAX_RULES, SEVERITIES, state_out
 from .services import Ctx, Invalid, NotFound, _check_code, _check_name, _expect_version
-from .store import ALARM_EVENT_INSERT, Conflict, iso, new_id
+from .store import Conflict, iso, new_id
 
 MAX_COMMENT = 500
 TREND_MAX_TAGS = 8
@@ -23,10 +23,18 @@ def _tag_types(db) -> dict[str, str]:
 
 
 def tag_usage(db, tag_id: str) -> list[str]:
-    """Dónde se usa un tag: reglas de alarma y pantallas en borrador o publicadas."""
+    """Dónde se usa un tag: reglas de alarma, políticas de escritura y pantallas vigentes."""
     uses = [
         f"alarma {row[0]}"
         for row in db.execute("SELECT code FROM alarm_rule WHERE tag_id = ?", (tag_id,))
+    ]
+    uses += [
+        f"política de escritura de {row[0]}"
+        for row in db.execute(
+            "SELECT tag_code FROM write_policy WHERE state IN ('draft', 'published') "
+            "AND (tag_id = ? OR verify_tag_id = ?)",
+            (tag_id, tag_id),
+        )
     ]
     for code, state, layout in db.execute(
         "SELECT s.code, v.state, v.layout FROM hmi_screen_version v "
@@ -588,7 +596,7 @@ def _flush_pending(db, ctx: Ctx) -> None:
     """Guarda los eventos de alarma aún en memoria antes de escribir uno nuevo (orden)."""
     pending = ctx.runtime.alarms.drain()
     if pending:
-        db.executemany(ALARM_EVENT_INSERT, pending)
+        ctx.store.insert_alarm_events(db, pending)
 
 
 def create_rule(ctx: Ctx, data: dict[str, Any]) -> dict:
@@ -640,21 +648,23 @@ def _end_alarm(db, ctx: Ctx, rule_id: str) -> None:
         return
     _flush_pending(db, ctx)
     rule = state.rule
-    db.execute(
-        ALARM_EVENT_INSERT,
-        (
-            rule.id,
-            rule.code,
-            state.tag_code,
-            "disabled",
-            "normal",
-            rule.severity,
-            rule.message,
-            json.dumps(state.value) if state.value is not None else None,
-            ctx.actor,
-            None,
-            iso(ctx.now),
-        ),
+    ctx.store.insert_alarm_events(
+        db,
+        [
+            (
+                rule.id,
+                rule.code,
+                state.tag_code,
+                "disabled",
+                "normal",
+                rule.severity,
+                rule.message,
+                json.dumps(state.value) if state.value is not None else None,
+                ctx.actor,
+                None,
+                iso(ctx.now),
+            )
+        ],
     )
     state.state = "normal"
     ctx.runtime.alarms.states.pop(rule_id, None)
@@ -724,7 +734,7 @@ def acknowledge(ctx: Ctx, rule_id: str, comment: str) -> dict:
             raise Conflict("nothing_to_acknowledge", "Esta alarma no está pendiente de reconocer.")
         _flush_pending(db, ctx)
         event = engine.acknowledge(rule_id, ctx.actor, comment)
-        db.execute(ALARM_EVENT_INSERT, event)
+        ctx.store.insert_alarm_events(db, [event])
         ctx.audit(
             db,
             "alarm.acknowledged",

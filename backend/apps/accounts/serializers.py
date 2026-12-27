@@ -45,6 +45,7 @@ class UserSerializer(serializers.ModelSerializer[User]):
         from apps.assets.access import AssetsAccess
         from apps.catalog.access import CatalogAccess
         from apps.downtime.access import DowntimeAccess
+        from apps.edge.access import EdgeAccess
         from apps.execution.access import ExecutionAccess
         from apps.imports.access import ImportsAccess
         from apps.inventory.access import InventoryAccess
@@ -79,6 +80,8 @@ class UserSerializer(serializers.ModelSerializer[User]):
             **QualityAccess.for_user(user).user_capabilities(),
             # Paros, calendario y OEE (Sprint 10).
             **DowntimeAccess.for_user(user).user_capabilities(),
+            # Sincronización edge (Sprint 14).
+            **EdgeAccess.for_user(user).user_capabilities(),
         }
 
 
