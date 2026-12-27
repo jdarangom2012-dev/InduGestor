@@ -13542,7 +13542,7 @@ paths:
         - { "$ref": "#/components/parameters/Page" }
         - { "$ref": "#/components/parameters/PageSize" }
         - { name: company, in: query, schema: { type: string, format: uuid } }
-        - { name: type, in: query, schema: { type: string, enum: [erp, scada, file] } }
+        - { name: type, in: query, schema: { type: string, enum: [erp, scada, file, bi] } }
         - { name: active, in: query, schema: { type: boolean } }
       responses:
         "200":
@@ -14056,6 +14056,332 @@ paths:
         "400": { "$ref": "#/components/responses/ValidationError" }
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
+  # --- Sprint 16: tableros, reportes, BI y operación ------------------------------------------
+  /dashboards/:
+    get:
+      operationId: list_dashboards
+      tags: [Tableros]
+      summary: Tableros disponibles para el usuario y periodos
+      description: "`dashboards.view` (ejecutivo, planta, turno, calidad) u `operations.view` (operación)."
+      responses:
+        "200": { description: "Tableros y periodos.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /dashboards/{id}/:
+    get:
+      operationId: get_dashboard
+      tags: [Tableros]
+      summary: Bloques de un tablero fijo con KPIs y estado de fuentes
+      description: "`id` es el tipo: executive, plant, shift, quality u operations. Consultas en vivo con caché de 60 s por usuario, alcance y filtros (`refresh=true` la salta). Cada KPI trae fórmula, periodo, zonas horarias y unidad; `sources` trae `as_of`, el intervalo de refresco, nodos edge (desconectado tras 5 min sin enviar) e integraciones (degradada con dead-letter abierto). Planta y turno exigen elegir planta si el alcance tiene varias (400). Un filtro fuera del alcance responde 404. Rango personalizado de hasta 366 días, en la zona horaria de cada planta."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: company, in: query, schema: { type: string, format: uuid } }
+        - { name: plant, in: query, schema: { type: string, format: uuid } }
+        - { name: line, in: query, schema: { type: string, format: uuid } }
+        - { name: period, in: query, schema: { type: string, enum: [shift, today, yesterday, 7d, 30d, month, custom] } }
+        - { name: date_from, in: query, schema: { type: string, format: date } }
+        - { name: date_to, in: query, schema: { type: string, format: date } }
+        - { name: refresh, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: "Tablero.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /dashboards/{id}/preferences/:
+    get:
+      operationId: get_dashboard_preferences
+      tags: [Tableros]
+      summary: Filtros y orden de bloques guardados del usuario
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "Preferencias.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+    put:
+      operationId: put_dashboard_preferences
+      tags: [Tableros]
+      summary: Guardar filtros y orden de bloques
+      description: "Solo filtros conocidos (empresa, planta, línea, periodo, fechas) y hasta 20 bloques. Exige `X-CSRFToken`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [filters]
+              properties:
+                filters: { type: object, additionalProperties: { type: string, maxLength: 60 } }
+                layout: { type: array, maxItems: 20, items: { type: string, maxLength: 40 } }
+      responses:
+        "200": { description: "Preferencias guardadas.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /reports/:
+    get:
+      operationId: list_reports
+      tags: [Reportes]
+      summary: Catálogo de reportes predefinidos (sin SQL)
+      description: "`reports.run`. Ocho reportes versionados con parámetros tipados y columnas."
+      responses:
+        "200": { description: "Catálogo.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /reports/{id}/jobs/:
+    post:
+      operationId: request_report
+      tags: [Reportes]
+      summary: Pedir un reporte (asíncrono)
+      description: "`dashboards.view` y `reports.run` en el alcance. `id` es el código del reporte. Queda en cola (202) y lo genera `run_report_jobs`; se congelan las ventanas de tiempo por planta. Una empresa por reporte; máximo 3 en curso por usuario (409 `too_many_jobs`); 200.000 filas por archivo. Un producto ajeno responde 400 neutral; una planta fuera del alcance, 404. Admite `Idempotency-Key`. Auditado como `reports.requested`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                format: { type: string, enum: [csv, xlsx], default: csv }
+                params: { type: object }
+      responses:
+        "202": { description: "En cola.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /report-jobs/:
+    get:
+      operationId: list_report_jobs
+      tags: [Reportes]
+      summary: Mis reportes
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [queued, running, succeeded, failed, cancelled, expired] } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: page_size, in: query, schema: { type: integer } }
+      responses:
+        "200": { description: "Página de trabajos propios.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /report-jobs/{id}/:
+    get:
+      operationId: get_report_job
+      tags: [Reportes]
+      summary: Estado de un reporte propio
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Trabajo.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /report-jobs/{id}/download/:
+    get:
+      operationId: download_report
+      tags: [Reportes]
+      summary: Descargar un reporte propio
+      description: "Solo el solicitante (otro usuario: 404). Revalida `reports.export` en todas las plantas del reporte (403 auditado como `reporting.denied`). CSV UTF-8 con `;` o XLSX. Vence a los 7 días (410). Auditado como `reports.downloaded`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Archivo.", content: { text/csv: { schema: { type: string, format: binary } }, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+        "410": { description: "El reporte venció." }
+  /report-jobs/{id}/cancel/:
+    post:
+      operationId: cancel_report_job
+      tags: [Reportes]
+      summary: Cancelar un reporte en cola
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200": { description: "Cancelado.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+  /bi/v1/:
+    get:
+      operationId: bi_datasets
+      tags: [BI]
+      summary: Conjuntos de datos de solo lectura para BI
+      description: "`Authorization: Bearer igk_…` con la llave de una integración tipo `bi` activa. Sin sesión ni firma. Límite `BI_THROTTLE_RATE` (120/min)."
+      security: []
+      responses:
+        "200": { description: "Conjuntos.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "403": { "$ref": "#/components/responses/IntegrationAuthError" }
+  /bi/v1/{id}/:
+    get:
+      operationId: bi_dataset_rows
+      tags: [BI]
+      summary: Filas de un conjunto, paginadas con cursor
+      description: "Mismos 8 conjuntos que los reportes, solo de la empresa de la llave. `limit` 1–5000 (1000 por defecto); `next_cursor` opaco y atado a los filtros. Auditado como `reports.bi_read`."
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: plant, in: query, schema: { type: string, format: uuid } }
+        - { name: line, in: query, schema: { type: string, format: uuid } }
+        - { name: period, in: query, schema: { type: string } }
+        - { name: date_from, in: query, schema: { type: string, format: date } }
+        - { name: date_to, in: query, schema: { type: string, format: date } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 5000 } }
+      responses:
+        "200": { description: "Filas.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "403": { "$ref": "#/components/responses/IntegrationAuthError" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /notifications/:
+    get:
+      operationId: list_notifications
+      tags: [Operación]
+      summary: Mis notificaciones (campana)
+      parameters:
+        - { name: unread, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: page_size, in: query, schema: { type: integer } }
+      responses:
+        "200": { description: "Página con `unread`.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+  /notifications/read-all/:
+    post:
+      operationId: read_all_notifications
+      tags: [Operación]
+      summary: Marcar todas como leídas
+      responses:
+        "200": { description: "Cantidad marcada.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+  /notifications/subscriptions/:
+    get:
+      operationId: get_notification_subscriptions
+      tags: [Operación]
+      summary: Qué recibo por tipo
+      responses:
+        "200": { description: "Suscripciones.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+    put:
+      operationId: put_notification_subscriptions
+      tags: [Operación]
+      summary: Elegir en la aplicación o por correo por tipo
+      description: "Auditado como `operations.subscriptions_changed`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [kind, in_app, email]
+                    properties:
+                      kind: { type: string, enum: [report_ready, report_failed, integration_dead_letter, edge_disconnected, nonconformance_critical] }
+                      in_app: { type: boolean }
+                      email: { type: boolean }
+      responses:
+        "200": { description: "Suscripciones.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+  /notifications/{id}/read/:
+    post:
+      operationId: read_notification
+      tags: [Operación]
+      summary: Marcar una notificación propia como leída
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Notificación.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /operations/health/:
+    get:
+      operationId: operations_health
+      tags: [Operación]
+      summary: Salud del sistema
+      description: "`operations.view`. Base de datos, migraciones pendientes, almacenamiento por uso, colas (integraciones, reportes, importaciones, correos), nodos edge, último latido de cada comando periódico y versión. Sin secretos ni rutas internas."
+      responses:
+        "200": { description: "Salud.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /operations/health/history/:
+    get:
+      operationId: operations_health_history
+      tags: [Operación]
+      summary: Instantáneas de salud de las últimas 24 h
+      responses:
+        "200": { description: "Instantáneas.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /operations/maintenance/:
+    get:
+      operationId: list_maintenance
+      tags: [Operación]
+      summary: Acciones de mantenimiento seguro y ejecuciones recientes
+      responses:
+        "200": { description: "Catálogo y recientes.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /operations/maintenance/{id}/preview/:
+    post:
+      operationId: preview_maintenance
+      tags: [Operación]
+      summary: Vista previa (conteos) de una acción de la lista blanca
+      description: "`operations.manage` (solo con alcance corporativo)."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { params: { type: object } } }
+      responses:
+        "200": { description: "Vista previa.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+  /operations/maintenance/{id}/execute/:
+    post:
+      operationId: execute_maintenance
+      tags: [Operación]
+      summary: Ejecutar una acción de mantenimiento seguro
+      description: "`operations.manage`. Motivo (mínimo 5 caracteres) y `confirm` igual al código de la acción. Nunca borra datos productivos. Registro inmutable y auditoría `operations.maintenance_executed` o `operations.maintenance_failed`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, confirm]
+              properties:
+                params: { type: object }
+                reason: { type: string, maxLength: 500 }
+                confirm: { type: string, maxLength: 60 }
+      responses:
+        "200": { description: "Ejecución registrada.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+        "404": { "$ref": "#/components/responses/NotFound" }
 components:
   headers:
     XRequestId:

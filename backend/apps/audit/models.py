@@ -318,6 +318,22 @@ class AuditEvent(models.Model):
         INTEGRATION_FILE_IMPORTED = "integrations.file_imported", "Archivo de integración importado"
         INTEGRATION_PURGED = "integrations.purged", "Mensajes de integración purgados"
         INTEGRATION_DENIED = "integrations.denied", "Operación de integración rechazada"
+        # Sprint 16: tableros, reportes, BI, notificaciones y operación del sistema.
+        REPORTING_DENIED = "reporting.denied", "Consulta de tableros o reportes rechazada"
+        REPORT_REQUESTED = "reports.requested", "Reporte solicitado"
+        REPORT_GENERATED = "reports.generated", "Reporte generado"
+        REPORT_FAILED = "reports.failed", "Reporte fallido"
+        REPORT_CANCELLED = "reports.cancelled", "Reporte cancelado"
+        REPORT_DOWNLOADED = "reports.downloaded", "Reporte descargado"
+        REPORTS_EXPIRED = "reports.expired", "Reportes vencidos"
+        BI_READ = "reports.bi_read", "Conjunto de datos leído por BI"
+        NOTIFICATION_SUBSCRIPTIONS_CHANGED = (
+            "operations.subscriptions_changed",
+            "Suscripciones de notificación modificadas",
+        )
+        MAINTENANCE_EXECUTED = "operations.maintenance_executed", "Mantenimiento ejecutado"
+        MAINTENANCE_FAILED = "operations.maintenance_failed", "Mantenimiento fallido"
+        OPERATIONS_DENIED = "operations.denied", "Operación del sistema rechazada"
 
     class Outcome(models.TextChoices):
         SUCCESS = "success", "Éxito"

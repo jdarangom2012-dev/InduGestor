@@ -56,6 +56,7 @@ from .models import (
     IntegrationDefinition,
     IntegrationKey,
     IntegrationMessage,
+    IntegrationType,
     MappingProfile,
     MappingStatus,
     MessageSource,
@@ -273,7 +274,11 @@ def set_active(
         locked = IntegrationDefinition.objects.select_for_update().get(pk=integration.pk)
         if locked.is_active == active:
             return locked
-        if active and security.resolve_secret(locked.auth_ref) is None:
+        if (
+            active
+            and locked.type != IntegrationType.BI
+            and security.resolve_secret(locked.auth_ref) is None
+        ):
             raise Conflict(
                 "El secreto de firma no está disponible en el servidor "
                 f"({locked.auth_ref}, al menos {security.MIN_SECRET_LENGTH} caracteres).",
@@ -344,6 +349,28 @@ def revoke_key(request: HttpRequest, integration: IntegrationDefinition) -> Inte
 def test_integration(request: HttpRequest, integration: IntegrationDefinition) -> dict[str, Any]:
     """Comprueba secreto, llave y, si hay URL, que el ERP responda a un ping firmado."""
     checks: list[dict[str, Any]] = []
+    if integration.type == IntegrationType.BI:
+        has_key = IntegrationKey.objects.filter(
+            integration=integration, revoked_at__isnull=True
+        ).exists()
+        checks.append(
+            {
+                "check": "key",
+                "ok": has_key,
+                "detail": "Llave de lectura activa."
+                if has_key
+                else "Genera la llave para que la herramienta de BI lea.",
+            }
+        )
+        result = {"ok": has_key, "checks": checks}
+        _audit(
+            request,
+            Action.INTEGRATION_TESTED,
+            integration=integration,
+            outcome=AuditEvent.Outcome.SUCCESS if has_key else AuditEvent.Outcome.FAILURE,
+            checks=[{"check": "key", "ok": has_key}],
+        )
+        return result
     secret = security.resolve_secret(integration.auth_ref)
     checks.append(
         {
@@ -557,6 +584,8 @@ def authenticate(
             raise AuthFailed("invalid_key", "Llave de integración no válida.")
         if not integration.is_active:
             raise AuthFailed("integration_inactive", "La integración está desactivada.", 403)
+        if integration.type == IntegrationType.BI:
+            raise AuthFailed("wrong_type", "La llave es de solo lectura para BI.", 403)
         if integration.direction not in (purpose, Direction.BOTH):
             raise AuthFailed("direction", "La integración no admite esta dirección.", 403)
         secret = security.resolve_secret(integration.auth_ref)
@@ -571,6 +600,45 @@ def authenticate(
                 ReplayNonce.objects.create(integration=integration, signature=signature)
         except IntegrityError:
             raise AuthFailed("replay", "La solicitud ya se recibió (anti-replay).", 409) from None
+        IntegrationKey.objects.filter(pk=key.pk).update(last_used_at=timezone.now())
+        return integration
+    except AuthFailed as exc:
+        record(
+            request,
+            Action.INTEGRATION_AUTH_FAILED,
+            entity_type="integration",
+            entity_id=str(integration.pk) if integration else "",
+            company_id=integration.company_id if integration else None,
+            outcome=AuditEvent.Outcome.DENIED,
+            reason_code=exc.code,
+        )
+        raise
+
+
+def authenticate_bi(request: HttpRequest) -> IntegrationDefinition:
+    """Llave de una integración tipo BI (Sprint 16, decisión 10): solo lectura, sin firma.
+
+    La llave identifica la empresa; cada rechazo queda auditado sin la llave.
+    """
+    header = request.META.get("HTTP_AUTHORIZATION", "")
+    scheme, _, value = header.partition(" ")
+    value = value.strip()
+    integration: IntegrationDefinition | None = None
+    try:
+        if scheme != "Bearer" or not value.startswith(security.KEY_PREFIX) or len(value) > 128:
+            raise AuthFailed("invalid_key", "Llave de integración no válida.")
+        key = (
+            IntegrationKey.objects.select_related("integration")
+            .filter(key_hash=security.hash_key(value), revoked_at__isnull=True)
+            .first()
+        )
+        if key is None:
+            raise AuthFailed("invalid_key", "Llave de integración no válida.")
+        integration = key.integration
+        if integration.type != IntegrationType.BI:
+            raise AuthFailed("wrong_type", "La llave no es de una integración de BI.", 403)
+        if not integration.is_active:
+            raise AuthFailed("integration_inactive", "La integración está desactivada.", 403)
         IntegrationKey.objects.filter(pk=key.pk).update(last_used_at=timezone.now())
         return integration
     except AuthFailed as exc:

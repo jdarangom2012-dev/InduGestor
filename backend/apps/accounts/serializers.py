@@ -44,6 +44,7 @@ class UserSerializer(serializers.ModelSerializer[User]):
         """Qué pantallas de seguridad mostrar. La autorización real se repite en cada vista."""
         from apps.assets.access import AssetsAccess
         from apps.catalog.access import CatalogAccess
+        from apps.dashboards.access import ReportingAccess
         from apps.downtime.access import DowntimeAccess
         from apps.edge.access import EdgeAccess
         from apps.execution.access import ExecutionAccess
@@ -84,6 +85,8 @@ class UserSerializer(serializers.ModelSerializer[User]):
             # Sincronización edge (Sprint 14).
             **EdgeAccess.for_user(user).user_capabilities(),
             **IntegrationsAccess.for_user(user).user_capabilities(),
+            # Tableros, reportes y operación (Sprint 16).
+            **ReportingAccess.for_user(user).user_capabilities(),
         }
 
 

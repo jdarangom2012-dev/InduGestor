@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Bell, Menu, Search } from "lucide-react";
+import { Menu, Search } from "lucide-react";
+import { NotificationBell } from "./NotificationBell";
 import { useOrgContext } from "../org/OrgContext";
 import { ConnectionStatus } from "./ConnectionStatus";
 import { ThemeSwitcher } from "./ThemeSwitcher";
@@ -50,10 +51,7 @@ export function Header({ menuOpen, openMenu }: { menuOpen: boolean; openMenu: ()
         </div>
         <ConnectionStatus />
         <ThemeSwitcher compact />
-        <button className="ig-touch relative grid h-11 w-11 place-items-center rounded-xl border border-line text-fg hover:bg-subtle" aria-label="Notificaciones: 3 sin leer">
-          <Bell size={20} aria-hidden="true" />
-          <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-danger ring-2 ring-card" aria-hidden="true" />
-        </button>
+        <NotificationBell />
       </div>
     </header>
   );

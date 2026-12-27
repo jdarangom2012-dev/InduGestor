@@ -21,6 +21,8 @@ dependencies = [
   "tzdata>=2025.2",
   # Sprint 06: cifrado en reposo (AES-GCM) de los archivos originales de importación.
   "cryptography>=46,<47",
+  # Sprint 16: reportes en Excel (.xlsx), escritos en modo de solo escritura.
+  "openpyxl>=3.1,<4",
 ]
 
 [project.optional-dependencies]

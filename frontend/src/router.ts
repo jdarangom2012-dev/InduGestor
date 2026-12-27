@@ -18,7 +18,8 @@ export type Route =
   | "/calidad/inspecciones" | "/calidad/inspeccion" | "/calidad/lote" | "/calidad/planes" | "/calidad/plan" | "/calidad/no-conformidades"
   | "/calidad/secuencias" | "/calidad/limpiezas"
   | "/paros" | "/paros/causas" | "/paros/calendario" | "/oee" | "/oee/snapshots" | "/oee/velocidades"
-  | "/integraciones";
+  | "/integraciones"
+  | "/tableros" | "/reportes" | "/operacion" | "/notificaciones";
 const known: Route[] = [
   "/", "/produccion", "/ordenes", "/ordenes/nueva", "/materiales", "/calidad", "/personal", "/configuracion",
   "/sistema", "/cambiar-clave", "/login", "/recuperar", "/restablecer",
@@ -38,6 +39,7 @@ const known: Route[] = [
   "/calidad/secuencias", "/calidad/limpiezas",
   "/paros", "/paros/causas", "/paros/calendario", "/oee", "/oee/snapshots", "/oee/velocidades",
   "/integraciones",
+  "/tableros", "/reportes", "/operacion", "/notificaciones",
 ];
 export const publicRoutes: Route[] = ["/login", "/recuperar", "/restablecer", "/activar"];
 

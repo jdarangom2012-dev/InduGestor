@@ -38,6 +38,8 @@ COMPANY_LEVEL_PERMS = frozenset(
     {
         "organization.manage_company",
         "organization.add_company",
+        # Sprint 16: el mantenimiento seguro actúa sobre todo el sistema; solo corporativo.
+        "operations.manage",
         "security.manage_roles",
         "security.export_audit",
         # Sprint 03: el catálogo pertenece a la empresa; se administra con alcance corporativo.

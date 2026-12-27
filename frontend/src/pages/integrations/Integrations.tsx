@@ -153,7 +153,8 @@ function IntegrationForm({ company, item, onClose, onSaved }: { company: string;
   });
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((s) => ({ ...s, [key]: value }));
   const plants = useOrgContext().plants.filter((p) => p.company === company);
-  const hasOutbound = form.direction !== "inbound";
+  const bi = form.type === "bi";
+  const hasOutbound = !bi && form.direction !== "inbound";
   return (
     <RecordForm
       title={item ? `Editar ${item.code}` : "Nueva integración"}
@@ -161,10 +162,13 @@ function IntegrationForm({ company, item, onClose, onSaved }: { company: string;
       submitLabel={item ? "Guardar cambios" : "Crear integración"}
       onClose={onClose}
       onSubmit={async () => {
-        const common = { name: form.name, endpoint_url: form.endpoint_url, auth_ref: form.auth_ref, outbound_types: hasOutbound ? form.outbound_types : [], notes: form.notes, plant: form.plant || null };
+        // BI (Sprint 16): solo lectura con llave; sin secreto, URL ni datos de salida.
+        const common = bi
+          ? { name: form.name, notes: form.notes, plant: form.plant || null }
+          : { name: form.name, endpoint_url: form.endpoint_url, auth_ref: form.auth_ref, outbound_types: hasOutbound ? form.outbound_types : [], notes: form.notes, plant: form.plant || null };
         const saved = item
           ? await api<Integration>(`/integrations/${item.id}/`, { method: "PATCH", body: common })
-          : await api<Integration>("/integrations/", { method: "POST", body: { ...common, company, code: form.code, type: form.type, direction: form.direction, system: form.system } });
+          : await api<Integration>("/integrations/", { method: "POST", body: { ...common, company, code: form.code, type: form.type, direction: bi ? "outbound" : form.direction, system: form.system } });
         onSaved(saved);
       }}
     >
@@ -177,11 +181,11 @@ function IntegrationForm({ company, item, onClose, onSaved }: { company: string;
               {Object.entries(TYPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
           )}</Field>
-          <Field label="Dirección" required error={fieldError(f, "direction")}>{({ id }) => (
+          {!bi && <Field label="Dirección" required error={fieldError(f, "direction")}>{({ id }) => (
             <Select id={id} value={form.direction} disabled={!!item} onChange={(e) => set("direction", e.target.value as Direction)}>
               {Object.entries(DIRECTION_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
-          )}</Field>
+          )}</Field>}
           <Field label="Sistema externo" required error={fieldError(f, "system")} hint="Identificador del ERP o SCADA; el mismo de las equivalencias de códigos.">{({ id, invalid, describedBy }) => <TextInput id={id} value={form.system} disabled={!!item} onChange={(e) => set("system", e.target.value.toUpperCase())} invalid={invalid} aria-describedby={describedBy} maxLength={50} />}</Field>
           <Field label="Planta (opcional)" error={fieldError(f, "plant")}>{({ id }) => (
             <Select id={id} value={form.plant} onChange={(e) => set("plant", e.target.value)}>
@@ -189,7 +193,8 @@ function IntegrationForm({ company, item, onClose, onSaved }: { company: string;
               {plants.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
             </Select>
           )}</Field>
-          <Field label="Referencia del secreto" required span={6} error={fieldError(f, "auth_ref")} hint="Formato env:NOMBRE. El valor vive solo en el servidor (mínimo 32 caracteres).">{({ id, invalid, describedBy }) => <TextInput id={id} value={form.auth_ref} onChange={(e) => set("auth_ref", e.target.value)} invalid={invalid} aria-describedby={describedBy} maxLength={70} className="font-technical" />}</Field>
+          {bi && <p className="sm:col-span-6 text-sm text-muted">La herramienta de BI lee los 8 conjuntos de datos de esta empresa con la llave que generes (GET /api/v1/bi/v1/…). No envía datos al MES ni recibe webhooks.</p>}
+          {!bi && <Field label="Referencia del secreto" required span={6} error={fieldError(f, "auth_ref")} hint="Formato env:NOMBRE. El valor vive solo en el servidor (mínimo 32 caracteres).">{({ id, invalid, describedBy }) => <TextInput id={id} value={form.auth_ref} onChange={(e) => set("auth_ref", e.target.value)} invalid={invalid} aria-describedby={describedBy} maxLength={70} className="font-technical" />}</Field>}
           {hasOutbound && (
             <>
               <Field label="URL del webhook (opcional)" span={6} error={fieldError(f, "endpoint_url")} hint="https. Sin URL, el ERP consulta los resultados con el cursor de salida.">{({ id, invalid, describedBy }) => <TextInput id={id} value={form.endpoint_url} onChange={(e) => set("endpoint_url", e.target.value)} invalid={invalid} aria-describedby={describedBy} placeholder="https://erp.ejemplo/webhooks/mes" />}</Field>
