@@ -58,6 +58,10 @@ import { Sessions } from "./pages/security/Sessions";
 import { Users } from "./pages/security/Users";
 import { ResetPassword } from "./pages/ResetPassword";
 import { IntegrationsPage } from "./pages/integrations/Integrations";
+import { BoardsPage } from "./pages/reporting/Boards";
+import { NotificationsPage } from "./pages/reporting/Notifications";
+import { OperationsPage } from "./pages/reporting/Operations";
+import { ReportsPage } from "./pages/reporting/Reports";
 import { Settings } from "./pages/Settings";
 import { SystemStatus } from "./pages/SystemStatus";
 import { useRoute, type Route } from "./router";
@@ -94,6 +98,7 @@ const titles: Record<Route, string> = {
   "/paros": "Paros", "/paros/causas": "Causas de paro", "/paros/calendario": "Calendario productivo",
   "/oee": "OEE", "/oee/snapshots": "Snapshots OEE", "/oee/velocidades": "Velocidades ideales",
   "/integraciones": "Integraciones",
+  "/tableros": "Tableros", "/reportes": "Reportes", "/operacion": "Operación del sistema", "/notificaciones": "Notificaciones",
 };
 
 const masters: Partial<Record<Route, EntityKey>> = {
@@ -132,6 +137,10 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/oee/snapshots") return <SnapshotsPage params={params} />;
   if (route === "/oee/velocidades") return <RatesPage params={params} />;
   if (route === "/integraciones") return <IntegrationsPage params={params} />;
+  if (route === "/tableros") return <BoardsPage params={params} />;
+  if (route === "/reportes") return <ReportsPage params={params} />;
+  if (route === "/operacion") return <OperationsPage />;
+  if (route === "/notificaciones") return <NotificationsPage />;
   if (route === "/ordenes") return <Orders params={params} />;
   if (route === "/ordenes/nueva") return <NewOrder params={params} />;
   if (route === "/ordenes/detalle") return <OrderDetailPage key={params.get("id") ?? ""} params={params} />;

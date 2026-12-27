@@ -99,6 +99,12 @@ export type Capabilities = {
   manage_integrations: boolean;
   retry_integration_messages: boolean;
   view_integration_payload: boolean;
+  // Tableros, reportes y operación (Sprint 16)
+  view_dashboards: boolean;
+  run_reports: boolean;
+  export_reports: boolean;
+  view_operations: boolean;
+  manage_operations: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */

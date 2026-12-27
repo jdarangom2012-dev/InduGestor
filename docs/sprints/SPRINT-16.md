@@ -96,6 +96,21 @@ Añadir pruebas unitarias, integración, contrato, permisos negativos, regresió
 - **BI externo**: exportación o API de solo lectura para herramientas de BI, sin acceso a tablas internas.
 - **Notificaciones**: errores operativos por correo o en la aplicación, según suscripción del usuario.
 
+## Decisiones de producto (aprobadas por Juan, 2026-12-27)
+
+1. **Tableros fijos** con filtros comunes (empresa, planta, línea, periodo): ejecutivo, planta, turno y línea (supervisor: desviaciones y prioridades), calidad y operación (administrador). Consultan las tablas actuales con índices y una caché de 60 segundos; no hay base analítica aparte. `DashboardPreference` guarda solo filtros y orden de bloques por usuario. La página «Resumen» deja los datos de ejemplo y usa datos reales.
+2. **KPIs**, cada uno con fórmula, periodo, zona horaria de la planta y unidad: producción buena (kg cuando la unidad es de masa; otras unidades aparte, sin mezclar); rechazo % = rechazado ÷ (bueno + rechazado); OEE, disponibilidad, rendimiento y calidad del motor oee-v1 (Sprint 10); primera calidad = lotes con decisión de calidad sin no conformidad ÷ lotes con decisión en el periodo; cumplimiento de cantidad = bueno ÷ planeado de las órdenes cerradas en el periodo (tope 100 % por orden); cumplimiento de fecha = órdenes cerradas a tiempo ÷ órdenes con fin planeado en el periodo; consumo real vs teórico por orden, fecha, ingrediente y bache (teórico = requerimiento escalado a lo producido; variación = (real − teórico) ÷ teórico); paros en minutos y cantidad por motivo, equipo y turno.
+3. **Datos obsoletos.** Cada bloque informa «al corte de» y el estado de sus fuentes: nodo edge sin enviar en más de 5 minutos = desconectado; integración con dead-letter abierto = degradada; datos con más del doble del intervalo de refresco = obsoleto.
+4. **Reportes predefinidos, sin SQL**: producción por orden, consumo real vs teórico, necesidades de materiales, inventario por ubicación, paros, OEE, no conformidades y cumplimiento del plan. Versionados, con parámetros tipados (rango de hasta 366 días, planta, línea, producto). Salida CSV (UTF-8, punto y coma) y Excel (.xlsx, con `openpyxl`).
+5. **Trabajos asíncronos** con el comando `run_report_jobs` cada minuto, sin Celery. Archivo cifrado (StoredFile), vence a los 7 días, solo lo descarga quien lo pidió y se revalida el permiso al descargar; auditado. Límites: 3 trabajos en curso por usuario y 200.000 filas.
+6. **Permisos** `dashboards.view` (alcance), `reports.run`, `reports.export`, `operations.view`, `operations.manage`. Los filtros de alcance van dentro de cada consulta y exportación. Rol nuevo «Gerente» (empresa o planta) para tableros y reportes sin edición; Supervisor, Calidad y Auditor ven tableros y reportes de su alcance; operación solo para administradores.
+7. **Notificaciones** en la campana y, por suscripción, por correo: reporte listo o fallido, dead-letter de integración, nodo edge desconectado y no conformidad crítica abierta. Las genera el comando periódico; retención 90 días; sin SMS.
+8. **Salud del sistema** (`operations/health-summary`): base de datos, migraciones pendientes, almacenamiento, colas (integraciones, reportes, importaciones), nodos edge, última ejecución de cada comando periódico y versión. `SystemHealthSnapshot` cada 5 minutos, 30 días, sin secretos ni rutas internas.
+9. **Mantenimiento seguro** en lista blanca: purgar reportes vencidos, mensajes de integración, eventos edge y archivos de importación según su retención, recalcular OEE de un rango y cerrar sesiones vencidas. Vista previa con conteos, motivo, confirmación escribiendo el código y auditoría; solo administrador corporativo. Ninguna borra datos productivos ni ejecuta comandos de base de datos.
+10. **BI y rendimiento.** `GET /api/v1/bi/v1/{dataset}/` de solo lectura con cursor sobre los mismos 8 conjuntos, con llave de lectura de una integración tipo «BI» del Sprint 15 (hash, una empresa, sin HMAC porque Power BI no firma). Volumen objetivo: 1 empresa, 3 plantas, 10 líneas, 2 años (unos 1,5 millones de declaraciones). Presupuesto: tablero p95 < 2 s; reporte de 100.000 filas < 2 min. Si no se cumple, tabla diaria agregada con ADR.
+
+Backlog: indicadores de molienda, peletizado y extrusión; horómetros; reportes programados por correo.
+
 ## Fuera de alcance
 
 - BI de autoservicio completo.

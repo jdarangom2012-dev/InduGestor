@@ -24,7 +24,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from django.db.models import Q
+from django.db.models import Case, IntegerField, Min, Q, Sum, Value, When
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.catalog.conversion import from_base, to_base
@@ -242,7 +243,15 @@ def line_result(
     plant: Plant,
     state: CalendarState,
     now: datetime | None = None,
+    detail: bool = True,
 ) -> Result:
+    """Resultado de una línea en [start, end).
+
+    Con ``detail=False`` (tableros del Sprint 16) las cantidades y el tiempo ideal se suman en
+    PostgreSQL por producto, unidad y tramo de velocidad vigente, en vez de recorrer cada
+    declaración: las cifras son las mismas (el tiempo ideal es lineal en la cantidad), pero las
+    entradas no listan las declaraciones, así que ese modo no sirve para guardar snapshots.
+    """
     now = now or timezone.now()
     start, end = start.astimezone(UTC), end.astimezone(UTC)
     result = Result()
@@ -293,14 +302,9 @@ def line_result(
     if end > now and any(w.end > now for w in plan_windows):
         result.provisional = True
 
-    declarations = list(
-        ProductionDeclaration.objects.filter(run__line=line)
-        .filter(
-            Q(corrects__isnull=True, created_at__gte=start, created_at__lt=end)
-            | Q(corrects__created_at__gte=start, corrects__created_at__lt=end)
-        )
-        .select_related("run__order", "uom", "corrects")
-        .order_by("created_at")
+    in_range = ProductionDeclaration.objects.filter(run__line=line).filter(
+        Q(corrects__isnull=True, created_at__gte=start, created_at__lt=end)
+        | Q(corrects__created_at__gte=start, corrects__created_at__lt=end)
     )
     rates = list(
         IdealRate.objects.filter(line=line)
@@ -308,7 +312,14 @@ def line_result(
         .select_related("uom")
     )
     units = {u.pk: u for u in UnitOfMeasure.objects.filter(pk__in={r.uom_id for r in rates})}
-    declaration_inputs = []
+    declaration_inputs: list[dict[str, Any]] = []
+    if not detail:
+        _summarize_declarations(result, line, in_range, rates, units)
+        declarations: list[ProductionDeclaration] = []
+    else:
+        declarations = list(
+            in_range.select_related("run__order", "uom", "corrects").order_by("created_at")
+        )
     for declaration in declarations:
         at = declaration.corrects.created_at if declaration.corrects else declaration.created_at
         qty = declaration.good_qty + declaration.rejected_qty + declaration.rework_qty
@@ -358,9 +369,82 @@ def line_result(
             for w in plan_windows
         ],
         "downtime": event_inputs,
-        "declarations": declaration_inputs,
+        "declarations": declaration_inputs if detail else None,
     }
     return result
+
+
+def _ideal(
+    line: ProductionLine,
+    qty: Decimal,
+    uom: UnitOfMeasure,
+    rate: IdealRate | None,
+    units: dict[Any, UnitOfMeasure],
+) -> Decimal | None:
+    """Segundos ideales para ``qty`` (misma regla que el recorrido detallado)."""
+    per_hour: Decimal | None = None
+    converted: Decimal | None = None
+    if rate is not None:
+        converted = _in_unit(qty, uom, units[rate.uom_id])
+        per_hour = rate.rate_per_hour
+    if per_hour is None or converted is None:
+        nominal = _nominal(line, uom)
+        if nominal is not None:
+            per_hour, converted = nominal, qty
+    if per_hour is None or converted is None:
+        return None
+    return converted / per_hour * 3600
+
+
+def _summarize_declarations(
+    result: Result,
+    line: ProductionLine,
+    in_range: Any,
+    rates: list[IdealRate],
+    units: dict[Any, UnitOfMeasure],
+) -> None:
+    """Suma por producto, unidad y tramo entre cambios de velocidad (``detail=False``)."""
+    bounds = sorted(
+        {r.effective_from for r in rates} | {r.effective_to for r in rates if r.effective_to}
+    )
+    at = Coalesce("corrects__created_at", "created_at")
+    bucket = Case(
+        *[When(at__lt=bound, then=Value(i)) for i, bound in enumerate(bounds)],
+        default=Value(len(bounds)),
+        output_field=IntegerField(),
+    )
+    groups = (
+        in_range.annotate(at=at)
+        .annotate(bucket=bucket)
+        .values("run__order__product_id", "uom_id", "bucket")
+        .annotate(
+            good=Sum("good_qty"),
+            rejected=Sum("rejected_qty"),
+            rework=Sum("rework_qty"),
+            first_at=Min("at"),
+        )
+        .order_by()
+    )
+    groups = list(groups)
+    group_units = {
+        u.pk: u for u in UnitOfMeasure.objects.filter(pk__in={g["uom_id"] for g in groups})
+    }
+    for group in groups:
+        good = group["good"] or Decimal(0)
+        rejected = group["rejected"] or Decimal(0)
+        rework = group["rework"] or Decimal(0)
+        qty = good + rejected + rework
+        result.total_qty += qty
+        result.good_qty += good
+        result.rejected_qty += rejected
+        result.rework_qty += rework
+        product_id = group["run__order__product_id"]
+        rate = _rate_for(line, product_id, group["first_at"], rates)
+        ideal = _ideal(line, qty, group_units[group["uom_id"]], rate, units)
+        if ideal is None:
+            result.missing_rates.append(str(product_id))
+        else:
+            result.ideal_seconds += ideal
 
 
 # --- Periodos -------------------------------------------------------------------------------------
@@ -432,12 +516,13 @@ def compute(
     *,
     state: CalendarState | None = None,
     now: datetime | None = None,
+    detail: bool = True,
 ) -> Result:
     state = state or calendar_state(plant)
     combined = Result()
     line_inputs = []
     for line in lines:
-        partial = line_result(line, start, end, plant=plant, state=state, now=now)
+        partial = line_result(line, start, end, plant=plant, state=state, now=now, detail=detail)
         combined.add(partial)
         line_inputs.append({**partial.inputs, "figures": partial.figures()})
     combined.inputs = {

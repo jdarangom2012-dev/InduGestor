@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Boxes, ChevronDown, CircleGauge, ClipboardCheck, Cog, Factory, FlaskConical, Gauge, Library, Lock, LogOut, Network, Plug, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
+import { Activity, BarChart3, Boxes, ChevronDown, CircleGauge, ClipboardCheck, Cog, Factory, FileSpreadsheet, FlaskConical, Gauge, Library, Lock, LogOut, Network, Plug, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { ORG_NAV } from "../org/navigation";
 import { ASSETS_NAV } from "../pages/assets/common";
@@ -108,6 +108,24 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
               </a>
             );
           })}
+          {((user?.capabilities ?? NO_CAPS).view_dashboards || (user?.capabilities ?? NO_CAPS).view_operations) && (
+            <a href={href("/tableros")} onClick={close} aria-current={route === "/tableros" ? "page" : undefined} className={link(route === "/tableros")}>
+              <BarChart3 size={19} aria-hidden="true" />
+              Tableros
+            </a>
+          )}
+          {((user?.capabilities ?? NO_CAPS).run_reports || (user?.capabilities ?? NO_CAPS).export_reports) && (
+            <a href={href("/reportes")} onClick={close} aria-current={route === "/reportes" ? "page" : undefined} className={link(route === "/reportes")}>
+              <FileSpreadsheet size={19} aria-hidden="true" />
+              Reportes
+            </a>
+          )}
+          {(user?.capabilities ?? NO_CAPS).view_operations && (
+            <a href={href("/operacion")} onClick={close} aria-current={route === "/operacion" ? "page" : undefined} className={link(route === "/operacion")}>
+              <Activity size={19} aria-hidden="true" />
+              Operación
+            </a>
+          )}
           {(user?.capabilities ?? NO_CAPS).view_integrations && (
             <a href={href("/integraciones")} onClick={close} aria-current={route === "/integraciones" ? "page" : undefined} className={link(route === "/integraciones")}>
               <Plug size={19} aria-hidden="true" />

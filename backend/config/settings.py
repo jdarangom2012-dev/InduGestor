@@ -67,6 +67,9 @@ INSTALLED_APPS = [
     "apps.oee",
     "apps.edge",
     "apps.integrations",
+    "apps.dashboards",
+    "apps.reports",
+    "apps.operations",
 ]
 
 MIDDLEWARE = [
@@ -231,6 +234,8 @@ REST_FRAMEWORK = {
         # Lotes de eventos de los nodos HMI Lite, por dirección de origen (Sprint 14).
         "edge_sync": env("EDGE_SYNC_THROTTLE_RATE", default="300/min"),
         "integrations": env("INTEGRATIONS_THROTTLE_RATE", default="600/min"),
+        # Lecturas de BI por dirección de origen (Sprint 16).
+        "bi": env("BI_THROTTLE_RATE", default="120/min"),
     },
     "EXCEPTION_HANDLER": "apps.common.errors.api_exception_handler",
 }

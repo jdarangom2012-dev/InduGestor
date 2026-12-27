@@ -299,7 +299,9 @@ class IntegrationIn(Strict):
     endpoint_url = serializers.CharField(
         max_length=URL_MAX, required=False, allow_blank=True, default=""
     )
-    auth_ref = serializers.RegexField(security.SECRET_REF.pattern, max_length=70)
+    auth_ref = serializers.RegexField(
+        security.SECRET_REF.pattern, max_length=70, required=False, allow_blank=True, default=""
+    )
     outbound_types = serializers.ListField(
         child=serializers.ChoiceField(choices=list(OUTBOUND_TYPES)),
         required=False,
@@ -312,6 +314,20 @@ class IntegrationIn(Strict):
         return _check_url(value)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs.get("type") == IntegrationType.BI:
+            # BI (Sprint 16): solo lectura con llave; sin secreto, sin webhooks ni tipos de salida.
+            if attrs.get("endpoint_url") or attrs.get("outbound_types") or attrs.get("auth_ref"):
+                raise serializers.ValidationError(
+                    {
+                        "type": [
+                            "Una integración de BI solo lee: sin URL, secreto ni tipos de salida."
+                        ]
+                    }
+                )
+            attrs["direction"] = Direction.OUTBOUND
+            return attrs
+        if not attrs.get("auth_ref"):
+            raise serializers.ValidationError({"auth_ref": ["Este campo es requerido."]})
         if attrs.get("outbound_types") and attrs.get("direction") == Direction.INBOUND:
             raise serializers.ValidationError(
                 {"outbound_types": ["Una integración de entrada no tiene salida."]}
@@ -557,6 +573,12 @@ class DefinitionViewSet(IntegrationsViewSet):
         data = self.parse(IntegrationPatch)
         if "plant" in data:
             data["plant"] = self._plant(data["plant"], integration.company_id)
+        if integration.type == IntegrationType.BI and (
+            data.get("endpoint_url") or data.get("outbound_types") or data.get("auth_ref")
+        ):
+            raise ValidationError(
+                {"type": ["Una integración de BI solo lee: sin URL, secreto ni tipos de salida."]}
+            )
         if "outbound_types" in data:
             if data["outbound_types"] and integration.direction == Direction.INBOUND:
                 raise ValidationError(

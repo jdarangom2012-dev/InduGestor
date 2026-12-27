@@ -6,6 +6,7 @@ from typing import Any
 from django.core.management.base import BaseCommand, CommandParser
 
 from apps.edge.services import RETENTION_DAYS, purge
+from apps.operations.heartbeat import beat
 
 
 class Command(BaseCommand):
@@ -16,7 +17,9 @@ class Command(BaseCommand):
 
     def handle(self, *args: Any, **options: Any) -> None:
         days = max(1, options["days"])
-        result = purge(days=days)
+        with beat("purge_edge_events") as summary:
+            result = purge(days=days)
+            summary.update(result)
         self.stdout.write(
             f"Eventos borrados: {result['events']}; conflictos resueltos borrados: "
             f"{result['conflicts']}."

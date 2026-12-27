@@ -10,6 +10,7 @@ from typing import Any
 from django.core.management.base import BaseCommand
 
 from apps.integrations import services
+from apps.operations.heartbeat import beat
 
 
 class Command(BaseCommand):
@@ -21,9 +22,11 @@ class Command(BaseCommand):
 
     def handle(self, *args: Any, **options: Any) -> None:
         while True:
-            created = services.generate()
-            counts = services.deliver_due()
-            purged = {} if options["no_purge"] else services.purge()
+            with beat("run_integrations") as summary:
+                created = services.generate()
+                counts = services.deliver_due()
+                purged = {} if options["no_purge"] else services.purge()
+                summary.update(generated=created, **counts, purged=purged.get("messages", 0))
             self.stdout.write(
                 f"generados={created} entregados={counts.get('delivered', 0)} "
                 f"reintentando={counts.get('retrying', 0)} dead_letter={counts.get('dead_letter', 0)} "

@@ -378,6 +378,36 @@ def test_oee_permissions(env: dict[str, Any], clock: Clock) -> None:
     assert AuditEvent.objects.filter(action="oee.denied").exists()
 
 
+def test_summary_mode_matches_detail(env: dict[str, Any], clock: Clock) -> None:
+    """El modo resumido (tableros del Sprint 16) da las mismas cifras que el recorrido detallado,
+    con cambio de velocidad a mitad del día, reproceso y corrección del día siguiente."""
+    run = known_day(env, clock)
+    declaration = run_act(env, run, "declare", body={"good_qty": "100"})
+    first = declaration.json()["declaration"]["id"]
+    assert (
+        rate(env, "120", effective_from=at(utc(23, 30)), reason="Nueva boquilla").status_code == 201
+    )
+    clock.set(utc(23, 45))
+    declare(env, run, good_qty="60", rework_qty="6", rework_reason=str(env["reasons"]["rework"].pk))
+    later(env, clock, utc(10, day=2))
+    fixed = run_act(
+        env,
+        run,
+        "declare",
+        "sup",
+        {"corrects": first, "good_qty": "-40", "reason": str(env["reasons"]["correction"].pk)},
+    )
+    assert fixed.status_code == 201, fixed.json()
+    plant, lines = env["plant_a1"], [env["line_a"]]
+    for start, end in ((utc(0), utc(0, day=2)), (utc(0), utc(23, 30)), (utc(0), utc(12, day=2))):
+        detail = engine.compute(plant, lines, start, end).figures()
+        summary = engine.compute(plant, lines, start, end, detail=False).figures()
+        assert summary == detail, (start, end)
+    summary = engine.compute(plant, lines, utc(0), utc(0, day=2), detail=False)
+    assert summary.good_qty == Decimal(570) and summary.rework_qty == Decimal(6)
+    assert summary.inputs["lines"][0]["declarations"] is None
+
+
 def test_rate_history(env: dict[str, Any], clock: Clock) -> None:
     assert rate(env).status_code == 201
     no_reason = rate(env, "120", effective_from=at(utc(12)))

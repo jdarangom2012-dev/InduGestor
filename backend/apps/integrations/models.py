@@ -70,6 +70,8 @@ class IntegrationType(models.TextChoices):
     ERP = "erp", "ERP"
     SCADA = "scada", "SCADA existente"
     FILE = "file", "Archivos"
+    # Sprint 16: herramienta de BI de solo lectura (llave sin firma, decisión 10).
+    BI = "bi", "BI (solo lectura)"
 
 
 class Direction(models.TextChoices):
@@ -123,7 +125,7 @@ class IntegrationDefinition(models.Model):
     system = models.CharField("sistema externo", max_length=SYSTEM_MAX)
     endpoint_url = models.CharField("URL de webhooks de salida", max_length=URL_MAX, blank=True)
     # Secreto de firma (entrada y salida): solo la referencia a una variable de entorno.
-    auth_ref = models.CharField("referencia del secreto", max_length=70)
+    auth_ref = models.CharField("referencia del secreto", max_length=70, blank=True)
     outbound_types = models.JSONField("tipos que salen", default=list, blank=True)
     is_active = models.BooleanField("activa", default=False)
     notes = models.CharField("notas", max_length=TEXT_MAX, blank=True)
@@ -147,7 +149,13 @@ class IntegrationDefinition(models.Model):
                 condition=Q(system__regex=SYSTEM_RE), name="int_def_system_valid"
             ),
             models.CheckConstraint(
-                condition=Q(auth_ref__regex=SECRET_REF_RE), name="int_def_auth_ref_valid"
+                condition=Q(auth_ref__regex=SECRET_REF_RE) | Q(type="bi", auth_ref=""),
+                name="int_def_auth_ref_valid",
+            ),
+            models.CheckConstraint(
+                condition=~Q(type="bi")
+                | Q(direction="outbound", endpoint_url="", outbound_types=[]),
+                name="int_def_bi_read_only",
             ),
             models.CheckConstraint(
                 condition=Q(endpoint_url="")

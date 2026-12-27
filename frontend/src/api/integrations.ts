@@ -1,6 +1,6 @@
 import { API_BASE, ApiError, toApiError } from "./client";
 
-export type IntegrationType = "erp" | "scada" | "file";
+export type IntegrationType = "erp" | "scada" | "file" | "bi";
 export type Direction = "inbound" | "outbound" | "both";
 export type MessageType = "order" | "material" | "product" | "scada_state" | "scada_alarm" | "production_result" | "consumption";
 export type MessageStatus =
@@ -132,7 +132,7 @@ export type Trace = {
   steps: TraceStep[];
 };
 
-export const TYPE_LABEL: Record<IntegrationType, string> = { erp: "ERP", scada: "SCADA existente", file: "Archivos" };
+export const TYPE_LABEL: Record<IntegrationType, string> = { erp: "ERP", scada: "SCADA existente", file: "Archivos", bi: "BI (solo lectura)" };
 export const DIRECTION_LABEL: Record<Direction, string> = { inbound: "Entrada", outbound: "Salida", both: "Entrada y salida" };
 export const MESSAGE_TYPE_LABEL: Record<MessageType, string> = {
   order: "Orden de producción",
