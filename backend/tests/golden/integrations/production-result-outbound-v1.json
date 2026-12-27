@@ -1,0 +1,12 @@
+{
+  "contract": "v1",
+  "type": "production_result",
+  "data_keys": [
+    "batch_code", "corrects", "cycle_no", "declaration_id", "declared_at", "external_no", "good_qty",
+    "kind", "line_code", "order_no", "plant_code", "product_code", "rejected_qty", "rework_qty", "uom"
+  ],
+  "consumption_keys": [
+    "consumption_id", "external_no", "lot_code", "material_code", "order_no", "plant_code", "quantity",
+    "recorded_at", "reverses", "uom"
+  ]
+}

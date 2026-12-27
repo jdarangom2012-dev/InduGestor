@@ -94,6 +94,19 @@ Añadir pruebas unitarias, integración, contrato, permisos negativos, regresió
 - **Archivos planos ERP**: órdenes entrantes y consumos o producción salientes en archivos de encabezado y detalle se resuelven con perfiles y la bandeja de salida, con conciliación entre lo enviado y lo confirmado por el ERP.
 - **Alarmas de un SCADA existente**: se reciben como eventos del adaptador, no como tablas compartidas.
 
+## Decisiones de producto (aprobadas por Juan, 2026-12-27)
+
+1. **Tipos prioritarios.** Entran del ERP órdenes de producción y maestros de materiales y productos; salen al ERP resultados de producción y consumos; del SCADA existente entran eventos de estado de equipo y alarmas. La importación de recetas desde PDF o software de formulación pasa al backlog.
+2. **Órdenes por API = borrador**, como la importación del Sprint 06; nunca se liberan solas. La misma orden se actualiza solo mientras esté en borrador; si no, el mensaje queda rechazado con motivo.
+3. **Seguridad de entrada.** Llave por integración (se muestra una vez, se guarda su hash) y firma HMAC-SHA256 sobre hora y cuerpo, con ventana de 5 minutos y anti-replay. El secreto de firma se guarda solo como `env:NOMBRE`.
+4. **Salida.** El ERP consulta con cursor (`GET /outbound/v1/production-results/`) o el MES envía webhooks firmados a una URL https (http solo en 127.0.0.1).
+5. **Reintentos.** Hasta 8 intentos, de 1 minuto a 6 horas; errores permanentes (datos inválidos o 4xx salvo 408/429) a dead-letter; reintentar o cancelar a mano con motivo y auditoría. Los envíos los hace el comando `run_integrations`; sin Celery.
+6. **Idempotencia y orden.** Clave sistema + external_id + tipo; duplicado exacto devuelve el mismo resultado; mismo id con otro contenido = conflicto; mensajes de una misma orden en orden.
+7. **Mapeos declarativos versionados** con transformaciones de lista cerrada (recortar, mayúsculas, equivalencias de códigos del Sprint 06, unidades del catálogo, formato de fecha, separador decimal). Un mapeo publicado no se edita; cada mensaje guarda su versión. No se ejecuta código.
+8. **Datos sensibles.** Resumen redactado y contenido completo cifrado (mismo cifrado del Sprint 06). Ver el completo pide permiso especial, motivo y queda auditado. Retención de 90 días.
+9. **Permisos.** Rol nuevo «Administrador de integraciones» con alcance de empresa (configura, prueba, reintenta, ve contenido sensible). Supervisor y Auditor solo consultan el monitor.
+10. **Archivos y trazabilidad.** JSON/CSV con vista previa hasta 10 MB y 10.000 filas; columnas inesperadas avisadas e ignoradas; celdas que empiezan con `= + - @` neutralizadas; `correlation_id` propagado de la entrada a la orden, la ejecución y el resultado; página «Integraciones» con catálogo, configuración, monitor, dead-letter y traza.
+
 ## Fuera de alcance
 
 - Conectores certificados para cada ERP comercial.

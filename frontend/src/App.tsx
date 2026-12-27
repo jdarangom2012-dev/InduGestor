@@ -57,6 +57,7 @@ import { Roles } from "./pages/security/Roles";
 import { Sessions } from "./pages/security/Sessions";
 import { Users } from "./pages/security/Users";
 import { ResetPassword } from "./pages/ResetPassword";
+import { IntegrationsPage } from "./pages/integrations/Integrations";
 import { Settings } from "./pages/Settings";
 import { SystemStatus } from "./pages/SystemStatus";
 import { useRoute, type Route } from "./router";
@@ -92,6 +93,7 @@ const titles: Record<Route, string> = {
   "/calidad/secuencias": "Reglas de secuencia", "/calidad/limpiezas": "Limpiezas de línea",
   "/paros": "Paros", "/paros/causas": "Causas de paro", "/paros/calendario": "Calendario productivo",
   "/oee": "OEE", "/oee/snapshots": "Snapshots OEE", "/oee/velocidades": "Velocidades ideales",
+  "/integraciones": "Integraciones",
 };
 
 const masters: Partial<Record<Route, EntityKey>> = {
@@ -129,6 +131,7 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/oee") return <OeePage params={params} />;
   if (route === "/oee/snapshots") return <SnapshotsPage params={params} />;
   if (route === "/oee/velocidades") return <RatesPage params={params} />;
+  if (route === "/integraciones") return <IntegrationsPage params={params} />;
   if (route === "/ordenes") return <Orders params={params} />;
   if (route === "/ordenes/nueva") return <NewOrder params={params} />;
   if (route === "/ordenes/detalle") return <OrderDetailPage key={params.get("id") ?? ""} params={params} />;

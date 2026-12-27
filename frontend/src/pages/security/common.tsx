@@ -41,6 +41,7 @@ export const NO_CAPS: Capabilities = {
   view_downtime: false, classify_downtime: false, correct_downtime: false, manage_downtime_reasons: false, manage_calendar: false,
   view_oee: false, recalculate_oee: false, manage_ideal_rates: false,
   view_edge_sync: false, manage_edge_tokens: false, resolve_edge_conflicts: false,
+  view_integrations: false, manage_integrations: false, retry_integration_messages: false, view_integration_payload: false,
 };
 
 export const control =

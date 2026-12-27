@@ -48,6 +48,7 @@ class UserSerializer(serializers.ModelSerializer[User]):
         from apps.edge.access import EdgeAccess
         from apps.execution.access import ExecutionAccess
         from apps.imports.access import ImportsAccess
+        from apps.integrations.access import IntegrationsAccess
         from apps.inventory.access import InventoryAccess
         from apps.orders.access import OrdersAccess
         from apps.quality.access import QualityAccess
@@ -82,6 +83,7 @@ class UserSerializer(serializers.ModelSerializer[User]):
             **DowntimeAccess.for_user(user).user_capabilities(),
             # Sincronización edge (Sprint 14).
             **EdgeAccess.for_user(user).user_capabilities(),
+            **IntegrationsAccess.for_user(user).user_capabilities(),
         }
 
 
