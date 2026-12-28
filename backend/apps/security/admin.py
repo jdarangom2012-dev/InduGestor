@@ -3,7 +3,9 @@
 from typing import Any
 
 from django import forms
+from django.apps import apps
 from django.contrib import admin
+from django.contrib.auth.models import Permission
 from django.core.exceptions import ValidationError
 from django.db.models import Q, QuerySet
 from django.http import HttpRequest
@@ -13,7 +15,7 @@ from apps.accounts.models import User
 from apps.organization.models import Company, Plant
 
 from . import authz as rules
-from . import services
+from . import grants, services
 from .models import Role, RoleAssignment, UserSession
 
 
@@ -94,10 +96,75 @@ def _limit_scope_choices(
         )
 
 
+class RoleAdminForm(forms.ModelForm):
+    permissions = forms.ModelMultipleChoiceField(
+        queryset=Permission.objects.none(),
+        required=False,
+        label="Permisos",
+        help_text=(
+            "Desmarca un permiso para quitarlo. El cambio vale para todos los usuarios con "
+            "este rol."
+        ),
+        widget=forms.CheckboxSelectMultiple,
+    )
+    reason = forms.CharField(
+        max_length=500,
+        label="Motivo del cambio",
+        help_text="Queda en la auditoría.",
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+
+    class Meta:
+        model = Role
+        fields = ("description", "is_active")
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        current = self.instance.group.permissions.filter(
+            content_type__app_label__in=rules.ASSIGNABLE_APPS
+        )
+        offered = {permission.pk for permission in grants.functional_permissions()}
+        # Lo que el rol ya tenga se ofrece siempre, para que guardar no lo quite sin querer.
+        offered |= set(current.values_list("pk", flat=True))
+        field = self.fields["permissions"]
+        field.queryset = (
+            Permission.objects.filter(pk__in=offered)
+            .select_related("content_type")
+            .order_by("content_type__app_label", "name")
+        )
+        field.initial = current
+        modules: dict[str, list[tuple[int, str]]] = {}
+        for permission in field.queryset:
+            module = apps.get_app_config(permission.content_type.app_label).verbose_name
+            name = permission.name.replace("Can view", "Consultar", 1)
+            modules.setdefault(str(module), []).append((permission.pk, name))
+        field.choices = sorted(modules.items())
+
+
 @admin.register(Role)
 class RoleAdmin(ReadOnlyAdmin):
-    list_display = ("code", "group", "system_role", "is_active")
+    """Permisos de cada rol. Solo el superusuario los cambia; se guardan con el servicio."""
+
+    form = RoleAdminForm
+    list_display = ("group", "code", "system_role", "is_active")
     search_fields = ("code", "group__name")
+    readonly_fields = ("group", "code", "system_role")
+    fields = ("group", "code", "system_role", "description", "is_active", "permissions", "reason")
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return bool(request.user.is_active and request.user.is_superuser)
+
+    def save_model(self, request: HttpRequest, obj: Role, form: Any, change: bool) -> None:
+        data = form.cleaned_data
+        labels = [grants.label(permission) for permission in data["permissions"]]
+        services.update_role(
+            request,
+            request.user,
+            obj,
+            {"description": data["description"], "is_active": data["is_active"]},
+            labels,
+            data["reason"],
+        )
 
 
 class RoleAssignmentAdminForm(forms.ModelForm):

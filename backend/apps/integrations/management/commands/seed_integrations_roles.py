@@ -13,6 +13,7 @@ from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from apps.security.grants import granted_or_withheld
 from apps.security.models import Role
 
 ADMIN = "Administrador de integraciones"
@@ -47,7 +48,7 @@ def seed_integrations_roles() -> dict[str, int]:
             wanted = Permission.objects.filter(
                 content_type__app_label="integrations", codename__in=codenames
             )
-            current = set(target.permissions.values_list("pk", flat=True))
+            current = granted_or_withheld(target)
             missing = [p for p in wanted if p.pk not in current]
             target.permissions.add(*missing)
             added[name] = len(missing)

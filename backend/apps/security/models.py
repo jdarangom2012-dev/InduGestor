@@ -16,7 +16,7 @@ indicada (FK compuesta), vigencia válida, una sola asignación activa igual y e
 import uuid
 
 from django.conf import settings
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import F, Q
@@ -44,6 +44,14 @@ class Role(models.Model):
         help_text="Creado por las migraciones: no se elimina ni cambia de código.",
     )
     is_active = models.BooleanField("activo", default=True)
+    withheld_permissions = models.ManyToManyField(
+        Permission,
+        verbose_name="permisos retirados",
+        blank=True,
+        editable=False,
+        related_name="+",
+        help_text="Quitados a mano: los comandos seed_*_roles no los devuelven.",
+    )
     created_at = models.DateTimeField("creado el", auto_now_add=True)
     updated_at = models.DateTimeField("modificado el", auto_now=True)
     created_by = models.ForeignKey(

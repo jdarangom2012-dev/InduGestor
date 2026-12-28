@@ -11,6 +11,8 @@ from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from apps.security.grants import granted_or_withheld
+
 VIEW = ["view_catalog"]
 CATALOG_ROLES: dict[str, list[str]] = {
     "Administrador corporativo": [
@@ -43,7 +45,7 @@ def seed_catalog_roles() -> dict[str, int]:
             perms = Permission.objects.filter(
                 content_type__app_label="catalog", codename__in=codenames
             )
-            current = set(group.permissions.values_list("pk", flat=True))
+            current = granted_or_withheld(group)
             missing = [perm for perm in perms if perm.pk not in current]
             group.permissions.add(*missing)
             added[name] = len(missing)

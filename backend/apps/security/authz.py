@@ -311,6 +311,13 @@ ASSIGNABLE_APPS = (
     "quality",
     "downtime",
     "oee",
+    "edge",
+    "integrations",
+    "dashboards",
+    "reports",
+    "operations",
+    "release",
+    "pilot",
 )
 
 

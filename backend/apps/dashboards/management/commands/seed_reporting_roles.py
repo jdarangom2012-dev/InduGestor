@@ -16,6 +16,7 @@ from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from apps.security.grants import granted_or_withheld
 from apps.security.models import Role
 
 MANAGER = "Gerente"
@@ -55,7 +56,7 @@ def seed_reporting_roles() -> dict[str, int]:
             target = Group.objects.filter(name=name).first()
             if target is None:
                 continue
-            current = set(target.permissions.values_list("pk", flat=True))
+            current = granted_or_withheld(target)
             missing = []
             for app_label, codename in pairs:
                 perm = Permission.objects.filter(

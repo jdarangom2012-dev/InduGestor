@@ -58,6 +58,7 @@ python manage.py seed_assets_roles      # permisos de recursos industriales y ro
 python manage.py seed_assets_demo       # opcional, tras los anteriores: recursos de demostración
 python manage.py seed_recipes_roles     # permisos de recetas y roles «Formulador» y «Aprobador de recetas»
 python manage.py seed_recipes_demo      # opcional, tras el catálogo de demostración: recetas de demostración
+python manage.py seed_plant_admin_roles # Administrador de planta: todos los permisos, menos crear empresas
 python manage.py runserver
 
 # En otra terminal

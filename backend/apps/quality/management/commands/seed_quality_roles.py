@@ -18,6 +18,8 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.db.models import Q
 
+from apps.security.grants import granted_or_withheld
+
 VIEW = "quality.view"
 CLEANING = "quality.record_cleaning"
 ALL = [
@@ -53,7 +55,7 @@ def seed_quality_roles() -> dict[str, int]:
             for label in labels:
                 app_label, codename = label.split(".")
                 condition |= Q(content_type__app_label=app_label, codename=codename)
-            current = set(group.permissions.values_list("pk", flat=True))
+            current = granted_or_withheld(group)
             missing = [p for p in Permission.objects.filter(condition) if p.pk not in current]
             group.permissions.add(*missing)
             added[name] = len(missing)
