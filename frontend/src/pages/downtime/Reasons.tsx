@@ -76,7 +76,7 @@ export function ReasonsPage({ params }: { params: URLSearchParams }) {
       <p className="mt-1 text-sm text-muted">Una pausa de ejecución con una causa enlazada llega ya clasificada; sin enlace, el paro queda en la bandeja.</p>
       <div className="mt-3">
         {links.error ? <ApiErrorView error={links.error} onRetry={links.reload} /> : !links.data ? <StateView state="loading" title="Cargando causas de pausa" /> : links.data.results.length === 0 ? (
-          <StateView state="empty" title="Sin causas de pausa" description="Las causas de pausa se administran en Producción." />
+          <StateView state="empty" title="Sin causas de pausa" description="Las causas de pausa se crean en Producción › Causas." />
         ) : (
           <Table caption="Causas de pausa enlazadas" head={["Causa de pausa", "Causa de paro", ""]} min="40rem">
             {links.data.results.map((l) => (

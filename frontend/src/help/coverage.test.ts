@@ -29,6 +29,7 @@ const WHERE: [pattern: RegExp, routes: string[]][] = [
   [/recipes\/RecipeTypes/, ["/recetas/tipos"]], [/recipes\/Recipes/, ["/recetas"]], [/recipes\/Eligible/, ["/recetas/elegibles"]],
   [/recipes\//, ["/recetas/version", "/recetas/comparar"]],
   [/orders\/OrderForm/, ["/ordenes/nueva", "/ordenes/detalle"]], [/orders\/OrderDetail/, ["/ordenes/detalle"]], [/orders\/Orders/, ["/ordenes"]],
+  [/orders\/Targets/, ["/ordenes/destinos"]], [/execution\/Reasons/, ["/produccion/causas"]],
   [/orders\/Planning/, ["/ordenes/cola", "/ordenes/conflictos", "/ordenes/secuencias"]], [/orders\/Imports/, ["/ordenes/importaciones"]],
   [/orders\/Profiles/, ["/ordenes/perfiles", "/ordenes/equivalencias"]], [/orders\/common/, ["/ordenes"]],
   [/execution\//, ["/produccion"]], [/inventory\/Consumption/, ["/produccion"]],

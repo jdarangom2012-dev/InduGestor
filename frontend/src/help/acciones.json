@@ -116,6 +116,9 @@
     "Crear orden": "Crea la orden en borrador con el siguiente número de la secuencia.",
     "Nueva orden": "Abre el formulario para crear una orden."
   },
+  "/ordenes/destinos": {
+    "Cambiar destino": "Elige quién ejecuta la línea o toda la planta."
+  },
   "/produccion": {
     "Iniciar": "Abre el lote de esta orden y te registra como operador.",
     "Iniciar lote": "Crea el lote y empieza a contar el tiempo de producción.",
@@ -130,6 +133,9 @@
     "Abortar": "Termina el lote antes de tiempo. La orden queda retenida.",
     "Corregir": "Compensa un registro equivocado. El original se conserva.",
     "Leer": "Busca el lote con el código escaneado."
+  },
+  "/produccion/causas": {
+    "Nueva causa": "Agrega una razón para elegir en la terminal."
   },
   "/materiales": {
     "Recibir": "Registra la entrada de un material con su lote.",

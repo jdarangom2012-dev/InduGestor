@@ -16,6 +16,9 @@ export const RUN_STATUS_TONE: Record<RunStatus, "success" | "warning" | "neutral
 export const EXTERNAL_MODE = "Control externo; solo consulta.";
 
 export type ReasonCategory = "pause" | "reject" | "rework" | "abort" | "correction";
+export const REASON_CATEGORY_LABEL: Record<ReasonCategory, string> = {
+  pause: "Pausa", reject: "Rechazo", rework: "Reproceso", abort: "Aborto", correction: "Corrección",
+};
 export type Reason = { id: string; company: string; category: ReasonCategory; code: string; name: string; requires_comment: boolean; is_active: boolean };
 
 export type Summary = {

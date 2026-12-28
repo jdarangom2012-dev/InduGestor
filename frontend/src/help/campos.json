@@ -329,6 +329,9 @@
     "Siguiente valor": "Número que recibirá la próxima orden.",
     "Reinicio": "Si el consecutivo sigue siempre o vuelve a empezar cada año."
   },
+  "/ordenes/destinos": {
+    "Quién ejecuta": "Terminal manual: la persona registra el lote. HMI Lite o SCADA: lo maneja el PLC y la terminal solo consulta."
+  },
   "/ordenes/perfiles": {
     "Buscar": "Escribe parte del código o del nombre del perfil.",
     "Código": "Identificador del perfil de importación.",
@@ -378,6 +381,13 @@
     "Tipo de estación": "Clase de estación donde se dosificó el material.",
     "Motivo de la excepción": "Por qué se usa un lote vencido, bloqueado o distinto. Queda en la auditoría.",
     "Buscar código": "Escribe el código del lote producido o parte de él."
+  },
+  "/produccion/causas": {
+    "Categoría": "Cuándo se ofrece la causa: al pausar, rechazar, reprocesar, abortar o corregir. No cambia después de crearla.",
+    "Código": "Identificador corto, por ejemplo PAU-01. No se repite en la misma categoría ni cambia después.",
+    "Nombre": "Texto que verá el operador al elegir la causa.",
+    "Comentario": "Obligatorio: la terminal pide explicar lo ocurrido cada vez que se usa esta causa.",
+    "Estado": "Una causa inactiva no aparece en la terminal; los registros anteriores la conservan."
   },
   "/materiales": {
     "Buscar": "Escribe parte del código o del nombre del material o del lote.",

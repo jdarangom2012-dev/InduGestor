@@ -414,6 +414,14 @@
       "La secuencia de la planta tiene prioridad sobre la de la empresa."
     ]
   },
+  "/ordenes/destinos": {
+    "titulo": "Destinos de ejecución",
+    "puntos": [
+      "Indica quién ejecuta cada línea: la terminal manual, un PLC con HMI Lite o el SCADA existente.",
+      "El destino de la línea manda sobre el de la planta. Sin ninguno, la línea se opera desde la terminal manual.",
+      "No se puede cambiar mientras la línea tenga una ejecución abierta. Guardar no envía nada al PLC."
+    ]
+  },
   "/produccion": {
     "titulo": "Producción",
     "puntos": [
@@ -434,6 +442,14 @@
     "titulo": "Lotes producidos",
     "puntos": [
       "Lotes fabricados, con su orden, cantidades y estado de calidad."
+    ]
+  },
+  "/produccion/causas": {
+    "titulo": "Causas de producción",
+    "puntos": [
+      "Lista de la empresa con las razones que se eligen en la terminal: pausa, rechazo, reproceso, aborto y corrección.",
+      "Una empresa nueva empieza sin causas. Crea al menos una de cada categoría antes de producir.",
+      "Las causas de pausa se pueden enlazar con las causas de paro en Paros › Causas."
     ]
   },
   "/materiales": {

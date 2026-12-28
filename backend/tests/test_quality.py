@@ -601,3 +601,10 @@ def test_cleaning_record_is_insert_only(env: dict[str, Any], clock: Clock) -> No
     assert ok.status_code == 201, ok.json()
     with pytest.raises(IntegrityError), transaction.atomic():
         CleaningRecord.objects.filter(pk=ok.json()["id"]).update(observation="cambio")
+
+
+def test_quality_manager_can_pick_the_product_of_a_plan(env: dict[str, Any]) -> None:
+    products = env["jefe"].get(f"/api/v1/catalog/products/?company={env['a'].pk}&is_active=true")
+    assert products.status_code == 200
+    assert products.json()["count"] > 0
+    assert env["jefe"].get("/api/v1/plants/").json()["count"] > 0

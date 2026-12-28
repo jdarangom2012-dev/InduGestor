@@ -96,7 +96,7 @@ Cada empresa tiene una planta, la línea L-01, el turno T1 y usuarios corporativ
 | Hornos del Norte | Panificación | 8 | 0 | 0 | 15 | 0 | Aplazar | Rechazado (400) |
 | Química Andes | Químicos | 8 | 0 | 0 | 15 | 0 | Aplazar | Rechazado (400) |
 | Polímeros del Sur | Plásticos | 8 | 0 | 0 | 15 | 0 | Aplazar | Rechazado (400) |
-| Laboratorios Vitalis | Farmacéutico | 8 | 0 | 0 | 15 | 0 | Aplazar | Rechazado (400) |
+| Jarabes San Telmo Demo | Farmacéutico | 8 | 0 | 0 | 15 | 0 | Aplazar | Rechazado (400) |
 | Belleza Natural | Cosméticos | 8 | 0 | 0 | 15 | 0 | Aplazar | Rechazado (400) |
 | Pinturas Arcoíris | Pinturas | 8 | 0 | 0 | 15 | 0 | Aplazar | Rechazado (400) |
 

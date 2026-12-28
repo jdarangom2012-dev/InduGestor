@@ -2,7 +2,8 @@
 
 - Calidad: consulta, diseña planes, inspecciona y decide (bloquear y liberar).
 - Jefe de calidad: todo lo de calidad, incluidas la aprobación de planes, la liberación
-  condicional con motivo y las reglas de secuencia.
+  condicional con motivo y las reglas de secuencia. También consulta la estructura y el
+  catálogo, como el rol Calidad: sin ellos no puede elegir el producto de un plan.
 - Administrador corporativo: todo.
 - Supervisor y Operario: consultan y registran limpiezas de línea.
 - Administrador de planta: consulta y administra la política de calidad de su planta.
@@ -33,9 +34,18 @@ ALL = [
     "quality.manage_sequence_rules",
     CLEANING,
 ]
+# Consulta base que el rol Calidad recibe de otros comandos.
+BASE = [
+    "organization.view_company",
+    "organization.view_site",
+    "organization.view_plant",
+    "organization.view_area",
+    "organization.view_productionline",
+    "catalog.view_catalog",
+]
 QUALITY_ROLES: dict[str, list[str]] = {
     "Administrador corporativo": ALL,
-    "Jefe de calidad": ALL,
+    "Jefe de calidad": [*BASE, *ALL],
     "Calidad": [VIEW, "quality.design_plan", "quality.inspect", "quality.decide"],
     "Supervisor": [VIEW, CLEANING],
     "Operario": [VIEW, CLEANING],
