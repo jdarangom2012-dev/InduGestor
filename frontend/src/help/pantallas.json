@@ -404,7 +404,8 @@
     "titulo": "Equivalencias de códigos",
     "puntos": [
       "Traducen los códigos del ERP a los de InduGestor.",
-      "Para productos y materiales usa los códigos alternos del catálogo."
+      "Para productos y materiales usa los códigos alternos del catálogo.",
+      "Si te equivocaste, haz clic en Modificar: puedes corregir todos los datos. El cambio queda en la auditoría y vale para los archivos que se analicen después."
     ]
   },
   "/ordenes/secuencias": {

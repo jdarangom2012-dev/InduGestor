@@ -30,6 +30,7 @@ import { BatchPage, UploadSteps } from "./Imports";
 import { OrderDetailPage } from "./OrderDetail";
 import { Orders } from "./Orders";
 import { Sequences } from "./Planning";
+import { Mappings } from "./Profiles";
 
 const VIEW: Capabilities = { ...NO_CAPS, view_orders: true, view_imports: true, view_import_profiles: true };
 const PLANNER: Capabilities = { ...VIEW, create_orders: true, edit_orders: true, release_orders: true, hold_orders: true, cancel_orders: true, reschedule_orders: true, split_orders: true, upload_imports: true, confirm_imports: true };
@@ -217,6 +218,30 @@ describe("Lote de importación", () => {
     expect(await screen.findByText(/No hay un material con el código/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
     expect(screen.getByRole("link", { name: "equivalencias" })).toBeTruthy();
+  });
+});
+
+describe("Equivalencias", () => {
+  it("permite corregir el sistema, el tipo y el código externo", async () => {
+    auth.caps = { ...PLANNER, manage_code_mappings: true };
+    const mapping = { id: "m1", company: "c1", system: "ERP-X", kind: "unit", external_code: "la unidad (LTS)", internal_id: "kg", internal_value: "", is_active: true };
+    api.fn.mockImplementation((path: string) => {
+      if (path.startsWith("/code-mappings/?")) return Promise.resolve(page([mapping]));
+      if (path.startsWith("/catalog/units/")) return Promise.resolve(page([kg]));
+      return Promise.resolve(page([]));
+    });
+    render(<Mappings params={params()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Modificar la unidad (LTS)" }));
+    const dialog = await screen.findByRole("dialog");
+    const field = (name: RegExp) => within(dialog).getByLabelText(name) as HTMLInputElement;
+    expect(field(/Tipo/).disabled).toBe(false);
+    fireEvent.change(field(/Sistema origen/), { target: { value: "erp-y" } });
+    fireEvent.change(field(/Código externo/), { target: { value: "LTS" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(calls("PATCH")).toHaveLength(1));
+    expect(calls("PATCH")[0]).toEqual(["/code-mappings/m1/", {
+      method: "PATCH", body: { system: "ERP-Y", kind: "unit", external_code: "LTS", internal_id: "kg", is_active: true },
+    }]);
   });
 });
 

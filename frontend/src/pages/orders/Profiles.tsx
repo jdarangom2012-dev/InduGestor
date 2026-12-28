@@ -315,21 +315,22 @@ function MappingForm({ item, company, onClose, onSaved }: { item: Mapping | null
       title={item ? `Modificar ${item.external_code}` : "Nueva equivalencia"}
       onClose={onClose}
       onSubmit={async () => {
-        const body = form.kind === "order_type"
-          ? { internal_value: form.internal_value, is_active: form.is_active }
-          : { internal_id: form.internal_id, is_active: form.is_active };
+        const body = {
+          system: form.system, kind: form.kind, external_code: form.external_code, is_active: form.is_active,
+          ...(form.kind === "order_type" ? { internal_value: form.internal_value } : { internal_id: form.internal_id }),
+        };
         if (item) await api(`/code-mappings/${item.id}/`, { method: "PATCH", body });
-        else await api("/code-mappings/", { method: "POST", body: { company, system: form.system, kind: form.kind, external_code: form.external_code, ...body } });
+        else await api("/code-mappings/", { method: "POST", body: { company, ...body } });
         onSaved();
       }}
     >
       {(errors) => (
         <FormSection title="Equivalencia">
-          <Field label="Sistema origen" required error={fieldError(errors, "system")}>{({ id, invalid }) => <TextInput id={id} value={form.system} onChange={(e) => set({ system: e.target.value.toUpperCase() })} invalid={invalid} disabled={Boolean(item)} maxLength={30} />}</Field>
+          <Field label="Sistema origen" required error={fieldError(errors, "system")}>{({ id, invalid }) => <TextInput id={id} value={form.system} onChange={(e) => set({ system: e.target.value.toUpperCase() })} invalid={invalid} maxLength={30} />}</Field>
           <Field label="Tipo" required error={fieldError(errors, "kind")}>{({ id, invalid }) => (
-            <Select id={id} value={form.kind} onChange={(e) => set({ kind: e.target.value as MappingKind, internal_id: "", internal_value: "" })} invalid={invalid} disabled={Boolean(item)}>{MAPPING_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
+            <Select id={id} value={form.kind} onChange={(e) => set({ kind: e.target.value as MappingKind, internal_id: "", internal_value: "" })} invalid={invalid}>{MAPPING_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
           )}</Field>
-          <Field label="Código externo" required error={fieldError(errors, "external_code")}>{({ id, invalid }) => <TextInput id={id} value={form.external_code} onChange={(e) => set({ external_code: e.target.value })} invalid={invalid} disabled={Boolean(item)} maxLength={100} />}</Field>
+          <Field label="Código externo" required error={fieldError(errors, "external_code")}>{({ id, invalid }) => <TextInput id={id} value={form.external_code} onChange={(e) => set({ external_code: e.target.value })} invalid={invalid} maxLength={100} />}</Field>
           {form.kind === "order_type"
             ? <Field label="Valor interno" required error={fieldError(errors, "internal_value")}>{({ id, invalid }) => <TextInput id={id} value={form.internal_value} onChange={(e) => set({ internal_value: e.target.value })} invalid={invalid} maxLength={100} />}</Field>
             : <Field label="Registro interno" required error={fieldError(errors, "internal_id")}>{({ id, invalid }) => (

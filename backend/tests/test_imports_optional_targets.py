@@ -6,12 +6,13 @@ from typing import Any
 
 import pytest
 
+from apps.audit.models import AuditEvent
 from apps.imports.models import CodeMapping
 from apps.orders.models import OrderRequirement, ProductionOrder
 
 from .imports_support import aord_amat_definition, dtl_line, files, hdr_line, masters
 from .orders_support import API, REASON, approve_raw, get, post, sequence, users
-from .recipes_support import line, recipe, version
+from .recipes_support import line, recipe, unit, version
 
 pytestmark = pytest.mark.django_db
 TRIM = [{"op": "trim"}]
@@ -139,3 +140,33 @@ def test_unknown_recipe_code_is_an_error(env: dict[str, Any]) -> None:
     )
     assert response.status_code == 201, response.json()
     assert "unknown_recipe" in _codes(env, response.json()["id"])
+
+
+def test_mapping_can_be_corrected(env: dict[str, Any]) -> None:
+    wrong = CodeMapping.objects.create(
+        company=env["a"],
+        system="ERPX",
+        kind="unit",
+        external_code="la unidad (LTS)",
+        internal_id=unit("L").pk,
+    )
+    path = f"{API}/code-mappings/{wrong.pk}/"
+    fixed = env["corp"].patch(path, {"external_code": "LTS", "system": "ERPY"}, format="json")
+    assert fixed.status_code == 200, fixed.json()
+    assert (fixed.json()["system"], fixed.json()["external_code"]) == ("ERPY", "LTS")
+    event = AuditEvent.objects.filter(entity_id=str(wrong.pk)).latest("created_at")
+    assert event.changes["external_code"] == {
+        "before": "la unidad (LTS)",
+        "after": "LTS",
+    }
+
+    CodeMapping.objects.create(
+        company=env["a"],
+        system="ERPY",
+        kind="unit",
+        external_code="KGS",
+        internal_id=unit("kg").pk,
+    )
+    repeated = env["corp"].patch(path, {"external_code": "KGS"}, format="json")
+    assert repeated.status_code == 409
+    assert repeated.json()["code"] == "duplicate_mapping"
