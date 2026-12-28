@@ -345,7 +345,7 @@
     "Buscar": "Escribe parte del código externo.",
     "Sistema origen": "Sistema externo que usa el código, igual al del perfil.",
     "Tipo": "Qué se traduce: unidad, planta, línea, tipo de orden, receta o ubicación.",
-    "Código externo": "Código tal como llega en el archivo.",
+    "Código externo": "Código tal como llega en el archivo, sin explicaciones. Por ejemplo LTS.",
     "Valor interno": "Valor de InduGestor que corresponde al código externo.",
     "Registro interno": "Registro de InduGestor que corresponde al código externo.",
     "Activa": "Si la apagas, las importaciones dejan de usar esta equivalencia."
