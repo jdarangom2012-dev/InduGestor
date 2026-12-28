@@ -23,12 +23,21 @@ EXPECTED = {
     "run_report_jobs": timedelta(minutes=1),
     "run_operations": timedelta(minutes=1),
     "purge_edge_events": timedelta(days=1),
+    # Sprint 17: programador de producción (run_scheduler).
+    "purge_import_files": timedelta(days=1),
+    "clearsessions": timedelta(days=1),
+    "backup_database": timedelta(days=1),
+    "verify_restore": timedelta(days=7),
 }
 LABELS = {
     "run_integrations": "Integraciones (salida, entregas y purga)",
     "run_report_jobs": "Reportes asíncronos",
     "run_operations": "Notificaciones y salud",
     "purge_edge_events": "Retención de eventos edge",
+    "purge_import_files": "Retención de originales de importación",
+    "clearsessions": "Limpieza de sesiones vencidas",
+    "backup_database": "Respaldo de la base de datos",
+    "verify_restore": "Restauración verificada en el servidor alterno",
 }
 
 

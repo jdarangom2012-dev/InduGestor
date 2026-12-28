@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Activity, BarChart3, Boxes, ChevronDown, CircleGauge, ClipboardCheck, Cog, Factory, FileSpreadsheet, FlaskConical, Gauge, Library, Lock, LogOut, Network, Plug, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
+import { Activity, BarChart3, Boxes, ChevronDown, CircleGauge, ClipboardCheck, ClipboardList, Cog, Factory, FileSpreadsheet, FlaskConical, Gauge, Library, Lock, LogOut, Network, PackageCheck, Plug, Server, Settings, ShieldCheck, UserRound, Users, X } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { ORG_NAV } from "../org/navigation";
 import { ASSETS_NAV } from "../pages/assets/common";
@@ -124,6 +124,18 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
             <a href={href("/operacion")} onClick={close} aria-current={route === "/operacion" ? "page" : undefined} className={link(route === "/operacion")}>
               <Activity size={19} aria-hidden="true" />
               Operación
+            </a>
+          )}
+          {((user?.capabilities ?? NO_CAPS).view_release || (user?.capabilities ?? NO_CAPS).view_system_diagnostics) && (
+            <a href={href("/version")} onClick={close} aria-current={route === "/version" ? "page" : undefined} className={link(route === "/version")}>
+              <PackageCheck size={19} aria-hidden="true" />
+              Versión y diagnóstico
+            </a>
+          )}
+          {(user?.capabilities ?? NO_CAPS).view_pilot && (
+            <a href={href("/piloto")} onClick={close} aria-current={route.startsWith("/piloto") ? "page" : undefined} className={link(route.startsWith("/piloto"))}>
+              <ClipboardList size={19} aria-hidden="true" />
+              Piloto
             </a>
           )}
           {(user?.capabilities ?? NO_CAPS).view_integrations && (

@@ -88,6 +88,21 @@ Añadir pruebas unitarias, integración, contrato, permisos negativos, regresió
 - Simular desconexión y recuperación.
 - Presentar matriz go/no-go con evidencia.
 
+## Decisiones de producto (aprobadas por Juan, 2026-12-28)
+
+1. **Instalación de producción (ADR-0012).** Docker Compose de producción para Linux (Ubuntu 24.04): PostgreSQL 18, Redis, Django con Gunicorn, un contenedor «programador» que corre los comandos periódicos (reportes, operación e integraciones cada minuto; purga de edge diaria) y Caddy como proxy con HTTPS que sirve la interfaz compilada. HMI Lite se sigue instalando aparte (Sprint 14).
+2. **Endurecimiento.** HSTS, CSP estricta, Referrer-Policy y Permissions-Policy; cookies seguras; `manage.py check --deploy` sin advertencias; errores sin trazas ni rutas. Auditoría de dependencias (pip-audit y npm audit) en el CI: cero críticas o altas salvo aceptación escrita de Juan.
+3. **Versión 1.0.0-rc.1.** Comando que genera el `ReleaseManifest` (versiones, migraciones con huella, checksums de la interfaz compilada, compatibilidad: API v1, PostgreSQL 18, versión mínima de HMI Lite). `GET /api/v1/meta/release/` y `GET /api/v1/meta/compatibility/`. La 1.0.0 se marca solo después del go.
+4. **Versión y diagnóstico.** `GET /api/v1/operations/diagnostics/` redactado (versión, migraciones, configuración en sí/no, latidos, colas, nodos edge, últimos errores) y descargable en JSON para soporte, nunca con secretos; página en la interfaz.
+5. **Piloto en el sistema.** Escenarios por rol con pasos y resultado esperado; resultados (`POST /api/v1/pilot/results/` idempotente: aprobado, fallido o bloqueado, con evidencia); incidencias S1–S4 con componente, línea de tiempo de solo inserción y resolución; problemas conocidos; registro de aceptación (go, no-go o aplazar) inmutable.
+6. **Permisos.** `release.view`, `release.manage`, `diagnostics.view`, `pilot.record`, `pilot.approve`. Solo el administrador corporativo (el orquestador) aprueba el go/no-go; Supervisor, Calidad y Jefe de producción registran resultados e incidencias.
+7. **Respaldo y restauración.** `pg_dump` en formato custom con checksum, retención de 7 diarios y 4 semanales; `IMPORT_FILES_KEY` custodiada aparte. Un respaldo cuenta solo cuando su restauración en un servidor alterno se verifica (migraciones, conteos y checksums), registrado como `BackupRecord` y `RestoreTest`; «Operación» muestra el último respaldo verificado.
+8. **Actualizaciones.** Se prueba la actualización desde v0.15 (Sprint 15) con datos. Política de corrección hacia adelante; el retroceso es restaurar el respaldo previo, con ventana de mantenimiento documentada.
+9. **Carga, soak y caos** con datos sintéticos sobre una pila de producción aparte: 50 usuarios concurrentes, soak de 2 h, caída de base de datos, red y HMI Lite, reinicio y disco lleno.
+10. **Piloto y go/no-go.** Escenarios por rol con 10 empresas ficticias de segmentos distintos (concentrados, alimentos, bebidas, lácteos, panificación, químicos, plásticos, farmacéutico, cosméticos, pinturas), matriz go/no-go con evidencia y plan de soporte. El piloto con usuarios reales en planta lo programa Juan.
+
+Fuera de alcance: funciones nuevas no bloqueantes, certificaciones externas, la tabla de agregados para el rango de 366 días y el manual completo con gráficos (se incluye una ayuda corta por módulo en la aplicación).
+
 ## Fuera de alcance
 
 - Funciones nuevas no bloqueantes.

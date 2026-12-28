@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "indugestor-backend"
-version = "0.1.0"
+version = "1.0.0rc1"
 description = "Servidor central de InduGestor MES"
 requires-python = ">=3.14,<3.15"
 dependencies = [
@@ -20,14 +20,16 @@ dependencies = [
   # Base IANA de zonas horarias idéntica en Windows, Linux y contenedores.
   "tzdata>=2025.2",
   # Sprint 06: cifrado en reposo (AES-GCM) de los archivos originales de importación.
-  "cryptography>=46,<47",
+  "cryptography>=51,<52",
   # Sprint 16: reportes en Excel (.xlsx), escritos en modo de solo escritura.
   "openpyxl>=3.1,<4",
+  # Sprint 17: servidor WSGI de producción (solo Linux; en Windows se usa runserver en desarrollo).
+  "gunicorn>=27,<28",
 ]
 
 [project.optional-dependencies]
 dev = [
-  "pytest>=8,<9",
+  "pytest>=9,<10",
   "pytest-django>=4.11,<5",
   "ruff>=0.14,<1",
   "mypy>=1.18,<2",

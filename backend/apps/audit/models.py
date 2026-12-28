@@ -334,6 +334,22 @@ class AuditEvent(models.Model):
         MAINTENANCE_EXECUTED = "operations.maintenance_executed", "Mantenimiento ejecutado"
         MAINTENANCE_FAILED = "operations.maintenance_failed", "Mantenimiento fallido"
         OPERATIONS_DENIED = "operations.denied", "Operación del sistema rechazada"
+        # Sprint 17: liberación, respaldos, diagnóstico y piloto.
+        RELEASE_MANIFEST_CREATED = "release.manifest_created", "Manifiesto de liberación generado"
+        RELEASE_DENIED = "release.denied", "Consulta de liberación o diagnóstico rechazada"
+        BACKUP_CREATED = "release.backup_created", "Respaldo creado"
+        BACKUP_FAILED = "release.backup_failed", "Respaldo fallido"
+        RESTORE_VERIFIED = "release.restore_verified", "Restauración verificada"
+        RESTORE_FAILED = "release.restore_failed", "Restauración fallida"
+        DIAGNOSTICS_DOWNLOADED = "release.diagnostics_downloaded", "Diagnóstico descargado"
+        PILOT_RUN_CREATED = "pilot.run_created", "Ronda de piloto creada"
+        PILOT_RESULT_RECORDED = "pilot.result_recorded", "Resultado de piloto registrado"
+        INCIDENT_OPENED = "pilot.incident_opened", "Incidencia abierta"
+        INCIDENT_UPDATED = "pilot.incident_updated", "Incidencia actualizada"
+        INCIDENT_RESOLVED = "pilot.incident_resolved", "Incidencia resuelta"
+        KNOWN_ISSUE_SAVED = "pilot.known_issue_saved", "Problema conocido guardado"
+        ACCEPTANCE_RECORDED = "pilot.acceptance_recorded", "Acta de aceptación firmada"
+        PILOT_DENIED = "pilot.denied", "Operación del piloto rechazada"
 
     class Outcome(models.TextChoices):
         SUCCESS = "success", "Éxito"

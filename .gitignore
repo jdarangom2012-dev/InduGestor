@@ -24,6 +24,10 @@ coverage/
 .env
 .env.*
 !.env.example
+!.env.prod.example
+# Instalación de producción (Sprint 17): respaldos y certificados locales nunca se versionan.
+infra/backups/
+infra/certs/
 *.pem
 *.key
 

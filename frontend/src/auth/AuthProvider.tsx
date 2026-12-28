@@ -105,6 +105,13 @@ export type Capabilities = {
   export_reports: boolean;
   view_operations: boolean;
   manage_operations: boolean;
+  // Liberación, diagnóstico y piloto (Sprint 17)
+  view_release: boolean;
+  manage_release: boolean;
+  view_system_diagnostics: boolean;
+  view_pilot: boolean;
+  record_pilot: boolean;
+  approve_pilot: boolean;
 };
 
 /** Usuario de la sesión. `id` es el identificador público (UUID); el PK interno no se expone. */

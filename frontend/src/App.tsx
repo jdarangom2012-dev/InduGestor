@@ -62,6 +62,8 @@ import { BoardsPage } from "./pages/reporting/Boards";
 import { NotificationsPage } from "./pages/reporting/Notifications";
 import { OperationsPage } from "./pages/reporting/Operations";
 import { ReportsPage } from "./pages/reporting/Reports";
+import { KnownIssuesPage, PilotPage, PilotRunPage } from "./pages/release/Pilot";
+import { ReleaseVersionPage } from "./pages/release/Version";
 import { Settings } from "./pages/Settings";
 import { SystemStatus } from "./pages/SystemStatus";
 import { useRoute, type Route } from "./router";
@@ -99,6 +101,7 @@ const titles: Record<Route, string> = {
   "/oee": "OEE", "/oee/snapshots": "Snapshots OEE", "/oee/velocidades": "Velocidades ideales",
   "/integraciones": "Integraciones",
   "/tableros": "Tableros", "/reportes": "Reportes", "/operacion": "Operación del sistema", "/notificaciones": "Notificaciones",
+  "/version": "Versión y diagnóstico", "/piloto": "Piloto", "/piloto/ronda": "Ronda de piloto", "/piloto/problemas": "Problemas conocidos",
 };
 
 const masters: Partial<Record<Route, EntityKey>> = {
@@ -141,6 +144,10 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/reportes") return <ReportsPage params={params} />;
   if (route === "/operacion") return <OperationsPage />;
   if (route === "/notificaciones") return <NotificationsPage />;
+  if (route === "/version") return <ReleaseVersionPage />;
+  if (route === "/piloto") return <PilotPage />;
+  if (route === "/piloto/ronda") return <PilotRunPage key={params.get("id") ?? ""} params={params} />;
+  if (route === "/piloto/problemas") return <KnownIssuesPage />;
   if (route === "/ordenes") return <Orders params={params} />;
   if (route === "/ordenes/nueva") return <NewOrder params={params} />;
   if (route === "/ordenes/detalle") return <OrderDetailPage key={params.get("id") ?? ""} params={params} />;
