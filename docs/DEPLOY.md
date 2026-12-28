@@ -52,7 +52,7 @@ C="docker compose --env-file infra/.env.prod -f infra/compose.prod.yaml"
 $C build
 $C up -d --wait postgres redis
 $C run --rm backend python manage.py migrate
-$C run --rm backend sh -c 'for m in catalog assets recipes orders execution inventory quality downtime edge integrations reporting release; do python manage.py seed_${m}_roles; done; python manage.py seed_pilot_scenarios'
+$C run --rm backend sh -c 'for m in catalog assets recipes orders execution inventory quality downtime edge integrations reporting release plant_admin; do python manage.py seed_${m}_roles; done; python manage.py seed_pilot_scenarios'
 $C run --rm backend python manage.py createsuperuser
 $C up -d --wait
 $C exec -T caddy cat /srv/www/build-manifest.json | $C exec -T backend python manage.py release_manifest --frontend -

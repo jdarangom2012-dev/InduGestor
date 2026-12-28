@@ -7,7 +7,8 @@
   producción»; esos son los roles de producción existentes).
 - Auditor: consulta la versión, los respaldos y el piloto, sin registrar.
 
-Solo agrega permisos: nunca quita otros ni asigna roles a usuarios.
+Solo agrega permisos: nunca quita otros, no devuelve los que alguien retiró a mano y no asigna
+roles a usuarios.
 """
 
 from typing import Any
@@ -15,6 +16,8 @@ from typing import Any
 from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand
 from django.db import transaction
+
+from apps.security.grants import granted_or_withheld
 
 RECORD = [("pilot", "record")]
 ROLES: dict[str, list[tuple[str, str]]] = {
@@ -46,7 +49,7 @@ def seed_release_roles() -> dict[str, int]:
             group = Group.objects.filter(name=name).first()
             if group is None:
                 continue
-            current = set(group.permissions.values_list("pk", flat=True))
+            current = granted_or_withheld(group)
             missing = [
                 perm
                 for app_label, codename in pairs
