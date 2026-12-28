@@ -29,6 +29,25 @@ jobs:
       - name: Escaneo de secretos
         run: python scripts/check_secrets.py
 
+  audit:
+    name: Auditoría de dependencias
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.14"
+      # Versiones fijadas: se auditan tal cual, sin instalarlas. Cualquier hallazgo falla
+      # (Sprint 17: cero críticos o altos salvo aceptación escrita del responsable de producto).
+      - run: uvx pip-audit==2.10.1 --no-deps --disable-pip -r backend/requirements.lock -r backend/requirements-dev.lock
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm audit --audit-level=high
+        working-directory: frontend
+      - run: npm audit --audit-level=high
+        working-directory: hmi-lite/console
+
   backend:
     name: Backend (Django)
     runs-on: ubuntu-latest
@@ -209,3 +228,51 @@ jobs:
           curl --fail --silent http://127.0.0.1:8000/api/v1/ready/
       - if: always()
         run: docker compose -f infra/compose.yaml --profile app down -v
+
+  docker-prod:
+    name: Contenedores (producción)
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    env:
+      COMPOSE: docker compose --env-file infra/.env.prod -f infra/compose.prod.yaml
+    steps:
+      - uses: actions/checkout@v5
+      - name: Variables de prueba (secretos generados solo para este job)
+        run: |
+          {
+            echo "COMPOSE_PROJECT_NAME=indugestor-ci"
+            echo "SITE_ADDRESS=localhost"
+            echo "CADDY_TLS=internal"
+            echo "HTTP_PORT=18080"
+            echo "HTTPS_PORT=18443"
+            echo "APP_BUILD_SHA=${GITHUB_SHA}"
+            echo "DJANGO_SECRET_KEY=$(openssl rand -base64 48 | tr -d '\n')"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "IMPORT_FILES_KEY=$(openssl rand -base64 32)"
+            echo "BACKUP_HOST_DIR=./backups"
+          } > infra/.env.prod
+          mkdir -p infra/backups infra/certs
+          sudo chown 10001:10001 infra/backups
+      - run: $COMPOSE config --quiet
+      - run: $COMPOSE build
+      - run: $COMPOSE up -d --wait postgres redis
+      - run: $COMPOSE run --rm backend python manage.py migrate --noinput
+      - run: $COMPOSE up -d --wait backend caddy scheduler
+      - name: HTTPS, cabeceras y salud
+        run: |
+          curl --fail --silent --insecure --dump-header headers.txt -o /dev/null https://localhost:18443/
+          grep -i "^strict-transport-security:" headers.txt
+          grep -i "^content-security-policy:.*frame-ancestors 'none'" headers.txt
+          grep -i "^x-frame-options: DENY" headers.txt
+          curl --fail --silent --insecure https://localhost:18443/api/v1/health/
+          curl --fail --silent --insecure https://localhost:18443/api/v1/ready/
+          test "$(curl --silent -o /dev/null -w '%{http_code}' http://localhost:18080/)" = "308"
+      - run: $COMPOSE exec -T backend python manage.py check --deploy --fail-level WARNING
+      - name: Manifiesto de liberación y respaldo
+        run: |
+          $COMPOSE exec -T caddy cat /srv/www/build-manifest.json | $COMPOSE exec -T backend python manage.py release_manifest --frontend -
+          $COMPOSE exec -T backend python manage.py backup_database --kind manual
+      - if: failure()
+        run: $COMPOSE logs --tail 200
+      - if: always()
+        run: $COMPOSE down -v

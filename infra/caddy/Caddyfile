@@ -28,8 +28,10 @@
 	@backend path /api/* /admin/*
 	handle @backend {
 		reverse_proxy backend:8000 {
-			# Un poco menos que el límite de Gunicorn (600 s): corta Caddy, no el proceso.
+			# Conexión: 5 s y responde 502 si el backend no está (red caída).
+			# Lectura: un poco menos que el límite de Gunicorn (600 s): corta Caddy, no el proceso.
 			transport http {
+				dial_timeout 5s
 				read_timeout 590s
 			}
 		}
@@ -51,7 +53,7 @@
 		header @html Cache-Control "no-cache"
 		# CSP estricta para la interfaz: solo recursos propios (fuentes locales, sin CDN).
 		# style-src permite atributos style de React; no hay scripts en línea.
-		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'"
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'"
 		header X-Frame-Options DENY
 		try_files {path} /index.html
 		file_server

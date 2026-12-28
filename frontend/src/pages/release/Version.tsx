@@ -160,7 +160,7 @@ export function ReleaseVersionPage() {
                     </ul>
                   )}
                 </div>
-                <p className="text-xs text-muted">Generado {formatDateTime(diag.data.generated_at)}. Solo códigos y estados: nunca contraseñas, claves, direcciones ni contenido.</p>
+                <p className="text-xs text-muted">Generado {formatDateTime(diag.data.generated_at)} · Solo códigos y estados: nunca contraseñas, claves, direcciones ni contenido.</p>
               </div>
             )}
           </Panel>

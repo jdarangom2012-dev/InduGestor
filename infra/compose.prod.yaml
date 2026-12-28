@@ -38,6 +38,12 @@ x-backend: &backend
     POSTGRES_CONN_MAX_AGE: "60"
     REDIS_URL: redis://redis:6379/0
     GUNICORN_WORKERS: ${GUNICORN_WORKERS:-3}
+    GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
+    GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-600}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    SCHEDULER_DAILY_HOUR: ${SCHEDULER_DAILY_HOUR:-2}
+    RESTORE_VERIFY_WEEKDAY: ${RESTORE_VERIFY_WEEKDAY:-6}
+    LOGIN_THROTTLE_RATE: ${LOGIN_THROTTLE_RATE:-20/min}
     # SMTP siempre en producción: sin servidor de correo, cada envío falla y queda marcado; las
     # notificaciones en la aplicación no dependen del correo.
     DJANGO_EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
