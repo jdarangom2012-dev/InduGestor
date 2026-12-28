@@ -558,3 +558,22 @@ def test_version_label() -> None:
     assert manifest.app_version_label("1.0.0rc1") == "1.0.0-rc.1"
     assert manifest.app_version_label("1.0.0") == "1.0.0"
     assert manifest.app_version_label("1.1.0b2") == "1.1.0-beta.2"
+
+
+@pytest.mark.django_db
+def test_seed_does_not_return_permissions_removed_by_hand() -> None:
+    from django.contrib.auth.models import Group, Permission
+
+    seed_release_roles()
+    group = Group.objects.get(name="Administrador de planta")
+    permission = Permission.objects.get(
+        content_type__app_label="release", codename="view_diagnostics"
+    )
+    assert group.permissions.filter(pk=permission.pk).exists()
+    group.permissions.remove(permission)
+    seed_release_roles()
+    assert not group.permissions.filter(pk=permission.pk).exists()
+    # Al volver a marcarlo a mano sale de la lista de retirados.
+    group.permissions.add(permission)
+    seed_release_roles()
+    assert group.permissions.filter(pk=permission.pk).exists()
