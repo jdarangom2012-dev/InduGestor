@@ -193,6 +193,28 @@ paths:
         "400": { "$ref": "#/components/responses/ValidationError" }
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
+  /companies/{id}/logo/:
+    get:
+      operationId: get_company_logo
+      tags: [Empresas]
+      summary: Logo de la empresa
+      description: "Imagen PNG o JPG, tal como se cargó (hasta 2 MB). Empresa fuera del alcance o sin logo: 404. Se carga en la administración (Jazzmin); usa la ruta de `logo_url`, que cambia con cada logo."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+          description: "Identificador público (UUID)."
+      responses:
+        "200":
+          description: Imagen.
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "404": { "$ref": "#/components/responses/NotFound" }
   /companies/{id}/:
     parameters:
       - name: id
@@ -15259,6 +15281,7 @@ components:
           type: string
           maxLength: 64
           description: Zona horaria predeterminada de sus sedes (IANA).
+        logo_url: { type: [string, "null"], readOnly: true, description: "Ruta del logo con su versión; null si no tiene." }
         is_active: { type: boolean, readOnly: true, description: Se cambia solo con activate/deactivate. }
         created_at: { type: string, format: date-time, readOnly: true }
         updated_at: { type: string, format: date-time, readOnly: true }
@@ -15570,6 +15593,7 @@ components:
         name: { type: string }
         country: { type: string }
         timezone: { type: string }
+        logo_url: { type: [string, "null"], description: "Ruta del logo con su versión; null si no tiene." }
     PlantOption:
       type: object
       required: [id, code, name, timezone, company, site, site_name]

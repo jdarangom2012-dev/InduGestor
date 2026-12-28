@@ -3,6 +3,7 @@ import type { Page, Shift, TreeNode } from "../api/organization";
 import { ApiErrorView } from "../components/data/ApiErrorView";
 import { useApi } from "../hooks/useApi";
 import { href } from "../router";
+import { CompanyLogo } from "../components/CompanyLogo";
 import { useOrgContext } from "./OrgContext";
 
 /** Fecha (AAAA-MM-DD) y minutos del día en la zona horaria de la planta. */
@@ -66,7 +67,9 @@ export function PlantContextCard({ now = new Date() }: { now?: Date }) {
     <section aria-labelledby="plant-context-title" className="mt-6 rounded-2xl border border-line bg-card p-5 shadow-sm sm:p-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-start gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text" aria-hidden="true"><Factory size={20} /></span>
+          {company.logo_url
+            ? <CompanyLogo company={company} className="h-12 w-20 shrink-0 border border-line" />
+            : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text" aria-hidden="true"><Factory size={20} /></span>}
           <div>
             <h2 id="plant-context-title" className="font-semibold text-heading">{plant.name} <span className="font-normal text-muted">· {plant.site_name} · {company.name}</span></h2>
             <p className="mt-0.5 text-sm text-muted">

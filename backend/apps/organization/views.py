@@ -10,6 +10,7 @@ from typing import Any, ClassVar
 
 from django.db import IntegrityError, transaction
 from django.db.models import Model, ProtectedError, Q, QuerySet
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
@@ -26,9 +27,12 @@ from apps.common.pagination import StandardPagination
 
 from .audit import audit, audit_denied, diff, organization_of, snapshot
 from .countries import COUNTRY_CODES
+from .logos import content_type as logo_content_type
+from .logos import logo_url
 from .models import (
     Area,
     Company,
+    CompanyLogo,
     OrganizationalModel,
     Plant,
     ProductionLine,
@@ -390,6 +394,20 @@ class CompanyViewSet(OrganizationViewSet):
     def dependents(self, obj: Model) -> dict[str, int]:
         return {"sites": Site.objects.filter(company=obj).count()}
 
+    @action(detail=True, methods=["get"])
+    def logo(self, request: Request, pk: str | None = None) -> HttpResponse:
+        """Logo de una empresa visible (PNG o JPG). Se carga desde la administración."""
+        logo = CompanyLogo.objects.filter(company=self.get_object()).first()
+        if logo is None:
+            raise NotFound("La empresa no tiene logo.")
+        content = bytes(logo.content)
+        response = HttpResponse(content, content_type=logo_content_type(content))
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+        # La ruta lleva la versión del logo: la copia del navegador nunca queda vieja.
+        response["Cache-Control"] = "private, max-age=86400"
+        return response
+
 
 class SiteViewSet(OrganizationViewSet):
     model = Site
@@ -653,6 +671,7 @@ def _company_option(company: Company) -> dict[str, Any]:
         "name": company.trade_name,
         "country": company.country,
         "timezone": company.timezone,
+        "logo_url": logo_url(company),
     }
 
 

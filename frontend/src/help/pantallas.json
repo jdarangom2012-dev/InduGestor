@@ -1,0 +1,643 @@
+{
+  "/": {
+    "titulo": "Resumen",
+    "puntos": [
+      "Muestra los indicadores de hoy de tu planta activa: producción, órdenes, calidad y paros.",
+      "Cambia de empresa o planta con los selectores del menú izquierdo.",
+      "Los botones de arriba llevan a los tableros, los reportes y la creación de una orden."
+    ]
+  },
+  "/login": {
+    "titulo": "Iniciar sesión",
+    "puntos": [
+      "Entra con tu usuario o tu correo y tu contraseña.",
+      "Si la olvidaste, usa «¿Olvidaste tu contraseña?» y recibirás un enlace por correo.",
+      "Tras varios intentos fallidos el acceso se bloquea unos minutos."
+    ]
+  },
+  "/recuperar": {
+    "titulo": "Recuperar contraseña",
+    "puntos": [
+      "Escribe el correo de tu cuenta y te enviamos un enlace para crear una contraseña nueva.",
+      "El enlace vence en 2 horas. Si no llega, revisa el correo no deseado o pide ayuda al administrador."
+    ]
+  },
+  "/restablecer": {
+    "titulo": "Crear contraseña nueva",
+    "puntos": [
+      "Escribe dos veces la contraseña nueva. Debe tener al menos 12 caracteres.",
+      "Al guardarla vuelves a iniciar sesión con ella."
+    ]
+  },
+  "/activar": {
+    "titulo": "Activar cuenta",
+    "puntos": [
+      "Crea la contraseña con la que vas a entrar. Debe tener al menos 12 caracteres.",
+      "Si el enlace venció, pide al administrador que te reenvíe la invitación."
+    ]
+  },
+  "/cambiar-clave": {
+    "titulo": "Cambiar contraseña",
+    "puntos": [
+      "Escribe tu contraseña actual y dos veces la nueva.",
+      "Si el sistema te trajo aquí al entrar, debes cambiarla antes de seguir."
+    ]
+  },
+  "/perfil": {
+    "titulo": "Mi perfil",
+    "puntos": [
+      "Cambia tu nombre, tu idioma y tu zona horaria.",
+      "En «Mis sesiones» ves en qué equipos está abierta tu cuenta y puedes cerrarlas."
+    ]
+  },
+  "/configuracion": {
+    "titulo": "Configuración",
+    "puntos": [
+      "Elige el tema claro, oscuro o automático. Se guarda en este equipo.",
+      "Las demás preferencias de esta pantalla están en preparación y todavía no tienen efecto.",
+      "Los avisos que recibes se eligen en Notificaciones."
+    ]
+  },
+  "/sistema": {
+    "titulo": "Estado del sistema",
+    "puntos": [
+      "Muestra si el servidor y la base de datos responden.",
+      "Si algo falla, copia el código de seguimiento y entrégalo a soporte."
+    ]
+  },
+  "/personal": {
+    "titulo": "Personal",
+    "puntos": [
+      "Este módulo está planificado y todavía no tiene pantallas.",
+      "Los usuarios y sus permisos se administran en Seguridad."
+    ]
+  },
+  "/notificaciones": {
+    "titulo": "Notificaciones",
+    "puntos": [
+      "Avisos de tu alcance.",
+      "Elige cuáles quieres ver en la campana y cuáles también por correo."
+    ]
+  },
+  "/maestros/organizacion": {
+    "titulo": "Organización",
+    "puntos": [
+      "Estructura de la empresa: sedes, plantas, áreas y líneas de producción.",
+      "Créala de arriba hacia abajo: primero la sede, luego la planta, sus áreas y sus líneas.",
+      "Nada con registros relacionados se borra: se desactiva y conserva su historial."
+    ]
+  },
+  "/maestros/organizacion/empresas": {
+    "titulo": "Empresas",
+    "puntos": [
+      "Cada empresa tiene sus propios datos, usuarios y permisos, separados de las demás.",
+      "Solo el superusuario crea empresas.",
+      "El logo se carga en la administración (Jazzmin): Organización › Empresas, abre la empresa y elige «Logo nuevo»."
+    ]
+  },
+  "/maestros/organizacion/sedes": {
+    "titulo": "Sedes",
+    "puntos": [
+      "Lugares donde opera la empresa activa. Una sede puede tener varias plantas."
+    ]
+  },
+  "/maestros/organizacion/plantas": {
+    "titulo": "Plantas",
+    "puntos": [
+      "Plantas de la empresa activa.",
+      "La zona horaria define la hora con la que se registran turnos, órdenes y paros."
+    ]
+  },
+  "/maestros/organizacion/areas": {
+    "titulo": "Áreas",
+    "puntos": [
+      "Divisiones de la planta activa, por ejemplo Mezcla o Empaque.",
+      "Un área puede contener otras áreas."
+    ]
+  },
+  "/maestros/organizacion/lineas": {
+    "titulo": "Líneas de producción",
+    "puntos": [
+      "Líneas de la planta activa. En ellas se programan las órdenes y se miden los paros y el OEE.",
+      "Escribe la capacidad nominal si no vas a definir velocidades ideales por producto."
+    ]
+  },
+  "/maestros/organizacion/turnos": {
+    "titulo": "Turnos",
+    "puntos": [
+      "Horarios de trabajo de la planta activa.",
+      "Dos turnos vigentes no se pueden cruzar.",
+      "Un turno puede terminar al día siguiente."
+    ]
+  },
+  "/seguridad": {
+    "titulo": "Seguridad",
+    "puntos": [
+      "Usuarios, roles y asignaciones por empresa o planta; sesiones y auditoría.",
+      "Los permisos se dan con un rol en un alcance, nunca directamente al usuario."
+    ]
+  },
+  "/seguridad/usuarios": {
+    "titulo": "Usuarios",
+    "puntos": [
+      "Invita a una persona con su correo y asígnale un rol en una empresa o planta.",
+      "La persona crea su contraseña desde el correo que recibe.",
+      "Bloquear un usuario cierra sus sesiones; su historial se conserva."
+    ]
+  },
+  "/seguridad/roles": {
+    "titulo": "Roles y permisos",
+    "puntos": [
+      "Un rol es un conjunto de permisos, por ejemplo Supervisor.",
+      "Cambiar un rol afecta de inmediato a todos los que lo tienen.",
+      "La matriz compara qué puede hacer cada rol."
+    ]
+  },
+  "/seguridad/asignaciones": {
+    "titulo": "Asignaciones",
+    "puntos": [
+      "Una asignación da a un usuario un rol dentro de una empresa o de una planta.",
+      "Un usuario puede tener varias asignaciones.",
+      "Pon fecha final para accesos temporales."
+    ]
+  },
+  "/seguridad/sesiones": {
+    "titulo": "Sesiones",
+    "puntos": [
+      "Equipos donde hay cuentas abiertas.",
+      "Revoca una sesión si no la reconoces o si alguien olvidó salir."
+    ]
+  },
+  "/seguridad/auditoria": {
+    "titulo": "Auditoría",
+    "puntos": [
+      "Registro de quién hizo qué y cuándo. Nadie lo puede modificar ni borrar.",
+      "Filtra por fecha, acción y resultado, y exporta a CSV si lo necesitas."
+    ]
+  },
+  "/catalogos": {
+    "titulo": "Catálogos",
+    "puntos": [
+      "Unidades, categorías, materiales, productos y terceros de la empresa."
+    ]
+  },
+  "/catalogos/unidades": {
+    "titulo": "Unidades y conversor",
+    "puntos": [
+      "Unidades de medida comunes a todas las empresas.",
+      "El conversor solo pasa entre unidades de la misma dimensión, por ejemplo de libras a kilogramos."
+    ]
+  },
+  "/catalogos/categorias-materiales": {
+    "titulo": "Categorías de materiales",
+    "puntos": [
+      "Grupos para ordenar los materiales. Una categoría puede tener subcategorías."
+    ]
+  },
+  "/catalogos/categorias-productos": {
+    "titulo": "Categorías de productos",
+    "puntos": [
+      "Grupos para ordenar los productos. Una categoría puede tener subcategorías."
+    ]
+  },
+  "/catalogos/materiales": {
+    "titulo": "Materiales",
+    "puntos": [
+      "Materias primas, empaques y demás insumos de la empresa.",
+      "Activa el control de lote si necesitas trazabilidad y el de vencimiento si caducan.",
+      "En el detalle puedes agregar los códigos con los que otros sistemas conocen el material."
+    ]
+  },
+  "/catalogos/productos": {
+    "titulo": "Productos",
+    "puntos": [
+      "Lo que fabrica la empresa. Cada producto necesita una receta aprobada para producirse.",
+      "En el detalle puedes agregar los códigos con los que otros sistemas conocen el producto."
+    ]
+  },
+  "/catalogos/importaciones": {
+    "titulo": "Importaciones",
+    "puntos": [
+      "Carga muchos materiales o productos desde un archivo CSV.",
+      "Primero valida: verás los errores de cada fila sin guardar nada.",
+      "Al ejecutar se aplican todas las filas o ninguna."
+    ]
+  },
+  "/catalogos/terceros": {
+    "titulo": "Terceros",
+    "puntos": [
+      "Dueños de materiales que trabajas para otros (maquila) y demás terceros."
+    ]
+  },
+  "/catalogos/busqueda": {
+    "titulo": "Búsqueda en catálogos",
+    "puntos": [
+      "Encuentra materiales y productos por código, nombre o código alterno."
+    ]
+  },
+  "/recursos": {
+    "titulo": "Recursos industriales",
+    "puntos": [
+      "Equipos, nodos edge, dispositivos y señales lógicas de la planta.",
+      "Aquí se describe la planta: ninguna de estas pantallas se conecta ni escribe en un PLC."
+    ]
+  },
+  "/recursos/equipos": {
+    "titulo": "Equipos",
+    "puntos": [
+      "Máquinas de la planta, con su ubicación y sus datos técnicos.",
+      "Un equipo nuevo queda en borrador hasta que lo activas.",
+      "Un equipo retirado no vuelve a usarse; puedes indicar cuál lo reemplaza."
+    ]
+  },
+  "/recursos/tipos": {
+    "titulo": "Tipos de equipo",
+    "puntos": [
+      "Clases de equipo, por ejemplo mezcladora o tolva.",
+      "Las capacidades son los datos técnicos que se pedirán a cada equipo de ese tipo."
+    ]
+  },
+  "/recursos/nodos": {
+    "titulo": "Nodos edge",
+    "puntos": [
+      "Equipos con HMI Lite instalados en la planta.",
+      "El estado es administrativo: no indica si el nodo está conectado."
+    ]
+  },
+  "/recursos/dispositivos": {
+    "titulo": "Dispositivos lógicos",
+    "puntos": [
+      "PLC y demás dispositivos previstos en la configuración.",
+      "No escribas direcciones de red ni claves: se rechazan."
+    ]
+  },
+  "/recursos/senales": {
+    "titulo": "Señales lógicas",
+    "puntos": [
+      "Qué significa cada señal de un equipo: medición, estado, contador o alarma.",
+      "No contiene valores en vivo."
+    ]
+  },
+  "/recursos/asociaciones": {
+    "titulo": "Asociaciones",
+    "puntos": [
+      "Qué dispositivo atiende a cada equipo.",
+      "Un equipo tiene como máximo un dispositivo principal activo."
+    ]
+  },
+  "/recursos/configuracion": {
+    "titulo": "Configuración de planta",
+    "puntos": [
+      "Valida los cambios y publica una versión que ya no se modifica.",
+      "Compara dos versiones para ver qué cambió.",
+      "Publicar no conecta ni activa dispositivos."
+    ]
+  },
+  "/recursos/diagnostico": {
+    "titulo": "Diagnóstico de configuración",
+    "puntos": [
+      "Lista lo que falta o está mal antes de publicar.",
+      "Cada aviso lleva al registro que hay que corregir."
+    ]
+  },
+  "/recursos/sincronizacion": {
+    "titulo": "Sincronización edge",
+    "puntos": [
+      "Qué ha enviado cada nodo HMI Lite al MES.",
+      "Genera el token con el que se identifica cada nodo y guárdalo: se muestra una sola vez.",
+      "Un conflicto es un mismo evento con dos contenidos distintos; decide cuál vale."
+    ]
+  },
+  "/recetas": {
+    "titulo": "Recetas",
+    "puntos": [
+      "Las recetas son de la empresa: se diseñan en borrador, se envían a revisión y se aprueban.",
+      "Una versión aprobada no se modifica: se crea otra versión."
+    ]
+  },
+  "/recetas/tipos": {
+    "titulo": "Tipos de receta",
+    "puntos": [
+      "Reglas comunes a un grupo de recetas, como si los componentes deben sumar la cantidad base."
+    ]
+  },
+  "/recetas/version": {
+    "titulo": "Versión de receta",
+    "puntos": [
+      "Cabecera, componentes, parámetros y adjuntos de la versión.",
+      "Solo un borrador se puede modificar.",
+      "Usa «Escalar» para calcular los materiales de otra cantidad sin crear una orden."
+    ]
+  },
+  "/recetas/comparar": {
+    "titulo": "Comparar versiones",
+    "puntos": [
+      "Muestra qué se agregó, se quitó o cambió entre dos versiones.",
+      "Elige la otra versión desde el detalle con «Comparar»."
+    ]
+  },
+  "/recetas/elegibles": {
+    "titulo": "Versiones elegibles",
+    "puntos": [
+      "Versiones aprobadas de un producto que se podrían usar en la fecha elegida."
+    ]
+  },
+  "/ordenes": {
+    "titulo": "Órdenes",
+    "puntos": [
+      "Crea una orden, planifícala y libérala para que aparezca en la terminal de la línea.",
+      "Liberar exige línea, fechas y una receta aprobada y vigente.",
+      "Una orden retenida no se puede iniciar hasta reanudarla y liberarla otra vez."
+    ]
+  },
+  "/ordenes/nueva": {
+    "titulo": "Nueva orden",
+    "puntos": [
+      "Elige primero el producto; después aparecen sus recetas aprobadas.",
+      "La orden se crea en borrador con el siguiente número de la secuencia.",
+      "Todavía no se puede producir: hay que planificarla y liberarla."
+    ]
+  },
+  "/ordenes/detalle": {
+    "titulo": "Detalle de la orden",
+    "puntos": [
+      "Datos, materiales, historial y acciones de la orden.",
+      "Solo ves los botones que permiten el estado de la orden y tu rol."
+    ]
+  },
+  "/ordenes/cola": {
+    "titulo": "Cola por línea",
+    "puntos": [
+      "Órdenes liberadas o en proceso de la línea, en el orden en que se harían.",
+      "Es informativa: no envía nada a la línea."
+    ]
+  },
+  "/ordenes/conflictos": {
+    "titulo": "Conflictos de planeación",
+    "puntos": [
+      "Órdenes que se cruzan en una línea, caen en horas no disponibles o superan la capacidad.",
+      "Un cruce solo informa; una restricción bloqueante impide liberar."
+    ]
+  },
+  "/ordenes/importaciones": {
+    "titulo": "Importación de órdenes",
+    "puntos": [
+      "Carga archivos del ERP con un perfil aprobado.",
+      "Primero se analiza el archivo; ninguna orden se crea hasta confirmar."
+    ]
+  },
+  "/ordenes/importaciones/lote": {
+    "titulo": "Lote de importación",
+    "puntos": [
+      "Revisa cada fila: nueva, sin cambios, cambiada o en conflicto.",
+      "Confirma para crear o actualizar las órdenes válidas."
+    ]
+  },
+  "/ordenes/perfiles": {
+    "titulo": "Perfiles de importación",
+    "puntos": [
+      "Un perfil enseña al sistema a leer los archivos de un sistema origen (TXT, CSV, JSON o XML).",
+      "Debe aprobarse antes de usarse. Una versión aprobada se clona para cambiarla."
+    ]
+  },
+  "/ordenes/equivalencias": {
+    "titulo": "Equivalencias de códigos",
+    "puntos": [
+      "Traducen los códigos del ERP a los de InduGestor.",
+      "Para productos y materiales usa los códigos alternos del catálogo."
+    ]
+  },
+  "/ordenes/secuencias": {
+    "titulo": "Secuencias de numeración",
+    "puntos": [
+      "Definen el número de las órdenes nuevas.",
+      "La secuencia de la planta tiene prioridad sobre la de la empresa."
+    ]
+  },
+  "/produccion": {
+    "titulo": "Producción",
+    "puntos": [
+      "Terminal de la línea: elige la línea e inicia una orden liberada.",
+      "Declara lo bueno, lo rechazado y lo que se reprocesa; registra el consumo de materiales.",
+      "Pausa con su causa y cierra el lote al terminar.",
+      "Un error se corrige con una compensación: la declaración original no se borra."
+    ]
+  },
+  "/produccion/ejecucion": {
+    "titulo": "Detalle de la ejecución",
+    "puntos": [
+      "Declaraciones, pausas, consumos y operadores del lote, en orden.",
+      "Usa «Corregir» para compensar una cantidad equivocada."
+    ]
+  },
+  "/produccion/lotes": {
+    "titulo": "Lotes producidos",
+    "puntos": [
+      "Lotes fabricados, con su orden, cantidades y estado de calidad."
+    ]
+  },
+  "/materiales": {
+    "titulo": "Materiales e inventario",
+    "puntos": [
+      "Saldos por ubicación y lote.",
+      "«Recibir» registra la entrada; «Mover o ajustar» entrega a línea, traslada, devuelve o corrige."
+    ]
+  },
+  "/materiales/movimientos": {
+    "titulo": "Movimientos de inventario",
+    "puntos": [
+      "Historial de entradas, salidas y traslados.",
+      "Un movimiento no se edita: se revierte con otro contrario y su motivo."
+    ]
+  },
+  "/materiales/ubicaciones": {
+    "titulo": "Ubicaciones",
+    "puntos": [
+      "Bodegas, líneas y lugares de proceso donde hay material.",
+      "Una ubicación puede representar una tolva, silo o tanque y mostrar su nivel."
+    ]
+  },
+  "/materiales/lotes": {
+    "titulo": "Lotes de inventario",
+    "puntos": [
+      "Lotes de materiales y productos con su vencimiento y estado.",
+      "Un lote en cuarentena, bloqueado o vencido solo se consume con una excepción autorizada."
+    ]
+  },
+  "/materiales/trazabilidad": {
+    "titulo": "Trazabilidad",
+    "puntos": [
+      "Hacia atrás: qué materiales se usaron en un lote producido.",
+      "Hacia adelante: en qué lotes se usó un material."
+    ]
+  },
+  "/calidad": {
+    "titulo": "Calidad",
+    "puntos": [
+      "Muestras que toca tomar según el plan y lotes que esperan decisión.",
+      "Un lote producido no se libera hasta que calidad lo decide."
+    ]
+  },
+  "/calidad/inspecciones": {
+    "titulo": "Inspecciones",
+    "puntos": [
+      "Muestras registradas con su resultado.",
+      "Las nuevas se crean desde los pendientes o desde el lote."
+    ]
+  },
+  "/calidad/inspeccion": {
+    "titulo": "Inspección",
+    "puntos": [
+      "Escribe el resultado de cada parámetro; el sistema dice si cumple.",
+      "Al completarla ya no admite cambios.",
+      "Un parámetro crítico fuera de límites bloquea el lote de inmediato."
+    ]
+  },
+  "/calidad/lote": {
+    "titulo": "Calidad del lote",
+    "puntos": [
+      "Inspecciones, decisiones y no conformidades del lote.",
+      "Aquí se libera, se bloquea o se libera con condición."
+    ]
+  },
+  "/calidad/planes": {
+    "titulo": "Planes de calidad",
+    "puntos": [
+      "Qué se mide en cada producto, con qué límites y cada cuánto.",
+      "Un producto tiene un solo plan activo por etapa."
+    ]
+  },
+  "/calidad/plan": {
+    "titulo": "Plan de calidad",
+    "puntos": [
+      "Agrega los parámetros por medir y sus límites.",
+      "Un crítico fuera de límites bloquea el lote.",
+      "Al aprobar una versión, la anterior queda obsoleta."
+    ]
+  },
+  "/calidad/no-conformidades": {
+    "titulo": "No conformidades",
+    "puntos": [
+      "Incumplimientos encontrados, con su gravedad y tratamiento.",
+      "Decide la disposición, registra el tratamiento y ciérrala cuando esté resuelta."
+    ]
+  },
+  "/calidad/secuencias": {
+    "titulo": "Reglas de secuencia",
+    "puntos": [
+      "Evitan contaminación entre productos: impiden un cambio o exigen limpieza antes.",
+      "Sin reglas, cualquier receta puede seguir a otra."
+    ]
+  },
+  "/calidad/limpiezas": {
+    "titulo": "Limpiezas de línea",
+    "puntos": [
+      "Constancia de las limpiezas hechas.",
+      "Habilitan el inicio cuando una regla de secuencia la exige."
+    ]
+  },
+  "/paros": {
+    "titulo": "Paros",
+    "puntos": [
+      "Detenciones de cada línea y su causa.",
+      "Los paros sin causa esperan en la bandeja «sin clasificar».",
+      "Las pausas de producción llegan aquí solas."
+    ]
+  },
+  "/paros/causas": {
+    "titulo": "Causas de paro",
+    "puntos": [
+      "Catálogo de la empresa en hasta 3 niveles: grupo, causa y subcausa.",
+      "Un paro no planificado baja la disponibilidad; uno planificado resta del tiempo programado."
+    ]
+  },
+  "/paros/calendario": {
+    "titulo": "Calendario productivo",
+    "puntos": [
+      "Tiempo planificado = horas de turno, menos descansos y días sin producción, más turnos extra.",
+      "Cada cambio crea una versión nueva; las anteriores se conservan."
+    ]
+  },
+  "/oee": {
+    "titulo": "OEE",
+    "puntos": [
+      "OEE = disponibilidad × rendimiento × calidad.",
+      "Se calcula con lo declarado, los paros y las velocidades ideales.",
+      "Un dato provisional puede cambiar mientras se siguen registrando datos."
+    ]
+  },
+  "/oee/snapshots": {
+    "titulo": "Snapshots OEE",
+    "puntos": [
+      "Resultados guardados que ya no cambian, para comparar o presentar."
+    ]
+  },
+  "/oee/velocidades": {
+    "titulo": "Velocidades ideales",
+    "puntos": [
+      "Cuánto debería producir la línea por hora con cada producto.",
+      "Sin velocidad se usa la capacidad nominal de la línea si tiene la misma unidad."
+    ]
+  },
+  "/integraciones": {
+    "titulo": "Integraciones",
+    "puntos": [
+      "Mensajes con ERP, SCADA y archivos, con llave y firma.",
+      "Un mensaje que no se pudo procesar queda en dead-letter con su motivo: nada se pierde.",
+      "La traza sigue un dato desde que entra hasta el resultado que sale."
+    ]
+  },
+  "/tableros": {
+    "titulo": "Tableros",
+    "puntos": [
+      "Indicadores de tu alcance por empresa, planta, línea y periodo.",
+      "Los filtros quedan en la dirección: puedes compartir la vista."
+    ]
+  },
+  "/reportes": {
+    "titulo": "Reportes",
+    "puntos": [
+      "Los reportes se generan en segundo plano; te llega una notificación cuando están listos.",
+      "Solo traen filas de las plantas que puedes ver.",
+      "El archivo se puede descargar durante 7 días."
+    ]
+  },
+  "/operacion": {
+    "titulo": "Operación del sistema",
+    "puntos": [
+      "Salud de la base, colas, nodos edge y comandos periódicos, sin secretos.",
+      "El mantenimiento seguro solo ofrece acciones de una lista cerrada, con vista previa, motivo y confirmación."
+    ]
+  },
+  "/version": {
+    "titulo": "Versión y diagnóstico",
+    "puntos": [
+      "Muestra la versión instalada, su manifiesto (migraciones e interfaz) y la compatibilidad con PostgreSQL y HMI Lite.",
+      "Un respaldo solo cuenta cuando se restauró y verificó en un servidor alterno.",
+      "El diagnóstico descargable sirve para soporte y nunca incluye contraseñas, claves ni direcciones."
+    ]
+  },
+  "/piloto": {
+    "titulo": "Piloto",
+    "puntos": [
+      "Una ronda prueba la versión instalada en una planta con escenarios por rol.",
+      "Registra cada escenario como aprobado, fallido o bloqueado, siempre con evidencia; vale el último registro.",
+      "Las incidencias van de S1 (detiene la operación) a S4 (cosmética) y guardan su línea de tiempo.",
+      "El go exige todos los escenarios aprobados y ninguna S1 o S2 abierta; lo firma el administrador corporativo y el acta no se modifica."
+    ]
+  },
+  "/piloto/ronda": {
+    "titulo": "Ronda de piloto",
+    "puntos": [
+      "Abre cada escenario de tu rol, haz los pasos y registra el resultado con evidencia.",
+      "Si algo falla, abre una incidencia y enlázala.",
+      "El acta se firma cuando no quedan pendientes."
+    ]
+  },
+  "/piloto/problemas": {
+    "titulo": "Problemas conocidos",
+    "puntos": [
+      "Limitaciones aceptadas de la versión, con la forma de trabajar mientras se corrigen."
+    ]
+  }
+}

@@ -12,6 +12,7 @@ from django.db.models import Model
 from rest_framework import serializers
 
 from .countries import COUNTRY_CODES
+from .logos import logo_url
 from .models import (
     Area,
     Company,
@@ -151,6 +152,7 @@ class CountryField(serializers.CharField):
 class CompanySerializer(OrganizationalSerializer):
     timezone = TimezoneField(max_length=64)
     country = CountryField(max_length=2)
+    logo_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Company
@@ -162,9 +164,13 @@ class CompanySerializer(OrganizationalSerializer):
             "tax_id",
             "country",
             "timezone",
+            "logo_url",
             *OrganizationalSerializer.common_read_only[1:],
         ]
         read_only_fields = OrganizationalSerializer.common_read_only
+
+    def get_logo_url(self, obj: Company) -> str | None:
+        return logo_url(obj)
 
     def duplicate_message(self) -> str:
         return "Ya existe una empresa con este código."

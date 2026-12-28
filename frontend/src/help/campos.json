@@ -1,0 +1,586 @@
+{
+  "*": {
+    "Código": "Identificador corto y único del registro. Sirve para encontrarlo y para enlazarlo desde otros módulos.",
+    "Nombre": "Nombre con el que el registro aparece en las listas, los selectores y los reportes.",
+    "Descripción": "Texto libre para explicar qué es o cuándo se usa. No afecta los cálculos.",
+    "Motivo": "Por qué haces este cambio. Queda en la auditoría con tu usuario y la fecha.",
+    "Comentario": "Nota adicional para quien revise el registro después.",
+    "Notas": "Observaciones libres. No cambian el comportamiento del registro.",
+    "Tipo": "Clase del registro. Define qué datos se piden y cómo se trata.",
+    "Estado": "Muestra solo los registros en el estado elegido.",
+    "Alcance": "Muestra solo lo que pertenece a la empresa o planta elegida.",
+    "Empresa": "Empresa dueña de los datos. Solo aparecen las empresas a las que tienes acceso.",
+    "Planta": "Planta con la que vas a trabajar. Solo aparecen las plantas a las que tienes acceso.",
+    "Línea": "Línea de producción a la que corresponde el registro o el filtro.",
+    "Producto": "Producto del catálogo al que corresponde el registro.",
+    "Material": "Material del catálogo al que corresponde el registro.",
+    "Unidad": "Unidad de medida de la cantidad. Debe ser compatible con la del producto o material.",
+    "Cantidad": "Cantidad en la unidad indicada. Usa coma o punto para los decimales.",
+    "Desde": "Primer día que se incluye en la consulta.",
+    "Hasta": "Último día que se incluye en la consulta.",
+    "Vigente desde": "Fecha desde la que el registro se puede usar.",
+    "Vigente hasta": "Último momento en que el registro se puede usar. Vacío: no vence.",
+    "Resumen del cambio": "Qué cambió en esta versión. Ayuda a comparar versiones y a quien aprueba.",
+    "Motivo del cambio": "Por qué se hace el cambio. Queda en la auditoría.",
+    "Buscar": "Escribe parte del código o del nombre. La lista se actualiza sola al dejar de escribir.",
+    "Por página": "Cuántos registros muestra la lista en cada página.",
+    "Empresa activa": "Empresa con la que trabajas. Cambia los datos de todas las pantallas y el logo del menú.",
+    "Planta activa": "Planta con la que trabajas. Las pantallas de operación muestran sus datos y su hora local.",
+    "Buscar orden, producto o lote": "Buscador general, todavía sin conectar. Por ahora usa los filtros de cada pantalla o Catálogos › Búsqueda.",
+    "Incluir inactivos": "Muestra también los registros desactivados. Su historial se conserva.",
+    "Incluir inactivas": "Muestra también los registros desactivados. Su historial se conserva.",
+    "Mostrar inactivos": "Muestra también la estructura desactivada. Su historial se conserva.",
+    "Claro": "Fondo claro. Recomendado en oficinas y lugares iluminados.",
+    "Oscuro": "Fondo oscuro. Recomendado en salas de control y lugares con poca luz.",
+    "Automático": "Sigue el tema claro u oscuro configurado en tu equipo."
+  },
+  "/login": {
+    "Usuario o correo": "Tu nombre de usuario o el correo con el que te registraron. No distingue mayúsculas.",
+    "Contraseña": "Tu contraseña personal. Tras varios intentos fallidos el acceso se bloquea unos minutos."
+  },
+  "/recuperar": {
+    "Correo": "Correo de tu cuenta. Si existe, recibes un enlace para crear una contraseña nueva; vence en 2 horas."
+  },
+  "/restablecer": {
+    "Contraseña nueva": "Mínimo 12 caracteres. No uses solo números, tu nombre ni una contraseña común.",
+    "Repite la contraseña": "Escríbela igual otra vez para evitar errores de digitación."
+  },
+  "/activar": {
+    "Contraseña nueva": "Contraseña con la que vas a entrar. Mínimo 12 caracteres; no uses solo números ni tu nombre.",
+    "Repite la contraseña": "Escríbela igual otra vez para evitar errores de digitación."
+  },
+  "/cambiar-clave": {
+    "Contraseña actual": "La contraseña con la que entras hoy. Confirma que eres tú quien hace el cambio.",
+    "Contraseña nueva": "Mínimo 12 caracteres. No uses solo números, tu nombre ni una contraseña común.",
+    "Repite la contraseña": "Escríbela igual otra vez para evitar errores de digitación."
+  },
+  "/perfil": {
+    "Nombres": "Tus nombres, como los verán los demás usuarios en registros y auditoría.",
+    "Apellidos": "Tus apellidos, como los verán los demás usuarios en registros y auditoría.",
+    "Idioma": "Idioma preferido de tu cuenta.",
+    "Zona horaria": "Zona horaria de tu cuenta. Las pantallas de planta usan la hora de la planta."
+  },
+  "/configuracion": {
+    "Densidad de tablas": "Separación entre las filas de las tablas. En preparación: hoy la elección no se guarda ni cambia las tablas.",
+    "Alertas de paros y calidad": "Aviso cuando una línea se detiene o un lote se rechaza. En preparación: los avisos activos se eligen en Notificaciones.",
+    "Sonido en alarmas prioritarias": "Sonido en las terminales de planta. En preparación: hoy no emite sonido."
+  },
+  "/notificaciones": {
+    "en la campana": "Muestra este tipo de aviso en la campana de la barra superior.",
+    "por correo": "Envía este tipo de aviso también a tu correo. Necesita que tu usuario tenga correo."
+  },
+  "/maestros/organizacion": {
+    "Código": "Identificador corto y único dentro de su nivel. Aparece en listas, etiquetas y archivos de integración.",
+    "Estado": "Muestra los registros activos, los inactivos o todos.",
+    "Nombre comercial": "Nombre con el que se conoce la empresa. Es el que ves en el menú y en los reportes.",
+    "Razón social": "Nombre legal de la empresa, como figura en su registro mercantil.",
+    "Identificación tributaria": "NIT, RUT o número fiscal de la empresa en su país.",
+    "País": "País donde opera. Se propone a los niveles inferiores.",
+    "Zona horaria predeterminada": "Hora local que heredan las sedes nuevas de esta empresa.",
+    "Dirección": "Dirección física de la sede. Es informativa.",
+    "Ciudad": "Ciudad de la sede. Ayuda a distinguir sedes con nombres parecidos.",
+    "Zona horaria": "Hora local de la sede. Se propone a sus plantas.",
+    "Sede": "Sede a la que pertenece la planta. No cambia después de crearla.",
+    "Zona horaria local": "Hora con la que la planta registra y muestra turnos, órdenes y paros.",
+    "Empresa": "Empresa a la que pertenece el registro. No cambia después de crearlo.",
+    "Planta": "Planta a la que pertenece el registro. No cambia después de crearlo.",
+    "Área": "Área de la planta donde está la línea.",
+    "Área superior": "Área que contiene a esta. Vacío: queda en el primer nivel de la planta.",
+    "Orden de visualización": "Posición en listas y árbol. El número menor aparece primero.",
+    "Capacidad nominal": "Producción teórica de la línea. El OEE la usa cuando el producto no tiene velocidad ideal.",
+    "Unidad de capacidad": "Unidad de la capacidad nominal por hora, por ejemplo kg/h o unid/h.",
+    "Hora de inicio": "Hora local en que empieza el turno.",
+    "Hora de finalización": "Hora local en que termina el turno. Si es igual o menor al inicio, termina al día siguiente.",
+    "Vigente desde": "Primer día en que se aplica este turno.",
+    "Vigente hasta": "Último día en que se aplica este turno. Vacío: sin fecha final.",
+    "Vigentes el": "Muestra solo los turnos que aplican en la fecha elegida.",
+    "Descansos": "Pausas programadas dentro del turno, como el almuerzo.",
+    "Nombre": "Nombre con el que aparece en menús, listas y reportes.",
+    "Inicio": "Hora local en que empieza el descanso.",
+    "Fin": "Hora local en que termina el descanso."
+  },
+  "/seguridad/usuarios": {
+    "Buscar": "Escribe parte del usuario, el nombre o el correo.",
+    "Estado": "Muestra solo usuarios invitados, activos o bloqueados.",
+    "Rol": "En el filtro, muestra quienes tienen ese rol. En la invitación, define qué podrá hacer el usuario.",
+    "Usuario": "Nombre con el que la persona inicia sesión. Se guarda en minúsculas y no se puede cambiar.",
+    "Correo": "Correo donde la persona recibe la invitación, la recuperación de contraseña y los avisos.",
+    "Nombres": "Nombres de la persona. Aparecen en los registros y en la auditoría.",
+    "Apellidos": "Apellidos de la persona. Aparecen en los registros y en la auditoría.",
+    "Idioma": "Idioma preferido del usuario.",
+    "Zona horaria": "Zona horaria de la cuenta del usuario.",
+    "Alcance": "Empresa o planta donde vale el rol. En una planta, el usuario solo ve esa planta.",
+    "Vigente desde": "Momento desde el que el rol da acceso. Vacío: desde ahora.",
+    "Vigente hasta": "Momento en que el acceso termina solo. Útil para personal temporal. Vacío: no vence."
+  },
+  "/seguridad/roles": {
+    "Buscar": "Escribe parte del nombre o del código del rol.",
+    "Estado": "Muestra solo los roles activos o inactivos.",
+    "Código": "Identificador interno del rol. No cambia después de crearlo.",
+    "Nombre": "Nombre del rol en las asignaciones, por ejemplo Supervisor de turno.",
+    "Descripción": "Para qué puesto o tarea es este rol.",
+    "Rol activo": "Si lo apagas, el rol deja de dar permisos a todos los que lo tienen, sin borrar sus asignaciones.",
+    "Motivo del cambio de permisos": "Por qué cambian los permisos. Afecta a todos los usuarios con este rol y queda en la auditoría."
+  },
+  "/seguridad/asignaciones": {
+    "Buscar usuario": "Escribe parte del usuario, nombre o correo para encontrar a la persona.",
+    "Usuario": "Persona que recibirá el rol.",
+    "Rol": "Conjunto de permisos que recibe la persona dentro del alcance elegido.",
+    "Alcance": "Empresa o planta donde vale el rol. Fuera de ella no da acceso.",
+    "Estado": "Muestra asignaciones vigentes, retiradas o vencidas.",
+    "Vigente desde": "Momento desde el que el rol da acceso. Vacío: desde ahora.",
+    "Vigente hasta": "Momento en que el acceso termina solo. Útil para personal temporal. Vacío: no vence."
+  },
+  "/seguridad/sesiones": {
+    "Buscar": "Escribe parte del usuario para ver dónde tiene sesiones abiertas.",
+    "Estado": "Muestra sesiones abiertas o cerradas."
+  },
+  "/seguridad/auditoria": {
+    "Buscar": "Busca por usuario, registro o código de seguimiento.",
+    "Acción": "Muestra solo un tipo de evento, por ejemplo inicios de sesión o cambios de rol.",
+    "Resultado": "Muestra eventos con éxito, rechazados por permisos o fallidos."
+  },
+  "/catalogos": {
+    "Código": "Identificador único en la empresa. Se usa en órdenes, recetas e importaciones.",
+    "Buscar": "Escribe parte del código o del nombre.",
+    "Categoría": "Grupo al que pertenece. Sirve para ordenar y filtrar el catálogo.",
+    "Categoría padre": "Categoría que contiene a esta. Vacío: queda en el primer nivel.",
+    "Orden": "Posición entre las categorías del mismo nivel. El número menor aparece primero.",
+    "Unidad base": "Unidad en la que se llevan los saldos y las cantidades. Elígela con cuidado: otros módulos dependen de ella.",
+    "Control de lote": "Exige identificar el lote en cada movimiento. Necesario para la trazabilidad.",
+    "Control de vencimiento": "Exige fecha de vencimiento en los lotes y avisa cuando se intenta usar uno vencido.",
+    "Vida útil": "Días que dura el producto o material desde que se fabrica o recibe.",
+    "Descripción de la presentación": "Cómo se empaca, por ejemplo «Bulto de 40 kg».",
+    "Cantidad": "Contenido de una presentación, en la unidad indicada.",
+    "Unidad": "Unidad de medida del contenido de la presentación.",
+    "Sistema": "Sistema externo que usa este código alterno, por ejemplo ERP-A.",
+    "Vigente desde": "Fecha desde la que el código alterno es válido.",
+    "Vigente hasta": "Fecha hasta la que el código alterno es válido. Vacío: no vence.",
+    "Estado": "Muestra registros activos, inactivos o todos."
+  },
+  "/catalogos/materiales": {
+    "Tipo": "Materia prima, empaque, consumible, semielaborado u otro. Sirve para filtrar y para los reportes."
+  },
+  "/catalogos/unidades": {
+    "Código": "Código de la unidad, por ejemplo KG. Se usa en importaciones e integraciones.",
+    "Símbolo": "Cómo se muestra junto a las cantidades, por ejemplo kg.",
+    "Dimensión": "Magnitud que mide: masa, volumen, tiempo… Solo se convierte entre unidades de la misma dimensión.",
+    "Decimales a mostrar": "Cuántos decimales se ven en pantalla. No redondea lo guardado.",
+    "Factor": "Por cuánto se multiplica esta unidad para llegar a la unidad de referencia de su dimensión.",
+    "Desplazamiento": "Valor que se suma después del factor. Solo para escalas como la temperatura; en las demás es 0.",
+    "Cantidad": "Valor que quieres convertir.",
+    "De": "Unidad en la que está el valor.",
+    "A": "Unidad a la que quieres convertir."
+  },
+  "/catalogos/importaciones": {
+    "Catálogo": "Qué vas a importar: materiales o productos. Define las columnas del archivo.",
+    "Archivo CSV": "Archivo de texto separado por comas, en UTF-8. Primero se valida; nada se guarda hasta ejecutar.",
+    "Filas": "Muestra solo las filas válidas, con errores, creadas o actualizadas."
+  },
+  "/catalogos/busqueda": {
+    "Texto": "Parte del código, del nombre o de un código alterno. De 2 a 100 caracteres.",
+    "Tipo": "Busca en materiales, en productos o en ambos."
+  },
+  "/catalogos/terceros": {
+    "Código": "Identificador único del tercero en la empresa.",
+    "Nombre": "Nombre o razón social del tercero.",
+    "Tipo de persona": "Persona natural o jurídica.",
+    "Identificación tributaria": "NIT, cédula o número fiscal del tercero.",
+    "País": "Código de dos letras del país, por ejemplo CO."
+  },
+  "/recursos": {
+    "Estado": "Muestra solo los registros en ese estado administrativo. No indica si el equipo está conectado."
+  },
+  "/recursos/equipos": {
+    "Código": "Identificador del equipo, único en la planta. Suele ser el de su placa.",
+    "Equipos retirados": "Incluye u oculta los equipos dados de baja definitivamente.",
+    "Tipo": "Muestra solo los equipos de ese tipo.",
+    "Tipo de equipo": "Clase del equipo, por ejemplo mezcladora. Define las capacidades que se le piden.",
+    "Área": "Área de la planta donde está instalado.",
+    "Línea": "Línea a la que sirve el equipo. Vacío: no pertenece a una línea.",
+    "Criticidad": "Impacto de una falla en la producción. Ayuda a priorizar la atención.",
+    "Pertenece al equipo": "Equipo mayor del que este es parte. Vacío: es independiente.",
+    "Equipo que lo reemplaza": "Equipo que toma el lugar del retirado. Conserva la historia entre ambos.",
+    "Fabricante": "Marca del equipo.",
+    "Modelo": "Modelo o referencia del fabricante.",
+    "Número de serie": "Serie de la placa del fabricante. Útil para garantías y repuestos.",
+    "Código de activo": "Número de activo fijo en contabilidad o en el ERP.",
+    "Fecha de instalación": "Día en que el equipo quedó instalado en la planta.",
+    "Capacidad": "Valor real de este equipo para la capacidad que define su tipo.",
+    "Unidad de": "Unidad de medida del valor de la capacidad."
+  },
+  "/recursos/tipos": {
+    "Código": "Identificador del tipo de equipo o de la capacidad.",
+    "Nombre": "Nombre del tipo o de la capacidad, por ejemplo Volumen útil.",
+    "Tipo de dato": "Cómo se escribe el valor de la capacidad: decimal, entero, sí o no, o texto.",
+    "Orden": "Posición de la capacidad en la ficha. El número menor aparece primero.",
+    "Dimensión de la unidad": "Magnitud de la capacidad, como masa o volumen. Limita las unidades que se pueden elegir.",
+    "Mínimo": "Menor valor que se acepta en los equipos de este tipo.",
+    "Máximo": "Mayor valor que se acepta en los equipos de este tipo.",
+    "Obligatoria": "Si está activa, ningún equipo de este tipo se publica sin este valor."
+  },
+  "/recursos/nodos": {
+    "Código": "Identificador del equipo de borde (HMI Lite) en la planta.",
+    "Nombre": "Nombre con el que reconoces el nodo, por ejemplo HMI Línea 1.",
+    "Ubicación física": "Dónde está instalado, por ejemplo Tablero 3, sala de control."
+  },
+  "/recursos/dispositivos": {
+    "Código": "Identificador del dispositivo, por ejemplo PLC-01.",
+    "Nodo edge": "Nodo HMI Lite que se encargará de este dispositivo.",
+    "Driver previsto": "Protocolo con el que se comunicará: simulador, Modbus TCP u OPC UA.",
+    "Referencia de perfil": "Nombre del perfil de conexión guardado en el nodo. Nunca escribas aquí direcciones ni claves.",
+    "Quitar la referencia guardada": "Borra la referencia de perfil actual al guardar.",
+    "Solicitar habilitación": "Deja constancia de que se quiere conectar. No abre ninguna conexión."
+  },
+  "/recursos/senales": {
+    "Código": "Identificador de la señal, por ejemplo TEMP_MEZCLA.",
+    "Equipo": "Equipo al que pertenece la señal.",
+    "Propósito": "Para qué sirve la señal: medición, estado, contador, consigna, alarma u otro.",
+    "Tipo de dato": "Forma del valor: sí o no, entero, decimal, texto o fecha.",
+    "Unidad": "Unidad de la medición, por ejemplo °C.",
+    "Por qué no tiene unidad": "Explica por qué la magnitud no lleva unidad, por ejemplo pH.",
+    "Dispositivo previsto": "PLC o equipo del que saldrá la señal. Debe estar asociado al equipo.",
+    "Requerida para operar": "Sin esta señal disponible, la configuración no se puede publicar.",
+    "Escritura solicitada": "En el filtro, muestra las señales con esa intención. En la ficha, solo registra la intención: no habilita la escritura en el PLC.",
+    "Valor de la señal": "Valor que entrega el PLC, por ejemplo 3.",
+    "Estado del equipo": "Estado que significa ese valor, por ejemplo En marcha.",
+    "Etiqueta": "Texto que verán los usuarios para ese valor."
+  },
+  "/recursos/asociaciones": {
+    "Equipo": "Equipo de la planta que se vincula.",
+    "Dispositivo": "PLC o dispositivo que atiende al equipo.",
+    "Rol": "Papel del dispositivo: principal, secundario o solo monitoreo."
+  },
+  "/recursos/configuracion": {
+    "Resumen de cambios": "Qué cambia en esta versión publicada. Mínimo 10 caracteres.",
+    "Sección": "Parte de la configuración que quieres ver: equipos, señales, dispositivos u otra."
+  },
+  "/recursos/sincronizacion": {
+    "Decisión": "Aceptar da por válida la versión recibida del nodo. Descartar conserva solo la guardada.",
+    "Motivo": "Por qué aceptas o descartas la versión recibida. Queda en la auditoría."
+  },
+  "/recetas": {
+    "Código": "Identificador único de la receta en la empresa.",
+    "Buscar": "Escribe parte del código o del nombre.",
+    "Tipo": "Muestra solo las recetas de ese tipo.",
+    "Estado": "Muestra solo las versiones en ese estado.",
+    "Producto": "Producto que se obtiene con esta receta.",
+    "Tipo de receta": "Clase de receta. Define la regla de suma y si se repiten materiales.",
+    "Cantidad base": "Cantidad de producto para la que se escriben los componentes, por ejemplo 1000 kg.",
+    "Unidad base": "Unidad de la cantidad base.",
+    "Rendimiento esperado": "Porcentaje de producto bueno que se espera obtener. Es informativo.",
+    "Cantidad mínima a escalar": "Menor cantidad que se puede producir con esta versión.",
+    "Cantidad máxima a escalar": "Mayor cantidad que se puede producir con esta versión.",
+    "Vigente desde": "Primer día en que las órdenes pueden usar esta versión.",
+    "Vigente hasta": "Último día en que las órdenes pueden usar esta versión. Vacío: sin fecha final.",
+    "Unidad": "Unidad de la cantidad. Debe ser compatible con la unidad base.",
+    "Fecha": "Muestra las versiones que se podrían usar ese día."
+  },
+  "/recetas/tipos": {
+    "Código": "Identificador del tipo de receta.",
+    "Regla de suma": "Si los componentes deben sumar la cantidad base o si no se controla la suma.",
+    "Tolerancia de la suma": "Diferencia permitida entre la suma de los componentes y la cantidad base. 0 exige exactitud.",
+    "Permitir materiales repetidos": "Deja usar el mismo material en varias líneas, por ejemplo en dos fases.",
+    "Exigir control dual": "Obliga a que apruebe una persona distinta de quien creó o cambió la versión."
+  },
+  "/recetas/version": {
+    "Línea": "Número de orden del componente en la receta.",
+    "Secuencia": "Orden en que se agrega el material durante la preparación.",
+    "Fase": "Etapa del proceso en la que se agrega, por ejemplo Mezcla.",
+    "Material de la línea": "Material que se agrega en esta línea.",
+    "Cantidad": "Cantidad del material para la cantidad base de la receta.",
+    "Modo de tolerancia": "Si la tolerancia se escribe como porcentaje o en la unidad del material.",
+    "Inferior": "Cuánto puede faltar respecto a la cantidad sin salirse de tolerancia.",
+    "Superior": "Cuánto puede sobrar respecto a la cantidad sin salirse de tolerancia.",
+    "Opcional": "El material se puede omitir al producir.",
+    "Balance": "Línea que se ajusta para que el total dé exacto. Solo puede haber una.",
+    "Código": "Identificador del parámetro, por ejemplo TEMP_COCCION.",
+    "Nombre": "Nombre del parámetro de proceso, por ejemplo Temperatura de cocción.",
+    "Tipo de equipo": "Clase de equipo en el que se aplica el parámetro. Vacío: cualquiera.",
+    "Mínimo": "Menor valor aceptable del parámetro.",
+    "Objetivo": "Valor ideal del parámetro.",
+    "Máximo": "Mayor valor aceptable del parámetro.",
+    "Archivo": "Documento que acompaña la versión, por ejemplo un instructivo.",
+    "Tipo de documento": "Especificación, procedimiento, hoja de seguridad, calidad u otro.",
+    "Uso": "Para qué sirve el documento en la operación.",
+    "Cantidad a producir": "Cantidad que quieres fabricar. Calcula los componentes sin crear una orden.",
+    "Otra versión": "Versión con la que quieres comparar esta."
+  },
+  "/ordenes": {
+    "Buscar": "Escribe parte del número de orden, del producto o del número externo.",
+    "Estado": "Muestra solo las órdenes en ese estado.",
+    "Origen": "Muestra órdenes creadas a mano o importadas de un archivo.",
+    "Producto": "Producto que se va a fabricar.",
+    "Versión de receta": "Receta aprobada con la que se fabrica. Solo aparecen las vigentes en la fecha de inicio.",
+    "Cantidad planeada": "Cantidad de producto bueno que se quiere obtener.",
+    "Línea": "Línea donde se fabrica. Una orden sin línea no aparece en ninguna terminal.",
+    "Prioridad": "De 1 a 9; 1 es la más urgente. Ordena la cola de la línea.",
+    "Inicio planeado": "Cuándo debería empezar, en la hora local de la planta.",
+    "Fin planeado": "Cuándo debería terminar. Se usa para detectar solapes entre órdenes.",
+    "Notas": "Indicaciones para producción. Se ven en el detalle de la orden.",
+    "Cantidad de la parte": "Cantidad que pasa a la orden hija. El resto queda en la orden original."
+  },
+  "/ordenes/secuencias": {
+    "Estado": "Muestra secuencias en borrador, activas o retiradas.",
+    "Alcance": "Numera las órdenes de una planta o de toda la empresa, sin repetir números entre plantas.",
+    "Planta": "Planta que usará esta numeración.",
+    "Prefijo": "Texto con el que empieza cada número, por ejemplo OP-.",
+    "Dígitos": "Cuántos dígitos tiene el consecutivo. Se completa con ceros: 6 da 000123.",
+    "Siguiente valor": "Número que recibirá la próxima orden.",
+    "Reinicio": "Si el consecutivo sigue siempre o vuelve a empezar cada año."
+  },
+  "/ordenes/perfiles": {
+    "Buscar": "Escribe parte del código o del nombre del perfil.",
+    "Código": "Identificador del perfil de importación.",
+    "Nombre": "Nombre del perfil, por ejemplo Órdenes del ERP en CSV.",
+    "Sistema origen": "Sistema que genera los archivos, por ejemplo ERP-A. Enlaza el perfil con sus equivalencias.",
+    "Definición": "Reglas para leer el archivo: formato, columnas y transformaciones, en JSON. Usa Validar antes de guardar.",
+    "Control dual": "Obliga a que confirme el lote una persona distinta de quien lo cargó.",
+    "Días de retención de los archivos originales": "Días que se guarda el archivo original cifrado antes de borrarlo."
+  },
+  "/ordenes/equivalencias": {
+    "Buscar": "Escribe parte del código externo.",
+    "Sistema origen": "Sistema externo que usa el código, igual al del perfil.",
+    "Tipo": "Qué se traduce: unidad, planta, línea, tipo de orden, receta o ubicación.",
+    "Código externo": "Código tal como llega en el archivo.",
+    "Valor interno": "Valor de InduGestor que corresponde al código externo.",
+    "Registro interno": "Registro de InduGestor que corresponde al código externo.",
+    "Activa": "Si la apagas, las importaciones dejan de usar esta equivalencia."
+  },
+  "/ordenes/importaciones": {
+    "Estado": "Muestra solo los lotes de importación en ese estado.",
+    "Perfil": "Reglas con las que se lee el archivo. Solo aparecen los perfiles aprobados.",
+    "Archivo": "Archivo de órdenes exportado del ERP, en el formato del perfil.",
+    "Archivo de detalle": "Archivo con los materiales de cada orden.",
+    "Motivo de recarga": "Por qué cargas otra vez un archivo ya importado. Solo si el perfil lo permite.",
+    "Archivo de cabeceras": "Archivo con una fila por orden."
+  },
+  "/produccion": {
+    "Cantidad": "Cantidad que produce este lote. Vacío: todo lo pendiente de la orden.",
+    "Turno": "Turno al que se carga la producción cuando no hay uno vigente. Lo elige un supervisor.",
+    "Motivo del turno elegido": "Por qué se registra en un turno distinto del vigente.",
+    "Código de lote externo": "Código del lote si lo asigna otro sistema. Vacío: se genera el consecutivo.",
+    "Bache": "Número del ciclo de la línea dentro del lote.",
+    "Buena": "Cantidad que cumple y suma al avance de la orden. Al corregir, usa signo negativo para restar.",
+    "Rechazo": "Cantidad que no cumple y no se puede recuperar. No suma al avance.",
+    "Reproceso": "Cantidad que se volverá a procesar. No suma al avance.",
+    "Causa del rechazo": "Por qué se rechazó la cantidad. Alimenta los reportes de calidad.",
+    "Causa del reproceso": "Por qué hay que volver a procesar la cantidad.",
+    "Causa": "Razón de la lista de la empresa que explica la pausa, la corrección o el aborto.",
+    "Cerrar corto": "Permite cerrar con menos cantidad de la asignada. Solo un supervisor, con motivo.",
+    "Motivo del cierre corto": "Por qué el lote termina con menos cantidad. Queda como desviación.",
+    "Revisé el resumen y confirmo el cierre": "Confirma que las cantidades están correctas. Un lote cerrado no se vuelve a abrir.",
+    "Operadores": "Marca a las personas que trabajan en este lote.",
+    "Motivo": "Por qué cambia el equipo de operadores. Queda en la auditoría.",
+    "Componente": "Material de la receta que se va a consumir.",
+    "Lote": "Lote del material. Escanea la etiqueta o escribe su código.",
+    "Unidad": "Unidad de la cantidad consumida.",
+    "Tipo de estación": "Clase de estación donde se dosificó el material.",
+    "Motivo de la excepción": "Por qué se usa un lote vencido, bloqueado o distinto. Queda en la auditoría.",
+    "Buscar código": "Escribe el código del lote producido o parte de él."
+  },
+  "/materiales": {
+    "Buscar": "Escribe parte del código o del nombre del material o del lote.",
+    "Tipo de ubicación": "Muestra saldos de bodegas, de líneas o de ubicaciones de proceso.",
+    "Movimiento": "Qué vas a hacer: entregar a línea, trasladar, devolver o ajustar.",
+    "Material": "Material del catálogo que entra o se mueve.",
+    "Lote": "Lote del material, como aparece en la etiqueta.",
+    "Vencimiento": "Fecha de vencimiento de la etiqueta. Usar un lote vencido exige una excepción con motivo.",
+    "Origen": "Ubicación de donde sale el material.",
+    "Destino": "Ubicación a donde llega el material.",
+    "Cantidad": "Cantidad que se mueve, en la unidad del lote.",
+    "Unidad": "Unidad de la cantidad. Se convierte a la unidad base del material.",
+    "Documento de referencia": "Remisión, factura o vale que respalda el movimiento.",
+    "Tipo": "Muestra solo ese tipo de movimiento, por ejemplo recepciones o consumos."
+  },
+  "/materiales/ubicaciones": {
+    "Código": "Identificador de la ubicación, por ejemplo BOD-A-01.",
+    "Tipo": "Bodega, línea o proceso. La producción consume desde las ubicaciones de línea.",
+    "Línea": "Línea que se abastece desde esta ubicación.",
+    "Recipiente": "Tolva, silo o tanque que representa esta ubicación. Permite ver su nivel.",
+    "Material asignado": "Material que se guarda normalmente aquí.",
+    "Solo recibe el material asignado": "Impide guardar otro material en esta ubicación y evita mezclas."
+  },
+  "/materiales/lotes": {
+    "Buscar lote": "Escribe parte del código del lote.",
+    "Estado": "Muestra lotes disponibles, en cuarentena o bloqueados.",
+    "Nuevo estado": "Disponible se puede usar; en cuarentena espera revisión; bloqueado no se puede usar."
+  },
+  "/materiales/trazabilidad": {
+    "Código de lote producido o de material": "Lote que quieres rastrear. Muestra qué se consumió para fabricarlo o dónde se usó."
+  },
+  "/calidad": {
+    "Línea": "Muestra los pendientes de una línea o de todas.",
+    "Estado": "Muestra solo los registros en ese estado.",
+    "Etapa": "Momento del control: en proceso o producto terminado.",
+    "Código de muestra": "Número de la etiqueta de la muestra, para ubicarla en el laboratorio.",
+    "Bache": "Ciclo del que se tomó la muestra. Solo en líneas por baches.",
+    "Hora de muestreo": "Cuándo se tomó la muestra, en la hora local de la planta.",
+    "Motivo": "Razón de la decisión. Obligatorio para bloquear o liberar con condición."
+  },
+  "/calidad/inspeccion": {
+    "Resultado de": "Valor medido u observado. Se compara con los límites del plan al guardar.",
+    "Cargar evidencia": "Adjunta una foto o un documento que respalde el resultado."
+  },
+  "/calidad/planes": {
+    "Producto": "Producto que se controla con este plan.",
+    "Código": "Identificador del plan de calidad.",
+    "Nombre": "Nombre del plan, por ejemplo Control en proceso de mermelada."
+  },
+  "/calidad/plan": {
+    "Frecuencia de muestreo": "Cada cuánto hay que tomar muestra. Define los pendientes que ve calidad.",
+    "Cada cuántos baches": "Número de baches entre una muestra y la siguiente.",
+    "Cada cuántos minutos": "Minutos entre una muestra y la siguiente.",
+    "Código": "Identificador del parámetro, por ejemplo PH.",
+    "Nombre": "Característica que se mide, por ejemplo Acidez.",
+    "Método": "Cómo se mide, por ejemplo Potenciómetro o NTC 440.",
+    "Tipo": "Forma del resultado: numérico, sí o no, texto o lista de opciones.",
+    "Unidad": "Unidad del resultado numérico.",
+    "Mínimo": "Límite inferior aceptado. Por debajo, el resultado es no conforme.",
+    "Objetivo": "Valor ideal. Es una guía: no decide si cumple.",
+    "Máximo": "Límite superior aceptado. Por encima, el resultado es no conforme.",
+    "Mínimo inclusivo": "Si está activo, un resultado igual al mínimo cumple.",
+    "Máximo inclusivo": "Si está activo, un resultado igual al máximo cumple.",
+    "Valor esperado": "Respuesta que cumple. Sin valor esperado, una persona revisa el resultado.",
+    "Opción": "Texto que verá quien inspecciona, por ejemplo Color normal.",
+    "Conforme": "Marca si elegir esta opción cumple o abre una no conformidad.",
+    "Obligatorio": "La inspección no se completa sin este resultado.",
+    "Crítico": "Si queda fuera de límites, el lote se bloquea de inmediato.",
+    "Comentario": "Nota para quien aprueba o recibe la versión devuelta.",
+    "Motivo": "Por qué la versión deja de usarse."
+  },
+  "/calidad/no-conformidades": {
+    "Severidad": "Gravedad: menor, mayor o crítica. Orienta la prioridad del tratamiento.",
+    "Lote": "Lote producido afectado. Vacío: no corresponde a un lote.",
+    "Descripción": "Qué se encontró, dónde y cuánto está afectado.",
+    "Disposición": "Qué se hará con lo afectado, por ejemplo reprocesar o desechar.",
+    "Tratamiento": "Acciones que se tomaron o se van a tomar.",
+    "Comentario de cierre": "Resultado del tratamiento. Una no conformidad cerrada no se vuelve a abrir."
+  },
+  "/calidad/secuencias": {
+    "Código": "Identificador de la regla. Repetirlo crea una versión nueva y desactiva la anterior.",
+    "Línea": "Línea donde aplica la regla. Vacío: todas las de la empresa.",
+    "Lo anterior es": "Si la regla mira la receta o el material que se procesó antes.",
+    "Receta anterior": "Receta que se fabricó antes en la línea.",
+    "Material anterior": "Material que contenía lo fabricado antes en la línea.",
+    "Receta a producir": "Receta que se quiere iniciar después.",
+    "Acción": "Qué pasa con ese cambio: bloquear el inicio o exigir una limpieza antes.",
+    "Validez de la limpieza": "Horas durante las que una limpieza registrada sirve para esta regla.",
+    "Motivo": "Por qué la regla deja de aplicarse."
+  },
+  "/calidad/limpiezas": {
+    "Línea": "Línea que se limpió.",
+    "Tipo de limpieza": "Qué limpieza se hizo, por ejemplo Barrido con maíz o CIP.",
+    "Inicio": "Cuándo empezó la limpieza, en la hora local de la planta.",
+    "Fin": "Cuándo terminó. Desde aquí se cuenta su validez.",
+    "Observación": "Detalles o novedades de la limpieza."
+  },
+  "/paros": {
+    "Línea": "Línea que se detuvo o que quieres consultar.",
+    "Vista": "Los paros de un día en orden, o solo los que faltan por clasificar.",
+    "Día": "Día que quieres revisar, en la hora local de la planta.",
+    "Inicio": "Cuándo se detuvo la línea.",
+    "Fin": "Cuándo volvió a producir. Vacío: el paro sigue abierto.",
+    "Causa": "Por qué se detuvo. Elige la más específica. Vacío: queda por clasificar.",
+    "Causa nueva": "Causa correcta del paro. Vacío: conserva la actual.",
+    "Motivo de la corrección": "Por qué se corrige el paro. El registro original se conserva."
+  },
+  "/paros/causas": {
+    "Código": "Identificador de la causa, por ejemplo MEC-01. No cambia después de crearla.",
+    "Nombre": "Nombre que verá el operador al clasificar el paro.",
+    "Tipo": "No planificado resta disponibilidad en el OEE. Planificado resta del tiempo programado.",
+    "Categoría": "Grupo de pérdida: avería, ajuste, material, personal, calidad u otra. Se usa en los tableros.",
+    "Estado": "Una causa inactiva no se puede elegir en paros nuevos; los anteriores la conservan.",
+    "Causa de paro": "Causa con la que llegarán clasificadas las pausas de producción de este tipo."
+  },
+  "/paros/calendario": {
+    "Versión": "Versión del calendario que quieres ver. Cada cambio crea una nueva.",
+    "Turno": "Turno al que se aplica el descanso o la excepción.",
+    "Nombre": "Nombre del descanso o de la excepción, por ejemplo Almuerzo o Día festivo.",
+    "Inicio": "Hora local en que empieza.",
+    "Fin": "Hora local en que termina el turno extra.",
+    "Minutos": "Duración del descanso. Se resta del tiempo planificado.",
+    "Fecha": "Día en que aplica la excepción.",
+    "Tipo": "Festivo o sin producción quitan tiempo planificado; un turno extra lo agrega."
+  },
+  "/oee": {
+    "Línea": "Línea de la que se calcula el indicador.",
+    "Agrupar por": "Divide el resultado por turno, día, semana o mes.",
+    "Motivo": "Por qué guardas el resultado o cambias la velocidad. Mínimo 10 caracteres.",
+    "Mostrar": "Solo los resultados vigentes o también los reemplazados por uno más nuevo.",
+    "Producto": "Producto al que corresponde la velocidad.",
+    "Unidades por hora": "Producción por hora en condiciones ideales. Con ella se calcula el rendimiento.",
+    "Unidad": "Unidad de la velocidad, por ejemplo kg.",
+    "Vigente desde": "Momento desde el que se usa esta velocidad. La anterior se cierra ahí."
+  },
+  "/integraciones": {
+    "Código": "Identificador de la integración. No cambia después de crearla.",
+    "Tipo": "Clase de sistema o de mensaje: ERP, SCADA, archivos o consulta de BI.",
+    "Dirección": "Si los datos entran al MES, salen de él o ambas cosas.",
+    "Sistema externo": "Nombre del ERP o SCADA, igual al usado en las equivalencias de códigos.",
+    "Planta": "Limita la integración a una planta. Vacío: vale para toda la empresa.",
+    "Referencia del secreto": "Nombre de la variable del servidor que guarda la clave, por ejemplo env:ERP_CLAVE. Nunca escribas la clave.",
+    "URL del webhook": "Dirección https a la que el MES envía los resultados. Vacío: el ERP los consulta.",
+    "Orden de producción": "Permite recibir órdenes por esta integración.",
+    "Material": "Permite recibir materiales por esta integración.",
+    "Estado de equipo": "Permite recibir estados de equipos del SCADA.",
+    "Alarma SCADA": "Permite recibir alarmas del SCADA.",
+    "Resultado de producción": "Envía al sistema externo lo producido.",
+    "Consumo": "Envía al sistema externo los materiales consumidos.",
+    "Nuevo borrador de mapeo": "Elige el tipo de mensaje para crear las reglas que traducen sus campos.",
+    "Definición": "Reglas que traducen los campos del sistema externo a los del MES, en JSON.",
+    "Archivo": "Archivo CSV, JSON o XML con los datos. Primero se muestra una vista previa.",
+    "Identificador externo": "Número del mensaje en el sistema externo.",
+    "Estado": "Muestra solo los mensajes en ese estado.",
+    "correlation_id": "Código que une todos los pasos de un mismo dato, desde que entra hasta su resultado."
+  },
+  "/tableros": {
+    "Planta": "Planta de la que se muestran los indicadores.",
+    "Línea": "Línea de la que se muestran los indicadores.",
+    "Turno": "Turno del que se muestran los indicadores.",
+    "Periodo": "Rango de tiempo de los indicadores, en la hora local de la planta."
+  },
+  "/reportes": {
+    "Planta": "Limita el reporte a una planta. Vacío: todas las tuyas.",
+    "Línea": "Limita el reporte a una línea, con su identificador. Vacío: todas.",
+    "Producto": "Limita el reporte a un producto, con su identificador. Vacío: todos.",
+    "Periodo": "Rango de fechas que cubre el reporte.",
+    "Desde": "Primer día del reporte, en la fecha local de la planta.",
+    "Hasta": "Último día del reporte, en la fecha local de la planta.",
+    "Detalle por bache": "Agrega una fila por cada bache en lugar de solo el total del lote.",
+    "Severidad": "Incluye solo las no conformidades de esa gravedad.",
+    "Estado": "Incluye solo los registros en ese estado.",
+    "Formato": "Excel para revisar y graficar; CSV para cargarlo en otro sistema."
+  },
+  "/operacion": {
+    "Planta": "Planta sobre la que actúa la tarea de mantenimiento.",
+    "Motivo": "Por qué ejecutas la tarea. Queda en la auditoría.",
+    "Escribe": "Escribe la palabra exacta que se muestra. Evita ejecutar la tarea por accidente."
+  },
+  "/piloto": {
+    "Planta": "Planta que hará las pruebas.",
+    "Nombre": "Nombre de la ronda, por ejemplo Piloto planta 1 · enero.",
+    "Segmento": "Tipo de industria de la planta, por ejemplo lácteos.",
+    "Aprobado": "El escenario dio el resultado esperado.",
+    "Fallido": "El escenario no dio el resultado esperado.",
+    "Bloqueado": "El escenario no se pudo ejecutar.",
+    "Evidencia": "Qué viste que demuestra el resultado: números, códigos o capturas.",
+    "Observaciones": "Detalles que ayuden a quien revise la ronda.",
+    "Qué falló o qué lo bloqueó": "Describe el problema para poder reproducirlo.",
+    "Incidencia relacionada": "Incidencia abierta que explica el resultado.",
+    "Severidad": "S1 detiene la operación; S2 no tiene alternativa; S3 tiene alternativa; S4 es cosmética.",
+    "Cambiar severidad": "Reclasifica la incidencia. S1 y S2 abiertas impiden el go.",
+    "Componente": "Módulo del sistema donde ocurre.",
+    "Título": "Resumen corto del problema.",
+    "Descripción": "Qué pasó, qué esperabas y cómo repetirlo.",
+    "Texto": "Nota que queda en la línea de tiempo de la incidencia.",
+    "Decisión": "Go libera la versión, no-go la rechaza y aplazar pide más pruebas.",
+    "Motivo": "Razón de la decisión. Queda en el acta y no se puede cambiar.",
+    "Plan de soporte": "Quién atiende los problemas después de liberar y cómo contactarlo.",
+    "Condiciones": "Qué debe cumplirse antes de volver a decidir.",
+    "Rol": "Muestra solo los escenarios que le tocan a ese rol.",
+    "Alternativa": "Cómo trabajar mientras se corrige el problema.",
+    "Estado": "Vigente si el problema sigue; corregido si una versión ya lo resolvió.",
+    "Corregido en la versión": "Versión que resolvió el problema, por ejemplo 1.0.1."
+  }
+}

@@ -22,7 +22,6 @@ vi.mock("../../org/OrgContext", () => ({
   useOrgContext: () => ({ status: "ready", company, plant, companies: [company], plants: [plant], version: 1, can: () => false, select: vi.fn(), saving: false }),
 }));
 
-import { helpFor } from "../../help/moduleHelp";
 import { NO_CAPS } from "../security/common";
 import { KnownIssuesPage, PilotPage, PilotRunPage } from "./Pilot";
 import { FRONTEND_VERSION, ReleaseVersionPage } from "./Version";
@@ -148,13 +147,5 @@ describe("Versión y diagnóstico", () => {
     fireEvent.click(screen.getByRole("button", { name: /Descargar diagnóstico/ }));
     await waitFor(() => expect(download.fn).toHaveBeenCalledWith("/operations/diagnostics/?download=true", "indugestor-diagnostico.json"));
     expect(await screen.findByText(/No contiene contraseñas/)).toBeTruthy();
-  });
-});
-
-describe("Ayuda por módulo", () => {
-  it("tiene ayuda para las pantallas principales", () => {
-    for (const r of ["/", "/produccion", "/ordenes/cola", "/calidad/inspecciones", "/piloto/ronda", "/version", "/operacion"] as const) {
-      expect(helpFor(r)?.points.length).toBeGreaterThan(0);
-    }
   });
 });

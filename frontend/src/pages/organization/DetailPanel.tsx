@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Pencil, Power, PowerOff, Trash2 } from "lucide-react";
 import { api } from "../../api/client";
 import type { Company, HistoryEvent, Master, Page, Plant, ProductionLine, Shift, Site } from "../../api/organization";
+import { CompanyLogo } from "../../components/CompanyLogo";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ActiveBadge } from "../../components/data/ActiveBadge";
 import { ApiErrorView } from "../../components/data/ApiErrorView";
@@ -101,6 +102,7 @@ export function DetailPanel({ config, id, version, onEdit, onChanged, onClose }:
         {detail.error && <ApiErrorView error={detail.error} onRetry={detail.reload} compact />}
         {record && (
           <>
+            {config.key === "companies" && <CompanyLogo company={{ name: (record as Company).trade_name, logo_url: (record as Company).logo_url }} className="h-20 w-48 border border-line" />}
             <div className="flex flex-wrap items-center gap-3">
               <ActiveBadge active={record.is_active} />
               {notice && <p role="status" className="text-sm font-medium text-success">{notice}</p>}

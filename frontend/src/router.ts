@@ -21,7 +21,7 @@ export type Route =
   | "/integraciones"
   | "/tableros" | "/reportes" | "/operacion" | "/notificaciones"
   | "/version" | "/piloto" | "/piloto/ronda" | "/piloto/problemas";
-const known: Route[] = [
+export const ROUTES: Route[] = [
   "/", "/produccion", "/ordenes", "/ordenes/nueva", "/materiales", "/calidad", "/personal", "/configuracion",
   "/sistema", "/cambiar-clave", "/login", "/recuperar", "/restablecer",
   "/maestros/organizacion", "/maestros/organizacion/empresas", "/maestros/organizacion/sedes",
@@ -43,11 +43,12 @@ const known: Route[] = [
   "/tableros", "/reportes", "/operacion", "/notificaciones",
   "/version", "/piloto", "/piloto/ronda", "/piloto/problemas",
 ];
+export const isRoute = (path: string): path is Route => (ROUTES as string[]).includes(path);
 export const publicRoutes: Route[] = ["/login", "/recuperar", "/restablecer", "/activar"];
 
 const parse = () => {
   const [path, query = ""] = window.location.hash.replace(/^#/, "").split("?");
-  const route = ((known as string[]).includes(path || "/") ? path || "/" : "/") as Route;
+  const route = ((ROUTES as string[]).includes(path || "/") ? path || "/" : "/") as Route;
   return { route, params: new URLSearchParams(query) };
 };
 
