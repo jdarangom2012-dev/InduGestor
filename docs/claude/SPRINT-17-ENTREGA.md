@@ -125,7 +125,7 @@ Cada empresa tiene una planta, la línea L-01, el turno T1 y usuarios corporativ
 
 El p95 fue de unos 2 s parejo en todas las rutas, incluso `/health/`. Eso es cola de Gunicorn, no consultas lentas: con `GUNICORN_WORKERS=3` el backend usó hasta 4,8 CPU y la memoria quedó estable en unos 300 MB. Para 50 usuarios simultáneos conviene `GUNICORN_WORKERS = 2 × vCPU + 1` (tabla de ajuste en `DEPLOY.md`). La carga real de una planta es mucho menor.
 
-**Soak (25 usuarios, 2 s de pausa, 2 h):** PENDIENTE_SOAK
+**Soak (25 usuarios, 2 s de pausa, 2 h):** 75.523 peticiones, 10,5 por segundo, p50 200 ms, p95 1,39 s, p99 2,94 s, máximo 11,7 s. Cero errores 5xx o de conexión. La memoria del backend pasó de 234 MB al arrancar a 289 MB a la media hora y a 316 MB a las 2 h (máximo 333 MB); PostgreSQL terminó en 120 MB. El crecimiento después del calentamiento es lento y queda acotado porque Gunicorn recicla cada proceso tras unas 2.000 peticiones (`GUNICORN_MAX_REQUESTS`).
 
 Un primer soak corrió 98 minutos antes de que el equipo se reiniciara. En ese tramo la memoria del backend se mantuvo entre 278 y 300 MB y la de PostgreSQL entre 127 y 178 MB, sin crecimiento sostenido. Tras el reinicio del equipo, toda la pila volvió sola y sana.
 
@@ -152,7 +152,7 @@ Un primer soak corrió 98 minutos antes de que el equipo se reiniciara. En ese t
 ```powershell
 cd backend; .venv\Scripts\python.exe -m ruff check .; .venv\Scripts\python.exe -m ruff format --check .
 .venv\Scripts\python.exe manage.py check; .venv\Scripts\python.exe manage.py makemigrations --check --dry-run
-.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider     # PENDIENTE_SUITE
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider     # suite completa: CI del PR 28 en verde (1 h 14 min)
 cd frontend; npx tsc --noEmit -p .; npm run lint; npx vitest run     # 163 aprobadas
 python scripts/check_secrets.py                                     # 906 archivos, sin secretos
 uvx pip-audit==2.10.1 --no-deps --disable-pip -r backend/requirements.lock -r backend/requirements-dev.lock   # sin vulnerabilidades
