@@ -20,16 +20,37 @@
     "Anterior": "Muestra la página anterior de la lista.",
     "Siguiente": "Muestra la página siguiente de la lista.",
     "Buscar": "Ejecuta la búsqueda con lo que escribiste.",
-    "Descargar": "Descarga el archivo en tu equipo."
+    "Descargar": "Descarga el archivo en tu equipo.",
+    "Agregar": "Guarda este elemento y lo suma a la lista.",
+    "Abrir": "Muestra el detalle completo.",
+    "Confirmar": "Realiza la acción que describe la ventana.",
+    "Listo": "Cierra la ventana. Copia antes la clave: no se vuelve a mostrar.",
+    "Listado": "Muestra los registros en una tabla.",
+    "Ver todos": "Quita el filtro y muestra la lista completa.",
+    "Cambiar contraseña": "Abre la pantalla para poner una contraseña nueva.",
+    "Guardar contraseña": "Cambia tu contraseña. Desde ahora entras con la nueva.",
+    "Marcar todas como leídas": "Quita el aviso de pendientes. Las notificaciones siguen en la lista.",
+    "Organización": "Abre o cierra el menú de empresas, sedes, plantas, áreas, líneas y turnos.",
+    "Catálogos": "Abre o cierra el menú de unidades, categorías, materiales, productos y terceros.",
+    "Recursos industriales": "Abre o cierra el menú de equipos, nodos, dispositivos y señales.",
+    "Recetas": "Abre o cierra el menú de recetas y sus tipos.",
+    "Seguridad": "Abre o cierra el menú de usuarios, roles, asignaciones, sesiones y auditoría."
   },
   "/perfil": {
     "Cerrar las demás sesiones": "Cierra tu cuenta en todos los demás equipos. Úsalo si olvidaste salir en alguno.",
     "Ver también cerradas": "Agrega a la lista las sesiones que ya terminaron.",
-    "Cerrar": "Termina esa sesión de inmediato."
+    "Cerrar": "Termina esa sesión de inmediato.",
+    "Ver solo activas": "Oculta las sesiones que ya terminaron."
   },
   "/maestros/organizacion": {
     "Agregar descanso": "Agrega una pausa programada dentro del turno.",
-    "Desactivar": "Impide crear configuraciones nuevas aquí. Los registros y su historial se conservan."
+    "Desactivar": "Impide crear configuraciones nuevas aquí. Los registros y su historial se conservan.",
+    "Nueva empresa": "Crea una empresa. Solo puede hacerlo el superusuario.",
+    "Nueva sede": "Crea un lugar de la empresa donde hay una o más plantas.",
+    "Nueva planta": "Crea una planta dentro de una sede.",
+    "Nueva área": "Crea una zona de la planta, por ejemplo Producción o Empaque.",
+    "Nueva línea de producción": "Crea una línea dentro de un área.",
+    "Nuevo turno": "Crea un horario de trabajo de la planta."
   },
   "/seguridad": {
     "Invitar usuario": "Envía un correo para que la persona cree su contraseña y entre.",
@@ -46,7 +67,10 @@
     "Retirar": "Quita este rol al usuario. Queda en el historial.",
     "Revocar": "Cierra esa sesión de inmediato en el equipo donde está abierta.",
     "Cerrar todas sus sesiones": "Saca al usuario de todos los equipos.",
-    "Últimos 7 días": "Pone el rango de fechas en la última semana."
+    "Últimos 7 días": "Pone el rango de fechas en la última semana.",
+    "Asignar": "Guarda el acceso: el usuario recibe el rol en el alcance elegido.",
+    "Deshacer": "Descarta los cambios del perfil que no has guardado.",
+    "Enviar invitación": "Crea el usuario y le envía el correo para que ponga su contraseña."
   },
   "/catalogos": {
     "Agregar código": "Guarda el código con el que otro sistema conoce este registro.",
@@ -54,7 +78,14 @@
     "Convertir": "Calcula el valor en la otra unidad. No guarda nada.",
     "Historial": "Muestra los cambios hechos a la unidad.",
     "Validar": "Revisa el archivo y muestra los errores. No guarda nada.",
-    "Descargar errores": "Descarga las filas con error y su causa para corregir el archivo."
+    "Descargar errores": "Descarga las filas con error y su causa para corregir el archivo.",
+    "Nueva unidad": "Crea una unidad de medida y su conversión.",
+    "Nueva categoría": "Crea una categoría principal.",
+    "Nuevo material": "Crea una materia prima, un empaque u otro insumo.",
+    "Nuevo producto": "Crea un producto que se fabrica.",
+    "Nuevo tercero": "Registra un cliente, un proveedor o un dueño de material.",
+    "Crear tercero": "Guarda el tercero nuevo.",
+    "Cancelar edición": "Deja el código como estaba."
   },
   "/recursos": {
     "Validar": "Revisa si la configuración está completa. No cambia nada.",
@@ -73,7 +104,23 @@
     "Generar token": "Crea la clave con la que el nodo se identifica ante el MES. Se muestra una sola vez.",
     "Rotar token": "Cambia la clave del nodo. La anterior deja de servir.",
     "Revocar": "Anula la clave: el nodo deja de poder enviar datos.",
-    "Revisar y resolver": "Compara las dos versiones del evento y decide cuál vale."
+    "Revisar y resolver": "Compara las dos versiones del evento y decide cuál vale.",
+    "Lista": "Muestra los equipos en una tabla.",
+    "Árbol": "Muestra los equipos según de cuál dependen.",
+    "Nuevo equipo": "Registra un equipo de la planta.",
+    "Nuevo tipo": "Crea una clase de equipo con sus capacidades.",
+    "Nuevo nodo": "Registra el computador que conecta los PLC con el MES.",
+    "Nuevo dispositivo": "Registra un PLC u otro dispositivo de la planta.",
+    "Nueva asociación": "Vincula un equipo con el dispositivo que lo atiende.",
+    "Guardar capacidades": "Guarda los valores técnicos del equipo.",
+    "Revisar de nuevo": "Vuelve a buscar problemas en la configuración.",
+    "Publicar versión": "Guarda una versión fija de la configuración de la planta. No envía nada al PLC.",
+    "Comparar": "Elige esta versión para compararla con otra.",
+    "Comparar con esta": "Muestra las diferencias entre la versión elegida y esta.",
+    "Cancelar comparación": "Deja de comparar versiones.",
+    "Descargar JSON": "Descarga la versión publicada en un archivo.",
+    "Resolver": "Guarda cuál versión del evento vale. Queda en la auditoría.",
+    "Revocar token": "Anula la clave: el nodo deja de poder enviar datos."
   },
   "/recetas": {
     "Nueva receta": "Crea una receta con su primera versión en borrador.",
@@ -92,7 +139,12 @@
     "Agregar parámetro": "Agrega otra condición de proceso.",
     "Agregar adjunto": "Agrega un documento a la versión.",
     "Quitar": "Quita este elemento de la versión.",
-    "Cambiar política": "Define si aprueba una persona distinta de quien diseña."
+    "Cambiar política": "Define si aprueba una persona distinta de quien diseña.",
+    "Crear borrador": "Crea la versión en borrador para completarla.",
+    "Guardar componentes": "Guarda los materiales y cantidades del borrador.",
+    "Guardar parámetros": "Guarda las condiciones de proceso del borrador.",
+    "Nuevo tipo": "Crea una clase de receta.",
+    "Guardar política": "Guarda la regla de aprobación de la empresa."
   },
   "/ordenes": {
     "Planificar": "Revisa la orden y la pasa a planeada. Todavía no se puede producir.",
@@ -114,7 +166,15 @@
     "Aprobar": "Deja la versión del perfil lista para cargar archivos.",
     "Validar definición": "Revisa que las reglas del perfil estén bien escritas.",
     "Crear orden": "Crea la orden en borrador con el siguiente número de la secuencia.",
-    "Nueva orden": "Abre el formulario para crear una orden."
+    "Nueva orden": "Abre el formulario para crear una orden.",
+    "Analizar": "Lee los archivos y muestra qué se crearía. Todavía no crea órdenes.",
+    "Ver contenido": "Muestra los datos que se registraron al liberar la orden.",
+    "Ocultar contenido": "Oculta los datos del mensaje.",
+    "Ocultar componentes": "Oculta los materiales de la fila.",
+    "Nueva secuencia": "Crea una numeración en borrador.",
+    "Nueva equivalencia": "Relaciona un código externo con uno del catálogo.",
+    "Nuevo perfil": "Define cómo leer los archivos de otro sistema.",
+    "Ver definición": "Muestra las reglas de la versión sin cambiarlas."
   },
   "/ordenes/destinos": {
     "Cambiar destino": "Elige quién ejecuta la línea o toda la planta."
@@ -132,7 +192,11 @@
     "Operadores": "Agrega o retira personas del lote.",
     "Abortar": "Termina el lote antes de tiempo. La orden queda retenida.",
     "Corregir": "Compensa un registro equivocado. El original se conserva.",
-    "Leer": "Busca el lote con el código escaneado."
+    "Leer": "Busca el lote con el código escaneado.",
+    "Registrar corrección": "Guarda la corrección con su motivo. El registro original se conserva.",
+    "Confirmar relevo": "Registra quién sigue con el lote en el turno nuevo.",
+    "Validar": "Aprueba un consumo que se registró de forma automática y espera revisión.",
+    "Ir a la terminal": "Abre la terminal de la línea de este lote."
   },
   "/produccion/causas": {
     "Nueva causa": "Agrega una razón para elegir en la terminal."
@@ -143,7 +207,9 @@
     "Revertir": "Crea el movimiento contrario. El original se conserva.",
     "Nueva ubicación": "Crea un lugar donde se guarda o usa material.",
     "Crear ubicación": "Guarda la ubicación nueva.",
-    "Cambiar estado": "Deja el lote disponible, en cuarentena o bloqueado."
+    "Cambiar estado": "Deja el lote disponible, en cuarentena o bloqueado.",
+    "Registrar": "Guarda el movimiento y actualiza los saldos.",
+    "Trazar": "Muestra de dónde viene el lote y dónde se usó."
   },
   "/calidad": {
     "Tomar muestra": "Abre una inspección con los parámetros del plan.",
@@ -166,7 +232,11 @@
     "Registrar limpieza": "Deja constancia de una limpieza terminada en la línea.",
     "Abrir no conformidad": "Registra un incumplimiento para darle tratamiento.",
     "Tratar": "Registra qué se hará con lo afectado.",
-    "Cerrar": "En una no conformidad, la da por resuelta y no se vuelve a abrir. En una ventana, la cierra."
+    "Cerrar": "En una no conformidad, la da por resuelta y no se vuelve a abrir. En una ventana, la cierra.",
+    "Crear inspección": "Abre la inspección para registrar resultados.",
+    "Registrar": "Guarda la limpieza con tu usuario y la hora.",
+    "Abrir": "Crea la no conformidad o abre el registro elegido.",
+    "Pasar a tratamiento": "Guarda qué se hará con lo afectado y deja la no conformidad en tratamiento."
   },
   "/paros": {
     "Registrar paro": "Registra a mano una detención de la línea.",
@@ -179,7 +249,8 @@
     "Enlazar": "Une una causa de pausa de producción con una causa de paro.",
     "Agregar descanso": "Resta una pausa del tiempo planificado de un turno.",
     "Agregar excepción": "Marca un festivo, un día sin producción o un turno extra.",
-    "Retirar": "Quita el descanso o la excepción en una versión nueva del calendario."
+    "Retirar": "Quita el descanso o la excepción en una versión nueva del calendario.",
+    "Registrar": "Guarda el paro de la línea."
   },
   "/oee": {
     "Guardar snapshot": "Guarda el resultado actual para que no cambie si después se corrigen datos.",
@@ -196,7 +267,13 @@
     "Vista previa": "Lee el archivo y muestra qué se importará. No guarda nada.",
     "Reintentar": "Vuelve a procesar o enviar el mensaje.",
     "Cancelar": "Cierra la ventana o, en un mensaje, evita que se siga procesando.",
-    "Ver contenido completo": "Muestra los datos originales del mensaje. La consulta queda auditada."
+    "Ver contenido completo": "Muestra los datos originales del mensaje. La consulta queda auditada.",
+    "Crear integración": "Guarda la integración nueva.",
+    "Todas las integraciones": "Vuelve a la lista de integraciones.",
+    "Guardar borrador": "Guarda las reglas sin ponerlas en uso.",
+    "Ver contenido": "Muestra los datos originales del mensaje. La consulta queda auditada.",
+    "Cancelar mensaje": "Evita que el mensaje se siga procesando.",
+    "Revocar llave": "Anula la llave: el sistema externo deja de tener acceso."
   },
   "/reportes": {
     "Generar": "Abre los filtros del reporte.",
@@ -220,11 +297,33 @@
     "Reabrir": "Vuelve a abrir la incidencia porque el problema sigue.",
     "Agregar nota": "Suma un comentario a la línea de tiempo.",
     "Firmar acta": "Registra la decisión con tu usuario. No se puede cambiar.",
-    "Nuevo": "Registra una limitación conocida de la versión."
+    "Nuevo": "Registra una limitación conocida de la versión.",
+    "Crear ronda": "Empieza la ronda con todos sus escenarios pendientes.",
+    "Problemas conocidos": "Abre las limitaciones conocidas de la versión.",
+    "Abrir": "Abre la ronda o guarda la incidencia nueva."
   },
   "/": {
     "Tableros": "Abre los indicadores por empresa, planta, línea y periodo.",
     "Reportes": "Abre los reportes que se descargan en Excel o CSV.",
     "Nueva orden": "Abre el formulario para crear una orden de producción."
+  },
+  "/login": {
+    "Ingresar": "Entra a la aplicación con tu usuario y contraseña."
+  },
+  "/recuperar": {
+    "Enviar enlace": "Envía a tu correo un enlace para crear una contraseña nueva."
+  },
+  "/restablecer": {
+    "Ir a iniciar sesión": "Abre la pantalla de ingreso."
+  },
+  "/activar": {
+    "Activar cuenta": "Guarda tu contraseña y deja la cuenta lista para entrar.",
+    "Ir a iniciar sesión": "Abre la pantalla de ingreso."
+  },
+  "/configuracion": {
+    "Administración (usuarios y roles)": "Abre el panel de administración (Jazzmin)."
+  },
+  "/sistema": {
+    "Verificar ahora": "Consulta otra vez si el servidor y la base de datos responden."
   }
 }

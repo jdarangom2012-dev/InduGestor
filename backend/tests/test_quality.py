@@ -420,6 +420,10 @@ def test_nonconformance_lifecycle(env: dict[str, Any]) -> None:
     assert opened.status_code == 201, opened.json()
     nc = opened.json()
     assert nc["code"] == "NC-00001" and nc["status"] == "open"
+    # La lista decide si la pantalla ofrece «Tratar» y «Cerrar».
+    for client, decides in (("cal", True), ("aud", False)):
+        rows = get(env[client], "non-conformances/", plant=nc["plant"]).json()["results"]
+        assert [row["capabilities"]["decide"] for row in rows] == [decides]
     no_disposition = act(
         env["cal"], f"non-conformances/{nc['id']}/close/", {"comment": "Cerrada sin disposición"}
     )

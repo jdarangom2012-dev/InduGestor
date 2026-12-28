@@ -606,7 +606,15 @@ class NonConformanceViewSet(QualityViewSet):
                 | Q(description__icontains=text)
                 | Q(batch__code__icontains=text)
             )
-        return self.page(queryset.order_by("-created_at", "id"), nonconformance_data)
+        # La pantalla ofrece «Tratar» y «Cerrar» desde la lista: cada fila lleva sus capacidades.
+        cache: dict[Any, dict[str, bool]] = {}
+
+        def render(nc: NonConformance) -> dict[str, Any]:
+            if nc.plant_id not in cache:
+                cache[nc.plant_id] = self.access.capabilities((nc.plant_id, nc.company_id))
+            return nonconformance_data(nc, cache[nc.plant_id])
+
+        return self.page(queryset.order_by("-created_at", "id"), render)
 
     def retrieve(self, request: Request, pk: str | None = None) -> Response:
         return self.respond(self.find(self.base_queryset(), pk or ""))
