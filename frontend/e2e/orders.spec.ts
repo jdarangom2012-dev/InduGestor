@@ -25,9 +25,9 @@ const day = (offset: number) => {
 };
 
 async function login(page: Page, username: string, password = PASSWORD) {
-  await page.context().clearCookies();
-  // Una carga nueva: con solo cambiar el hash la aplicación conservaría la sesión anterior en memoria.
+  // Primero se sale de la aplicación: una consulta en vuelo devolvería la cookie de sesión recién borrada.
   await page.goto("about:blank");
+  await page.context().clearCookies();
   await page.goto("/#/login");
   await page.getByLabel("Usuario o correo").fill(username);
   await page.getByLabel("Contraseña", { exact: true }).fill(password);

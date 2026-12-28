@@ -1,5 +1,5 @@
 import { cloneElement, useRef, useState, type ComponentProps, type FormEvent, type ReactElement, type ReactNode } from "react";
-import { ChevronRight, Layers, MonitorSmartphone, WifiOff } from "lucide-react";
+import { ChevronRight, Layers, ListTree, MonitorSmartphone, WifiOff } from "lucide-react";
 import { ApiError } from "../../api/client";
 import { RUN_STATUS_LABEL, RUN_STATUS_TONE, execute, isUncertain, newKey, type Reason, type RunStatus } from "../../api/execution";
 import type { Capabilities } from "../../auth/AuthProvider";
@@ -15,6 +15,7 @@ import { useCaps } from "../catalog/common";
 export const EXECUTION_NAV: { label: string; route: Route; icon: typeof Layers; visible: (caps: Capabilities) => boolean }[] = [
   { label: "Terminal de línea", route: "/produccion", icon: MonitorSmartphone, visible: (c) => c.view_execution },
   { label: "Lotes", route: "/produccion/lotes", icon: Layers, visible: (c) => c.view_execution },
+  { label: "Causas", route: "/produccion/causas", icon: ListTree, visible: (c) => c.view_execution || c.manage_execution_reasons },
 ];
 
 type Crumb = { label: string; route?: Route; params?: Record<string, string> };

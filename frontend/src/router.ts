@@ -12,8 +12,8 @@ export type Route =
   | "/catalogos/materiales" | "/catalogos/productos" | "/catalogos/importaciones" | "/catalogos/busqueda"
   | "/recursos/equipos" | "/recursos/tipos" | "/recursos/nodos" | "/recursos/dispositivos" | "/recursos/senales" | "/recursos/asociaciones" | "/recursos/configuracion" | "/recursos/diagnostico" | "/recursos/sincronizacion"
   | "/recetas" | "/recetas/tipos" | "/recetas/version" | "/recetas/comparar" | "/recetas/elegibles"
-  | "/ordenes/detalle" | "/ordenes/cola" | "/ordenes/conflictos" | "/ordenes/importaciones" | "/ordenes/importaciones/lote" | "/ordenes/perfiles" | "/ordenes/equivalencias" | "/ordenes/secuencias"
-  | "/produccion/ejecucion" | "/produccion/lotes"
+  | "/ordenes/detalle" | "/ordenes/cola" | "/ordenes/conflictos" | "/ordenes/importaciones" | "/ordenes/importaciones/lote" | "/ordenes/perfiles" | "/ordenes/equivalencias" | "/ordenes/secuencias" | "/ordenes/destinos"
+  | "/produccion/ejecucion" | "/produccion/lotes" | "/produccion/causas"
   | "/materiales/movimientos" | "/materiales/ubicaciones" | "/materiales/lotes" | "/materiales/trazabilidad" | "/catalogos/terceros"
   | "/calidad/inspecciones" | "/calidad/inspeccion" | "/calidad/lote" | "/calidad/planes" | "/calidad/plan" | "/calidad/no-conformidades"
   | "/calidad/secuencias" | "/calidad/limpiezas"
@@ -33,8 +33,8 @@ export const ROUTES: Route[] = [
   "/catalogos/materiales", "/catalogos/productos", "/catalogos/importaciones", "/catalogos/busqueda",
   "/recursos/equipos", "/recursos/tipos", "/recursos/nodos", "/recursos/dispositivos", "/recursos/senales", "/recursos/asociaciones", "/recursos/configuracion", "/recursos/diagnostico", "/recursos/sincronizacion",
   "/recetas", "/recetas/tipos", "/recetas/version", "/recetas/comparar", "/recetas/elegibles",
-  "/ordenes/detalle", "/ordenes/cola", "/ordenes/conflictos", "/ordenes/importaciones", "/ordenes/importaciones/lote", "/ordenes/perfiles", "/ordenes/equivalencias", "/ordenes/secuencias",
-  "/produccion/ejecucion", "/produccion/lotes",
+  "/ordenes/detalle", "/ordenes/cola", "/ordenes/conflictos", "/ordenes/importaciones", "/ordenes/importaciones/lote", "/ordenes/perfiles", "/ordenes/equivalencias", "/ordenes/secuencias", "/ordenes/destinos",
+  "/produccion/ejecucion", "/produccion/lotes", "/produccion/causas",
   "/materiales/movimientos", "/materiales/ubicaciones", "/materiales/lotes", "/materiales/trazabilidad", "/catalogos/terceros",
   "/calidad/inspecciones", "/calidad/inspeccion", "/calidad/lote", "/calidad/planes", "/calidad/plan", "/calidad/no-conformidades",
   "/calidad/secuencias", "/calidad/limpiezas",

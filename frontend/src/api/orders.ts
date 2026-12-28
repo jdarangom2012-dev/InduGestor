@@ -86,6 +86,10 @@ export type Requirement = {
   planned_lot?: string | null; phase?: string | null; location?: { id: string; code: string } | null;
 };
 
+export type ExecutionTarget = "existing_scada" | "hmi_lite";
+export const EXECUTION_TARGET_LABEL: Record<ExecutionTarget, string> = { hmi_lite: "HMI Lite (PLC)", existing_scada: "SCADA existente (PLC)" };
+export type ExecutionRoute = { id: string; plant: Ref; line: Ref | null; target: ExecutionTarget; updated_at: string };
+
 export type HistoryItem = {
   id: string; action: string; from_status: string; to_status: string; actor: string; reason: string; details: Record<string, unknown>; correlation_id: string; created_at: string;
 };

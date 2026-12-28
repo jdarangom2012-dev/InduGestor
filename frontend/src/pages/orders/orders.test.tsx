@@ -143,6 +143,20 @@ describe("Detalle de orden", () => {
     expect(screen.getByText("MP-1")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Aceptar desviación" })).toBeTruthy();
   });
+
+  it("el historial muestra acciones y estados en español", async () => {
+    const event = (id: string, action: string, from_status: string, to_status: string) => ({ id, action, from_status, to_status, actor: "plan", reason: "", details: {}, correlation_id: "", created_at: "2027-01-01T00:00:00Z" });
+    api.fn.mockImplementation((path: string) => {
+      if (path === "/production-orders/o1/") return Promise.resolve(detail());
+      if (path.endsWith("/requirements/")) return Promise.resolve({ source: "recipe", results: [] });
+      return Promise.resolve(page(path.includes("/history/") ? [event("h2", "validated", "draft", "planned"), event("h1", "imported", "", "draft")] : []));
+    });
+    render(<OrderDetailPage params={params("id=o1")} />);
+    const history = within(await screen.findByRole("region", { name: "Historial" }));
+    expect(await history.findByText("Borrador → Planeada")).toBeTruthy();
+    expect(history.getByText("Importada")).toBeTruthy();
+    expect(history.getByText("Borrador")).toBeTruthy();
+  });
 });
 
 describe("Secuencias", () => {

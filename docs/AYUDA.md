@@ -19,7 +19,7 @@ Se usa el texto con el prefijo de ruta más largo y, si no hay, el de `*`. La et
 
 ### Regla al cambiar la aplicación
 
-Quien agregue o cambie una pantalla, un campo o un botón actualiza estos archivos en el mismo cambio. `frontend/src/help/coverage.test.ts` falla en la CI si una pantalla, un campo o un filtro no tiene texto. Los botones no se comprueban, salvo los de la terminal de producción.
+Quien agregue o cambie una pantalla, un campo o un botón actualiza estos archivos en el mismo cambio. `frontend/src/help/coverage.test.ts` falla en la CI si una pantalla, un campo, un filtro o un botón no tiene texto. No ve los textos que se arman al ejecutar, como «Nuevo {tipo}», ni los enlaces: esos se revisan a mano.
 
 ## Logo de la empresa
 

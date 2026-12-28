@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, ArrowLeftRight, ChevronRight, ClipboardList, FileCog, Hash, ListOrdered, Upload } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, ChevronRight, ClipboardList, Cpu, FileCog, Hash, ListOrdered, Upload } from "lucide-react";
 import {
   BATCH_STATUS_LABEL, BATCH_STATUS_TONE, INTEGRATION_PENDING, ORDER_STATUS_LABEL, ORDER_STATUS_TONE,
   type BatchStatus, type Integration, type OrderStatus,
@@ -18,6 +18,7 @@ export const ORDERS_NAV: { label: string; route: Route; icon: typeof ClipboardLi
   { label: "Perfiles de importación", route: "/ordenes/perfiles", icon: FileCog, visible: (c) => c.view_import_profiles },
   { label: "Equivalencias", route: "/ordenes/equivalencias", icon: ArrowLeftRight, visible: (c) => c.view_import_profiles },
   { label: "Secuencias", route: "/ordenes/secuencias", icon: Hash, visible: (c) => c.view_orders },
+  { label: "Destinos", route: "/ordenes/destinos", icon: Cpu, visible: (c) => c.view_orders },
 ];
 
 type Crumb = { label: string; route?: Route; params?: Record<string, string> };

@@ -9,6 +9,7 @@ import { ChangePassword } from "./pages/ChangePassword";
 import { Dashboard } from "./pages/Dashboard";
 import { ForgotPassword } from "./pages/ForgotPassword";
 import { Login } from "./pages/Login";
+import { ExecutionReasonsPage } from "./pages/execution/Reasons";
 import { BatchesPage, RunDetailPage } from "./pages/execution/RunDetail";
 import { TerminalPage } from "./pages/execution/Terminal";
 import { BalancesPage, LocationsPage, LotsPage, MovementsPage, TraceabilityPage } from "./pages/inventory/Inventory";
@@ -26,6 +27,7 @@ import { NewOrder } from "./pages/orders/OrderForm";
 import { Orders } from "./pages/orders/Orders";
 import { Conflicts, Queue, Sequences } from "./pages/orders/Planning";
 import { Mappings, Profiles } from "./pages/orders/Profiles";
+import { Targets } from "./pages/orders/Targets";
 import { Categories } from "./pages/catalog/Categories";
 import { Imports } from "./pages/catalog/Imports";
 import { Items } from "./pages/catalog/Items";
@@ -91,8 +93,8 @@ const titles: Record<Route, string> = {
   "/recetas/elegibles": "Versiones elegibles",
   "/ordenes/detalle": "Orden", "/ordenes/cola": "Cola por línea", "/ordenes/conflictos": "Conflictos de planeación",
   "/ordenes/importaciones": "Importación de órdenes", "/ordenes/importaciones/lote": "Lote de importación",
-  "/ordenes/perfiles": "Perfiles de importación", "/ordenes/equivalencias": "Equivalencias de códigos", "/ordenes/secuencias": "Secuencias de numeración",
-  "/produccion/ejecucion": "Ejecución", "/produccion/lotes": "Lotes",
+  "/ordenes/perfiles": "Perfiles de importación", "/ordenes/equivalencias": "Equivalencias de códigos", "/ordenes/secuencias": "Secuencias de numeración", "/ordenes/destinos": "Destinos de ejecución",
+  "/produccion/ejecucion": "Ejecución", "/produccion/lotes": "Lotes", "/produccion/causas": "Causas de producción",
   "/materiales/movimientos": "Movimientos de inventario", "/materiales/ubicaciones": "Ubicaciones", "/materiales/lotes": "Lotes de inventario",
   "/materiales/trazabilidad": "Trazabilidad", "/catalogos/terceros": "Terceros",
   "/calidad/inspecciones": "Inspecciones", "/calidad/inspeccion": "Inspección", "/calidad/lote": "Calidad del lote",
@@ -119,6 +121,7 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/produccion") return <TerminalPage params={params} />;
   if (route === "/produccion/ejecucion") return <RunDetailPage key={params.get("id") ?? ""} params={params} />;
   if (route === "/produccion/lotes") return <BatchesPage params={params} />;
+  if (route === "/produccion/causas") return <ExecutionReasonsPage params={params} />;
   if (route === "/materiales") return <BalancesPage params={params} />;
   if (route === "/materiales/movimientos") return <MovementsPage params={params} />;
   if (route === "/materiales/ubicaciones") return <LocationsPage params={params} />;
@@ -155,6 +158,7 @@ function Page({ route, params }: { route: Route; params: URLSearchParams }) {
   if (route === "/ordenes/cola") return <Queue params={params} />;
   if (route === "/ordenes/conflictos") return <Conflicts params={params} />;
   if (route === "/ordenes/secuencias") return <Sequences params={params} />;
+  if (route === "/ordenes/destinos") return <Targets params={params} />;
   if (route === "/ordenes/importaciones") return <OrderImports params={params} />;
   if (route === "/ordenes/importaciones/lote") return <BatchPage key={params.get("id") ?? ""} params={params} />;
   if (route === "/ordenes/perfiles") return <Profiles params={params} />;

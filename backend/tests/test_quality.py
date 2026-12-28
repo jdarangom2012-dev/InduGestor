@@ -420,6 +420,10 @@ def test_nonconformance_lifecycle(env: dict[str, Any]) -> None:
     assert opened.status_code == 201, opened.json()
     nc = opened.json()
     assert nc["code"] == "NC-00001" and nc["status"] == "open"
+    # La lista decide si la pantalla ofrece «Tratar» y «Cerrar».
+    for client, decides in (("cal", True), ("aud", False)):
+        rows = get(env[client], "non-conformances/", plant=nc["plant"]).json()["results"]
+        assert [row["capabilities"]["decide"] for row in rows] == [decides]
     no_disposition = act(
         env["cal"], f"non-conformances/{nc['id']}/close/", {"comment": "Cerrada sin disposición"}
     )
@@ -601,3 +605,10 @@ def test_cleaning_record_is_insert_only(env: dict[str, Any], clock: Clock) -> No
     assert ok.status_code == 201, ok.json()
     with pytest.raises(IntegrityError), transaction.atomic():
         CleaningRecord.objects.filter(pk=ok.json()["id"]).update(observation="cambio")
+
+
+def test_quality_manager_can_pick_the_product_of_a_plan(env: dict[str, Any]) -> None:
+    products = env["jefe"].get(f"/api/v1/catalog/products/?company={env['a'].pk}&is_active=true")
+    assert products.status_code == 200
+    assert products.json()["count"] > 0
+    assert env["jefe"].get("/api/v1/plants/").json()["count"] > 0

@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 /**
- * La ayuda no puede quedar atrás del programa: cada pantalla, campo y filtro de los formularios
+ * La ayuda no puede quedar atrás del programa: cada pantalla, campo, filtro y botón
  * debe tener texto en los JSON de esta carpeta. Si esta prueba falla, agrega el texto que falta.
  */
 import ts from "typescript";
@@ -29,6 +29,7 @@ const WHERE: [pattern: RegExp, routes: string[]][] = [
   [/recipes\/RecipeTypes/, ["/recetas/tipos"]], [/recipes\/Recipes/, ["/recetas"]], [/recipes\/Eligible/, ["/recetas/elegibles"]],
   [/recipes\//, ["/recetas/version", "/recetas/comparar"]],
   [/orders\/OrderForm/, ["/ordenes/nueva", "/ordenes/detalle"]], [/orders\/OrderDetail/, ["/ordenes/detalle"]], [/orders\/Orders/, ["/ordenes"]],
+  [/orders\/Targets/, ["/ordenes/destinos"]], [/execution\/Reasons/, ["/produccion/causas"]],
   [/orders\/Planning/, ["/ordenes/cola", "/ordenes/conflictos", "/ordenes/secuencias"]], [/orders\/Imports/, ["/ordenes/importaciones"]],
   [/orders\/Profiles/, ["/ordenes/perfiles", "/ordenes/equivalencias"]], [/orders\/common/, ["/ordenes"]],
   [/execution\//, ["/produccion"]], [/inventory\/Consumption/, ["/produccion"]],
@@ -67,6 +68,24 @@ function firstText(node: ts.JsxElement): string | null {
   return null;
 }
 
+/** Textos fijos que puede mostrar un botón, sin los de espera («Guardando…»). */
+function buttonTexts(node: ts.Node): string[] {
+  if (ts.isJsxText(node)) return [node.text];
+  if (ts.isStringLiteralLike(node)) return [node.text];
+  if (ts.isJsxExpression(node)) return node.expression ? buttonTexts(node.expression) : [];
+  if (ts.isParenthesizedExpression(node)) return buttonTexts(node.expression);
+  if (ts.isConditionalExpression(node)) return [...buttonTexts(node.whenTrue), ...buttonTexts(node.whenFalse)];
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return buttonTexts(node.right);
+  if (ts.isJsxElement(node) || ts.isJsxFragment(node)) {
+    const children = node.children.filter((child) => !ts.isJsxText(child) || child.text.trim());
+    // Texto fijo junto a un dato («Nuevo {tipo}»): el texto completo no se conoce aquí.
+    const dynamic = children.some((c) => ts.isJsxExpression(c) && c.expression && !buttonTexts(c).length);
+    return dynamic ? [] : children.flatMap(buttonTexts);
+  }
+  return [];
+}
+const fixedTexts = (node: ts.Node) => buttonTexts(node).map((t) => t.replace(/\s+/g, " ").trim()).filter((t) => /\p{L}{2}/u.test(t) && !t.endsWith("…"));
+
 function scan(code: string) {
   const file = ts.createSourceFile("x.tsx", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const fields: string[] = [];
@@ -76,6 +95,9 @@ function scan(code: string) {
     if (opening) {
       const tag = opening.tagName.getText();
       const attribute = opening.attributes.properties.find((a): a is ts.JsxAttribute => ts.isJsxAttribute(a) && ["label", "text"].includes(a.name.getText()));
+      if (/^button$/i.test(tag) && ts.isJsxElement(node)) buttons.push(...fixedTexts(node));
+      const submit = opening.attributes.properties.find((a): a is ts.JsxAttribute => ts.isJsxAttribute(a) && ["submitLabel", "confirmLabel"].includes(a.name.getText()));
+      if (submit?.initializer) buttons.push(...fixedTexts(submit.initializer));
       if (tag === "TouchButton") buttons.push(...literals(attribute?.initializer));
       else if (FIELD_TAGS.has(tag) && attribute) fields.push(...literals(attribute.initializer));
       else if (tag === "label" && ts.isJsxElement(node)) {
@@ -97,7 +119,7 @@ describe("cobertura de la ayuda", () => {
     expect(screenHelp("/calidad/plan")?.titulo).toBe("Plan de calidad");
   });
 
-  it("cada campo y filtro tiene texto", () => {
+  it("cada campo, filtro y botón tiene texto", () => {
     const missing: string[] = [];
     for (const [path, code] of Object.entries(sources)) {
       const { fields, buttons } = scan(code);

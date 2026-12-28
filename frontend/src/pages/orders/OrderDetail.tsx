@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Ban, CalendarClock, CheckCheck, CirclePause, CirclePlay, ClipboardCheck, Pencil, Rocket, Split } from "lucide-react";
 import { api } from "../../api/client";
 import {
-  DEVIATION_LABEL, INTEGRATION_PENDING, ORIGIN_LABEL, type Difference, type HistoryItem, type OrderDetail as Detail, type OutboxMessage, type Page, type Requirement,
+  DEVIATION_LABEL, INTEGRATION_PENDING, ORDER_STATUS_LABEL, ORIGIN_LABEL, type Difference, type HistoryItem, type OrderDetail as Detail, type OutboxMessage, type OrderStatus, type Page, type Requirement,
 } from "../../api/orders";
 import { formatDateTime, isoToLocal, localToIso } from "../../api/security";
 import { Alert } from "../../components/Alert";
@@ -190,11 +190,15 @@ function ExecutionMessage({ id, version }: { id: string; version: number }) {
   );
 }
 
+/** Acciones que registra el servidor en el historial de la orden. */
 const ACTION_LABEL: Record<string, string> = {
-  "orders.created": "Creada", "orders.updated": "Modificada", "orders.planned": "Planificada", "orders.released": "Liberada", "orders.held": "Retenida",
-  "orders.resumed": "Reanudada", "orders.cancelled": "Cancelada", "orders.rescheduled": "Reprogramada", "orders.split": "Dividida",
-  "orders.deviation_accepted": "Desviación aceptada", "imports.batch_confirmed": "Importada",
+  created: "Creada", updated: "Modificada", validated: "Planeada", released: "Liberada", held: "Retenida", resumed: "Reanudada",
+  cancelled: "Cancelada", rescheduled: "Reprogramada", split: "Dividida", created_by_split: "Creada al dividir otra orden",
+  deviation_accepted: "Desviación aceptada", imported: "Importada", reimported: "Actualizada por importación",
+  integration_received: "Recibida por integración", integration_updated: "Actualizada por integración",
+  run_started: "Ejecución iniciada", held_by_abort: "Retenida al abortar la ejecución", completed: "Terminada",
 };
+const statusLabel = (status: string) => ORDER_STATUS_LABEL[status as OrderStatus] ?? status;
 
 function History({ id, version }: { id: string; version: number }) {
   const state = useApi<Page<HistoryItem>>(`/production-orders/${id}/history/?page_size=50`, version);
@@ -206,7 +210,7 @@ function History({ id, version }: { id: string; version: number }) {
         {state.data?.results.map((h) => (
           <li key={h.id} className="rounded-xl border border-line px-4 py-3 text-sm">
             <div className="flex flex-wrap justify-between gap-2"><strong>{ACTION_LABEL[h.action] ?? h.action}</strong><span className="text-muted">{formatDateTime(h.created_at)} · {h.actor || "Sistema"}</span></div>
-            {(h.from_status || h.to_status) && <p className="text-muted">{h.from_status || "—"} → {h.to_status}</p>}
+            {(h.from_status || h.to_status) && <p className="text-muted">{h.from_status ? `${statusLabel(h.from_status)} → ${statusLabel(h.to_status)}` : statusLabel(h.to_status)}</p>}
             {h.reason && <p>Motivo: {h.reason}</p>}
           </li>
         ))}
