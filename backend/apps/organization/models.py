@@ -112,6 +112,9 @@ class Company(OrganizationalModel):
     tax_id = models.CharField("identificación tributaria", max_length=40)
     country = models.CharField("país", max_length=2, validators=[validate_country])
     timezone = timezone_field("zona horaria predeterminada")
+    # Huella del logo vigente (vacío: sin logo). Vive aquí para saber si hay logo, y con qué
+    # versión pedirlo, sin leer la imagen de ``CompanyLogo``.
+    logo_version = models.CharField("versión del logo", max_length=16, blank=True, editable=False)
 
     class Meta:
         verbose_name = "empresa"
@@ -133,6 +136,32 @@ class Company(OrganizationalModel):
     @property
     def display_name(self) -> str:
         return self.trade_name
+
+
+class CompanyLogo(models.Model):
+    """Imagen del logo, PNG o JPG, validada en ``logos.py``.
+
+    Se guarda en PostgreSQL, como los demás adjuntos: entra en los respaldos y no necesita un
+    volumen de archivos compartido entre procesos.
+    """
+
+    company = models.OneToOneField(
+        Company,
+        verbose_name="empresa",
+        primary_key=True,
+        on_delete=models.CASCADE,
+        related_name="logo",
+    )
+    content = models.BinaryField("contenido")
+    updated_at = models.DateTimeField("modificado el", auto_now=True)
+
+    class Meta:
+        verbose_name = "logo de empresa"
+        verbose_name_plural = "logos de empresa"
+        default_permissions = ()
+
+    def __str__(self) -> str:
+        return f"Logo de {self.company}"
 
 
 class Site(OrganizationalModel):

@@ -7,6 +7,8 @@ import { CATALOG_NAV } from "../pages/catalog/common";
 import { RECIPES_NAV } from "../pages/recipes/common";
 import { NO_CAPS, SECURITY_NAV } from "../pages/security/common";
 import { href, type Route } from "../router";
+import { useOrgContext } from "../org/OrgContext";
+import { CompanyLogo } from "./CompanyLogo";
 import { ContextSelector } from "./ContextSelector";
 
 const nav: { label: string; route: Route; icon: typeof Factory }[] = [
@@ -25,6 +27,7 @@ const isActive = (item: Route, route: Route) =>
 export function Sidebar({ open, close, route }: { open: boolean; close: () => void; route: Route }) {
   const closeButton = useRef<HTMLButtonElement>(null);
   const { user, logout } = useAuth();
+  const { company } = useOrgContext();
   const inOrganization = route.startsWith("/maestros/organizacion");
   const [orgOpen, setOrgOpen] = useState(inOrganization);
   useEffect(() => {
@@ -95,6 +98,7 @@ export function Sidebar({ open, close, route }: { open: boolean; close: () => vo
         </div>
 
         <div className="px-5 py-5 sm:px-6">
+          <CompanyLogo company={company} className="mb-4 h-16 w-full" />
           <ContextSelector />
         </div>
 

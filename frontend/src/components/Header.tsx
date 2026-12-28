@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Menu, Search } from "lucide-react";
+import { CircleHelp, Menu, Search } from "lucide-react";
 import { NotificationBell } from "./NotificationBell";
+import { useOpenHelp } from "../help/HelpProvider";
 import { useOrgContext } from "../org/OrgContext";
 import { ConnectionStatus } from "./ConnectionStatus";
-import { HelpButton } from "./HelpButton";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 
 /** Zona del servidor mientras no haya planta activa. */
@@ -20,6 +20,7 @@ function useNow() {
 
 export function Header({ menuOpen, openMenu }: { menuOpen: boolean; openMenu: () => void }) {
   const now = useNow();
+  const openHelp = useOpenHelp();
   const { plant, company } = useOrgContext();
   const timeZone = plant?.timezone ?? company?.timezone ?? DEFAULT_TIME_ZONE;
   // La hora se muestra en la zona horaria de la planta activa.
@@ -51,7 +52,9 @@ export function Header({ menuOpen, openMenu }: { menuOpen: boolean; openMenu: ()
           </small>
         </div>
         <ConnectionStatus />
-        <HelpButton />
+        <button type="button" onClick={openHelp} className="ig-touch rounded-lg p-2 text-fg hover:bg-subtle" aria-label="Ayuda de esta pantalla (F1)" title="Ayuda de esta pantalla (F1)">
+          <CircleHelp size={20} aria-hidden="true" />
+        </button>
         <ThemeSwitcher compact />
         <NotificationBell />
       </div>

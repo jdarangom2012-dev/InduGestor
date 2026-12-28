@@ -22,6 +22,7 @@ export type Company = Audit & {
   tax_id: string;
   country: string;
   timezone: string;
+  logo_url: string | null;
 };
 
 export type Site = Audit & {
@@ -105,7 +106,7 @@ export type HistoryEvent = {
   correlation_id: string | null;
 };
 
-export type CompanyOption = { id: string; code: string; name: string; country: string; timezone: string };
+export type CompanyOption = { id: string; code: string; name: string; country: string; timezone: string; logo_url: string | null };
 export type PlantOption = { id: string; code: string; name: string; timezone: string; company: string; site: string; site_name: string };
 
 export type OrgContextData = {

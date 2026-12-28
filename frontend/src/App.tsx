@@ -66,7 +66,8 @@ import { KnownIssuesPage, PilotPage, PilotRunPage } from "./pages/release/Pilot"
 import { ReleaseVersionPage } from "./pages/release/Version";
 import { Settings } from "./pages/Settings";
 import { SystemStatus } from "./pages/SystemStatus";
-import { useRoute, type Route } from "./router";
+import { HelpProvider } from "./help/HelpProvider";
+import { publicRoutes, useRoute, type Route } from "./router";
 
 const titles: Record<Route, string> = {
   "/": "Resumen", "/produccion": "Producción", "/ordenes": "Órdenes", "/ordenes/nueva": "Nueva orden",
@@ -228,10 +229,12 @@ export function App() {
   if (status === "offline") return <Offline retry={() => void refresh()} />;
 
   if (status === "anonymous") {
-    if (route === "/recuperar") return <ForgotPassword />;
-    if (route === "/restablecer") return <ResetPassword params={params} />;
-    if (route === "/activar") return <Activate params={params} />;
-    return <Login />;
+    const access: Route = publicRoutes.includes(route) ? route : "/login";
+    return (
+      <HelpProvider route={access}>
+        {access === "/recuperar" ? <ForgotPassword /> : access === "/restablecer" ? <ResetPassword params={params} /> : access === "/activar" ? <Activate params={params} /> : <Login />}
+      </HelpProvider>
+    );
   }
 
   // Autenticado: las pantallas de acceso llevan al inicio; si debe cambiar la contraseña, solo ve esa pantalla.
@@ -239,20 +242,22 @@ export function App() {
 
   return (
     <OrgContextProvider>
-      <div className="min-h-screen bg-canvas">
-        <a href="#main" className="sr-only z-50 rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Saltar al contenido</a>
-        <Sidebar open={open} close={close} route={current} />
-        <div className="lg:pl-72">
-          <Header menuOpen={open} openMenu={() => setOpen(true)} />
-          <main id="main" tabIndex={-1} className="px-4 py-5 focus:outline-none sm:p-8">
-            <div className="mx-auto max-w-[120rem]">
-              <ErrorBoundary resetKey={current}>
-                <Page route={current} params={params} />
-              </ErrorBoundary>
-            </div>
-          </main>
+      <HelpProvider route={current}>
+        <div className="min-h-screen bg-canvas">
+          <a href="#main" className="sr-only z-50 rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Saltar al contenido</a>
+          <Sidebar open={open} close={close} route={current} />
+          <div className="lg:pl-72">
+            <Header menuOpen={open} openMenu={() => setOpen(true)} />
+            <main id="main" tabIndex={-1} className="px-4 py-5 focus:outline-none sm:p-8">
+              <div className="mx-auto max-w-[120rem]">
+                <ErrorBoundary resetKey={current}>
+                  <Page route={current} params={params} />
+                </ErrorBoundary>
+              </div>
+            </main>
+          </div>
         </div>
-      </div>
+      </HelpProvider>
     </OrgContextProvider>
   );
 }

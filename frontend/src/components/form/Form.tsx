@@ -42,7 +42,7 @@ export function Field({ label, span = 3, hint, error, required, children }: Fiel
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
   return (
-    <div className={`col-span-1 min-w-0 ${spanClass[span]}`}>
+    <div data-help={label} className={`col-span-1 min-w-0 ${spanClass[span]}`}>
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-fg">
         {label}
         {required ? <span className="text-danger" aria-hidden="true"> *</span> : <span className="font-normal text-muted"> (opcional)</span>}
@@ -85,7 +85,7 @@ export function TextArea({ invalid = false, className = "", ...props }: Textarea
 export function Switch({ label, description, checked, onChange }: { label: string; description?: string; checked: boolean; onChange: (value: boolean) => void }) {
   const id = useId();
   return (
-    <div className="col-span-1 flex items-start justify-between gap-4 sm:col-span-6">
+    <div data-help={label} className="col-span-1 flex items-start justify-between gap-4 sm:col-span-6">
       <label htmlFor={id} className="min-w-0 cursor-pointer">
         <span className="block text-sm font-medium text-fg">{label}</span>
         {description && <span className="mt-0.5 block text-xs text-muted">{description}</span>}
