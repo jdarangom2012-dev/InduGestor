@@ -17,7 +17,7 @@ Complementa [ADR-0003](ADR/0003-autenticacion-sesion-csrf.md) y [API-AUTH.md](AP
 | --- | --- | --- |
 | Anónimo | Ninguna | Cualquiera con acceso a la URL |
 | Usuario sin privilegios | Baja | Operario, supervisor, calidad |
-| Administrador de planta | Media, limitada a su planta | Gestiona usuarios de su planta |
+| Administrador de planta | Alta, limitada a su alcance (planta o empresa) | Entra a todos los módulos; no crea empresas |
 | Administrador corporativo | Alta, limitada a su empresa | Gestiona usuarios, roles y auditoría |
 | Auditor | Lectura de auditoría | Consulta y exporta eventos |
 | Superusuario | Total | Crea empresas; único que cambia permisos de roles del sistema |
@@ -53,6 +53,17 @@ administrador corporativo solo sus empresas y el administrador de planta solo su
 Jazzmin filtra empresas, plantas y usuarios disponibles, pero el backend vuelve a comprobar el
 alcance, los permisos del rol, la prohibición de autoasignación y el escalamiento. Las
 asignaciones no se borran: se retiran con motivo y se conservan como historial.
+
+**Permisos de los roles.** En Seguridad › Roles, el superusuario marca o quita permisos a cualquier
+rol, con motivo y auditoría. El cambio vale para todos los usuarios con ese rol. Lo que se quita
+queda en `Role.withheld_permissions` y los comandos `seed_*_roles` no lo devuelven.
+
+**Administrador de planta** (decisión del orquestador del 2026-12-28): `seed_plant_admin_roles` le
+da todos los permisos del MES menos `organization.add_company`, que es solo del superusuario. El
+alcance no cambia. Asignado a una planta, administra lo de esa planta y consulta lo que es de la
+empresa (recetas, catálogo, integraciones); asignado a la empresa completa, también lo administra.
+Como supera al Administrador corporativo en integraciones, con alcance de empresa solo lo asigna,
+ajusta o retira el superusuario.
 | T20 | Catálogo de otra empresa | Toda consulta del catálogo se filtra por `CatalogAccess` (asignaciones vigentes del Sprint 02); fuera de alcance responde 404; las llaves foráneas compuestas (empresa, id) impiden en PostgreSQL mezclar categorías, padres o códigos alternos de otra empresa. | `test_catalog_api`, `test_catalog_data` |
 | T21 | Archivo de importación malicioso | Solo CSV UTF-8 (BOM opcional), máximo 5 MiB, 10.000 filas y líneas de 32 KiB; se rechazan binarios por firma, bytes nulos, caracteres de control y codificaciones distintas (413/415). El contenido se valida sin escribir en los maestros; la ejecución es atómica, idempotente, verifica el hash del archivo y rechaza si los datos cambiaron desde la validación. El archivo de errores y las exportaciones neutralizan fórmulas como T16. | `test_catalog_import` |
 | T22 | Exfiltración del catálogo | La exportación exige `export_catalog` con alcance de empresa, tope de 10.000 filas (error, no corte), 10 por minuto y registro `catalog.exported`; los rechazos quedan como `catalog.denied`. | `test_catalog_api` |

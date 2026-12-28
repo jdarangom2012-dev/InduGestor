@@ -17,6 +17,8 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.db.models import Q
 
+from apps.security.grants import granted_or_withheld
+
 VIEW = "execution.view_timeline"
 ALL = [
     "execution.operate_line",
@@ -57,7 +59,7 @@ def seed_execution_roles() -> dict[str, int]:
             for label in labels:
                 app_label, codename = label.split(".")
                 condition |= Q(content_type__app_label=app_label, codename=codename)
-            current = set(group.permissions.values_list("pk", flat=True))
+            current = granted_or_withheld(group)
             missing = [p for p in Permission.objects.filter(condition) if p.pk not in current]
             group.permissions.add(*missing)
             added[name] = len(missing)

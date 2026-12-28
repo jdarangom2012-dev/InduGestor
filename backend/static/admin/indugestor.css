@@ -41,3 +41,9 @@ body.login-page { background: #f5f7f8; }
 .btn.btn-primary, .btn.btn-info { background-color: var(--ig-brand-700) !important; border-color: var(--ig-brand-700) !important; color: #fff !important; }
 .btn.btn-primary:hover, .btn.btn-info:hover { background-color: #095856 !important; border-color: #095856 !important; }
 [data-bs-theme="dark"] .btn.btn-primary, [data-bs-theme="dark"] .btn.btn-info { background-color: var(--ig-accent-dark) !important; border-color: var(--ig-accent-dark) !important; color: #04211f !important; }
+
+/* Seguridad › Roles: permisos agrupados por módulo. */
+#id_permissions > div > label {
+  margin-top: 0.75rem;
+  font-weight: 600;
+}
