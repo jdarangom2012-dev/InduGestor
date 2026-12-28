@@ -16,8 +16,9 @@ const REASON = "Falta ajustar la proporción de azúcar";
 const state = { recipe: "", v1: "", v2: "" };
 
 async function login(page: Page, username: string) {
-  // Recarga completa: con solo cambiar el hash la aplicación conserva la sesión anterior.
+  // Primero se sale de la aplicación: una consulta en vuelo devolvería la cookie de sesión recién borrada.
   await page.goto("about:blank");
+  await page.context().clearCookies();
   await page.goto("/#/login");
   await page.getByLabel("Usuario o correo").fill(username);
   await page.getByLabel("Contraseña", { exact: true }).fill(PASSWORD);
@@ -119,21 +120,18 @@ test("aprobación: devolución a borrador, rechazo con motivo y corrección por 
   await confirm(page, /Devolver a borrador/, /^Devolver a borrador/, "Devolver", "Revisar la tolerancia de la harina");
   await expect(page.getByText("v1 devuelta a borrador.")).toBeVisible();
   await expect(page.getByText("Revisar la tolerancia de la harina")).toBeVisible();
-  await page.context().clearCookies();
   await login(page, "formulador.a");
   await openVersion(page, state.v1);
   await confirm(page, /Enviar a revisión/, /^Enviar a revisión/, "Enviar");
   await expect(page.getByText("v1 enviada a revisión.")).toBeVisible();
 
   // Rechazar sí es final: se corrige clonando.
-  await page.context().clearCookies();
   await login(page, "aprobador.a");
   await openVersion(page, state.v1);
   await confirm(page, /Rechazar/, /^Rechazar versión/, "Rechazar", REASON);
   await expect(page.getByText("v1 rechazada.")).toBeVisible();
   await expect(page.getByText(REASON)).toBeVisible();
 
-  await page.context().clearCookies();
   await login(page, "formulador.a");
   await openVersion(page, state.v1);
   await page.getByRole("button", { name: /Clonar/ }).click();

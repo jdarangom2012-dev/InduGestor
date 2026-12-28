@@ -21,8 +21,9 @@ base.setHours(9, Number.parseInt(RUN, 36) % 50, 0, 0);
 const at = (minutes: number) => local(new Date(base.getTime() + minutes * 60_000));
 
 async function login(page: Page, username: string) {
-  await page.context().clearCookies();
+  // Primero se sale de la aplicación: una consulta en vuelo devolvería la cookie de sesión recién borrada.
   await page.goto("about:blank");
+  await page.context().clearCookies();
   await page.goto("/#/login");
   await page.getByLabel("Usuario o correo").fill(username);
   await page.getByLabel("Contraseña", { exact: true }).fill(PASSWORD);
