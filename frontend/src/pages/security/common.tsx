@@ -43,6 +43,7 @@ export const NO_CAPS: Capabilities = {
   view_edge_sync: false, manage_edge_tokens: false, resolve_edge_conflicts: false,
   view_integrations: false, manage_integrations: false, retry_integration_messages: false, view_integration_payload: false,
   view_dashboards: false, run_reports: false, export_reports: false, view_operations: false, manage_operations: false,
+  view_release: false, manage_release: false, view_system_diagnostics: false, view_pilot: false, record_pilot: false, approve_pilot: false,
 };
 
 export const control =

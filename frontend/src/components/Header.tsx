@@ -3,6 +3,7 @@ import { Menu, Search } from "lucide-react";
 import { NotificationBell } from "./NotificationBell";
 import { useOrgContext } from "../org/OrgContext";
 import { ConnectionStatus } from "./ConnectionStatus";
+import { HelpButton } from "./HelpButton";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 
 /** Zona del servidor mientras no haya planta activa. */
@@ -50,6 +51,7 @@ export function Header({ menuOpen, openMenu }: { menuOpen: boolean; openMenu: ()
           </small>
         </div>
         <ConnectionStatus />
+        <HelpButton />
         <ThemeSwitcher compact />
         <NotificationBell />
       </div>

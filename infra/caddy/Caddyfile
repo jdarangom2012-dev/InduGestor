@@ -1,0 +1,66 @@
+# Caddy de producción de InduGestor MES (Sprint 17, ADR-0012).
+#
+# SITE_ADDRESS: nombre con el que la planta abre el MES (p. ej. mes.planta.local).
+# CADDY_TLS: «internal» (certificado de la CA interna de Caddy, por defecto) o las rutas
+#            «/certs/cert.pem /certs/key.pem» de un certificado de la empresa.
+{
+	admin off
+	servers {
+		# Solo Caddy publica puertos; Django confía en él para X-Forwarded-Proto.
+		trusted_proxies static private_ranges
+	}
+}
+
+{$SITE_ADDRESS:localhost} {
+	tls {$CADDY_TLS:internal}
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=()"
+		Cross-Origin-Opener-Policy same-origin
+		-Server
+	}
+
+	# API y administración de Django.
+	@backend path /api/* /admin/*
+	handle @backend {
+		reverse_proxy backend:8000 {
+			# Conexión: 5 s y responde 502 si el backend no está (red caída).
+			# Lectura: un poco menos que el límite de Gunicorn (600 s): corta Caddy, no el proceso.
+			transport http {
+				dial_timeout 5s
+				read_timeout 590s
+			}
+		}
+	}
+
+	# Archivos del administrador (collectstatic del backend en un volumen compartido).
+	handle_path /static/* {
+		root * /srv/static
+		header Cache-Control "public, max-age=86400"
+		file_server
+	}
+
+	# Interfaz React: los recursos con huella se guardan un año; index.html nunca.
+	handle {
+		root * /srv/www
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@html path / /index.html
+		header @html Cache-Control "no-cache"
+		# CSP estricta para la interfaz: solo recursos propios (fuentes locales, sin CDN).
+		# style-src permite atributos style de React; no hay scripts en línea.
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'"
+		header X-Frame-Options DENY
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

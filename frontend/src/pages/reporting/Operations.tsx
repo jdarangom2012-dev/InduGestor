@@ -12,7 +12,10 @@ import { Modal } from "../../components/Modal";
 import { StateView } from "../../components/StateView";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useApi } from "../../hooks/useApi";
+import type { Backups } from "../../api/release";
 import { useOrgContext } from "../../org/OrgContext";
+import { href } from "../../router";
+import { VerifiedBackup } from "../release/Version";
 import { useCaps } from "../catalog/common";
 import { NoAccess } from "../security/common";
 import { HealthBadge, Panel, bytes, formatDateTime } from "./common";
@@ -162,6 +165,7 @@ export function OperationsPage() {
   const health = useApi<HealthSummary>(caps.view_operations ? "/operations/health/" : null);
   const [tick, setTick] = useState(0);
   const maintenance = useApi<{ can_manage: boolean; actions: MaintenanceDef[]; recent: MaintenanceRun[] }>(caps.view_operations ? "/operations/maintenance/" : null, tick);
+  const backups = useApi<Backups>(caps.view_release ? "/operations/backups/?page_size=1" : null);
   const [open, setOpen] = useState<MaintenanceDef | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   if (!caps.view_operations) return <NoAccess />;
@@ -181,6 +185,15 @@ export function OperationsPage() {
           <p className="mb-3 text-xs text-muted">Al corte de {formatDateTime(health.data.as_of)}</p>
           <Health data={health.data} />
         </>
+      )}
+      {caps.view_release && (
+        <div className="mt-4">
+          <Panel title="Último respaldo verificado" actions={<a className="text-sm font-semibold text-accent-text hover:underline" href={href("/version")}>Ver respaldos</a>}>
+            {backups.error ? <ApiErrorView error={backups.error} onRetry={backups.reload} /> : !backups.data ? <StateView state="loading" compact /> : (
+              <VerifiedBackup item={backups.data.last_verified} stale={backups.data.stale} />
+            )}
+          </Panel>
+        </div>
       )}
       <section className="mt-8" aria-labelledby="maint-title">
         <h2 id="maint-title" className="flex items-center gap-2 text-lg font-semibold text-heading"><Wrench size={18} aria-hidden="true" />Mantenimiento seguro</h2>

@@ -14382,6 +14382,349 @@ paths:
         "401": { "$ref": "#/components/responses/NotAuthenticated" }
         "403": { "$ref": "#/components/responses/Forbidden" }
         "404": { "$ref": "#/components/responses/NotFound" }
+  /meta/release/:
+    get:
+      operationId: release_meta
+      tags: [Liberación]
+      summary: Versión en ejecución y manifiesto vigente
+      description: "`release.view`. Versión, compilación, manifiesto (migraciones con huella, interfaz compilada, componentes, compatibilidad), si coincide con lo instalado e historial de manifiestos."
+      responses:
+        "200": { description: "Liberación.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /meta/compatibility/:
+    get:
+      operationId: release_compatibility
+      tags: [Liberación]
+      summary: Compatibilidad
+      description: "`release.view`. Versiones de API, PostgreSQL requerido y encontrado, versión mínima de HMI Lite y nodos edge por versión."
+      responses:
+        "200": { description: "Compatibilidad.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /operations/backups/:
+    get:
+      operationId: list_backups
+      tags: [Liberación]
+      summary: Respaldos y restauraciones verificadas
+      description: "`release.view`. Respaldos con huella, conteos y su última restauración; `last_verified` y `stale` (sin restauración verificada en 8 días). Solo el nombre del archivo, nunca rutas."
+      parameters:
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: page_size, in: query, schema: { type: integer } }
+      responses:
+        "200": { description: "Respaldos.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /operations/diagnostics/:
+    get:
+      operationId: diagnostics
+      tags: [Liberación]
+      summary: Diagnóstico redactado
+      description: "`release.view_diagnostics`. Versión y manifiesto, migraciones, configuración como sí/no, salud, respaldos y últimos errores como códigos. `download=true` lo entrega como archivo y se audita (`release.diagnostics_downloaded`). Nunca incluye secretos."
+      parameters:
+        - { name: download, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: "Diagnóstico.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /pilot/scenarios/:
+    get:
+      operationId: pilot_scenarios
+      tags: [Piloto]
+      summary: Catálogo de escenarios por rol
+      description: "Ver el piloto (`pilot.record`, `pilot.approve` o `release.view`). Escenarios activos con pasos y resultado esperado, componentes y severidades."
+      responses:
+        "200": { description: "Escenarios.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /pilot/runs/:
+    get:
+      operationId: list_pilot_runs
+      tags: [Piloto]
+      summary: Rondas de piloto visibles
+      description: "Rondas de las plantas del alcance."
+      parameters:
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: page_size, in: query, schema: { type: integer } }
+        - { name: status, in: query, schema: { type: string, enum: [open, accepted] } }
+      responses:
+        "200": { description: "Rondas.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_pilot_run
+      tags: [Piloto]
+      summary: Crear una ronda de piloto
+      description: "`pilot.record` en la planta. Planta fuera de alcance: 400 neutral."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plant, name]
+              properties:
+                plant: { type: string, format: uuid }
+                name: { type: string, maxLength: 120 }
+                version: { type: string, maxLength: 40 }
+                segment: { type: string, maxLength: 80 }
+      responses:
+        "201": { description: "Ronda creada.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /pilot/runs/{id}/:
+    get:
+      operationId: get_pilot_run
+      tags: [Piloto]
+      summary: Ronda con escenarios, último resultado y resumen
+      description: "Resumen por estado y por rol, incidencias abiertas por severidad, bloqueos para el go y lo que el usuario puede hacer."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Ronda.", content: { application/json: { schema: { type: object } } } }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /pilot/runs/{id}/results/:
+    get:
+      operationId: list_pilot_results
+      tags: [Piloto]
+      summary: Historial de resultados de la ronda
+      description: "Todos los resultados (de solo inserción), del más reciente al más antiguo."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: page_size, in: query, schema: { type: integer } }
+      responses:
+        "200": { description: "Resultados.", content: { application/json: { schema: { type: object } } } }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /pilot/runs/{id}/incidents/:
+    get:
+      operationId: list_incidents
+      tags: [Piloto]
+      summary: Incidencias de la ronda
+      description: "Filtro opcional por estado."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: page_size, in: query, schema: { type: integer } }
+        - { name: status, in: query, schema: { type: string, enum: [open, in_progress, resolved] } }
+      responses:
+        "200": { description: "Incidencias.", content: { application/json: { schema: { type: object } } } }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: open_incident
+      tags: [Piloto]
+      summary: Abrir una incidencia
+      description: "`pilot.record` en la planta de la ronda en curso. Numeración INC-0001 por ronda y evento `opened` en la línea de tiempo."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [severity, component, title, description]
+              properties:
+                severity: { type: string, enum: [S1, S2, S3, S4] }
+                component: { type: string }
+                title: { type: string, maxLength: 200 }
+                description: { type: string, maxLength: 2000 }
+      responses:
+        "201": { description: "Incidencia.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /pilot/runs/{id}/acceptance/:
+    get:
+      operationId: list_acceptance
+      tags: [Piloto]
+      summary: Actas de aceptación de la ronda
+      description: "Actas inmutables, de la más reciente a la más antigua."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Actas.", content: { application/json: { schema: { type: object } } } }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: sign_acceptance
+      tags: [Piloto]
+      summary: Firmar go, no-go o aplazar
+      description: "`pilot.approve` con alcance de empresa (administrador corporativo). Go exige todos los escenarios aprobados, ninguna incidencia S1/S2 abierta y plan de soporte; cierra la ronda. Regla también en PostgreSQL."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason]
+              properties:
+                decision: { type: string, enum: [go, no_go, postpone] }
+                reason: { type: string, maxLength: 2000 }
+                conditions: { type: string, maxLength: 2000 }
+      responses:
+        "201": { description: "Acta.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /pilot/results/:
+    post:
+      operationId: record_pilot_result
+      tags: [Piloto]
+      summary: Registrar el resultado de un escenario
+      description: "`pilot.record`. Idempotente con `Idempotency-Key` (misma clave y cuerpo devuelve el mismo resultado; otro cuerpo: 409). Fallido o bloqueado exige observaciones; siempre evidencia. Ronda o incidencia fuera de alcance: 400 neutral."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [run, scenario, status, evidence]
+              properties:
+                run: { type: string, format: uuid }
+                scenario: { type: string, format: uuid }
+                status: { type: string, enum: [passed, failed, blocked] }
+                evidence: { type: string, maxLength: 2000 }
+                notes: { type: string, maxLength: 2000 }
+                incident: { type: string, format: uuid, nullable: true }
+      responses:
+        "201": { description: "Resultado.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /pilot/incidents/{id}/:
+    get:
+      operationId: get_incident
+      tags: [Piloto]
+      summary: Incidencia con su línea de tiempo
+      description: "Eventos de solo inserción."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Incidencia.", content: { application/json: { schema: { type: object } } } }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /pilot/incidents/{id}/events/:
+    post:
+      operationId: incident_event
+      tags: [Piloto]
+      summary: Nota, estado, severidad, resolver o reabrir
+      description: "`pilot.record` en la planta. Resolver y reabrir exigen texto."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [note, status, severity, resolve, reopen] }
+                text: { type: string, maxLength: 2000 }
+                status: { type: string, enum: [open, in_progress] }
+                severity: { type: string, enum: [S1, S2, S3, S4] }
+      responses:
+        "200": { description: "Incidencia actualizada.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /pilot/known-issues/:
+    get:
+      operationId: list_known_issues
+      tags: [Piloto]
+      summary: Problemas conocidos
+      description: "Con `can_manage` si el usuario los gestiona."
+      parameters:
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: page_size, in: query, schema: { type: integer } }
+        - { name: status, in: query, schema: { type: string, enum: [open, fixed] } }
+      responses:
+        "200": { description: "Problemas conocidos.", content: { application/json: { schema: { type: object } } } }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+    post:
+      operationId: create_known_issue
+      tags: [Piloto]
+      summary: Registrar un problema conocido
+      description: "`release.manage` con alcance de empresa. Numeración PC-001."
+      parameters:
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, description, severity, component]
+              properties:
+                title: { type: string, maxLength: 200 }
+                description: { type: string, maxLength: 2000 }
+                workaround: { type: string, maxLength: 2000 }
+                severity: { type: string, enum: [S1, S2, S3, S4] }
+                component: { type: string }
+                incident: { type: string, format: uuid, nullable: true }
+      responses:
+        "201": { description: "Problema conocido.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
+  /pilot/known-issues/{id}/:
+    patch:
+      operationId: update_known_issue
+      tags: [Piloto]
+      summary: Actualizar un problema conocido
+      description: "`release.manage`. Corregido exige `fixed_in`. No se borra."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { "$ref": "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                description: { type: string }
+                workaround: { type: string }
+                severity: { type: string, enum: [S1, S2, S3, S4] }
+                status: { type: string, enum: [open, fixed] }
+                fixed_in: { type: string, maxLength: 40 }
+      responses:
+        "200": { description: "Problema conocido.", content: { application/json: { schema: { type: object } } } }
+        "400": { "$ref": "#/components/responses/ValidationError" }
+        "404": { "$ref": "#/components/responses/NotFound" }
+        "409": { "$ref": "#/components/responses/Conflict" }
+        "401": { "$ref": "#/components/responses/NotAuthenticated" }
+        "403": { "$ref": "#/components/responses/Forbidden" }
 components:
   headers:
     XRequestId:

@@ -54,6 +54,7 @@ class UserSerializer(serializers.ModelSerializer[User]):
         from apps.orders.access import OrdersAccess
         from apps.quality.access import QualityAccess
         from apps.recipes.access import RecipesAccess
+        from apps.release.access import ReleaseAccess
         from apps.security import authz as rules
 
         authz = rules.Authorization.for_user(user)
@@ -87,6 +88,8 @@ class UserSerializer(serializers.ModelSerializer[User]):
             **IntegrationsAccess.for_user(user).user_capabilities(),
             # Tableros, reportes y operación (Sprint 16).
             **ReportingAccess.for_user(user).user_capabilities(),
+            # Liberación, diagnóstico y piloto (Sprint 17).
+            **ReleaseAccess.for_user(user).user_capabilities(),
         }
 
 

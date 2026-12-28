@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 FORBIDDEN_FILES = re.compile(r"(^|/)\.env(\..+)?$|\.(pem|key|p12|pfx)$")
-ALLOWED_FILES = {".env.example"}
+ALLOWED_FILES = {".env.example", ".env.prod.example"}
 
 PATTERNS: dict[str, re.Pattern[str]] = {
     "llave privada": re.compile(r"-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"),
@@ -32,7 +32,7 @@ PATTERNS: dict[str, re.Pattern[str]] = {
 
 # Variables que en archivos de ejemplo deben quedar vacías o con un marcador evidente.
 SENSITIVE_VARS = re.compile(
-    r"^[ \t]*(DJANGO_SECRET_KEY|POSTGRES_PASSWORD|EMAIL_HOST_PASSWORD)[ \t]*=[ \t]*([^\r\n]*)$",
+    r"^[ \t]*(DJANGO_SECRET_KEY|POSTGRES_PASSWORD|EMAIL_HOST_PASSWORD|IMPORT_FILES_KEY|RESTORE_POSTGRES_PASSWORD)[ \t]*=[ \t]*([^\r\n]*)$",
     re.MULTILINE,
 )
 PLACEHOLDERS = {"", "change-me", "cambia-esta-clave-local", "ci-only", "solo-prueba"}
@@ -64,7 +64,7 @@ def candidate_files() -> list[str]:
 def scan() -> list[str]:
     findings: list[str] = []
     for name in candidate_files():
-        if FORBIDDEN_FILES.search(name) and name not in ALLOWED_FILES:
+        if FORBIDDEN_FILES.search(name) and name.rsplit("/", 1)[-1] not in ALLOWED_FILES:
             findings.append(f"{name}: archivo de entorno o llave no debe versionarse")
             continue
         path = ROOT / name

@@ -70,6 +70,9 @@ INSTALLED_APPS = [
     "apps.dashboards",
     "apps.reports",
     "apps.operations",
+    # Sprint 17: liberación, respaldos, diagnóstico y piloto.
+    "apps.release",
+    "apps.pilot",
 ]
 
 MIDDLEWARE = [
@@ -208,7 +211,7 @@ USE_TZ = True
 # Jazzmin abre formularios relacionados en ventanas modales (iframe del mismo origen).
 X_FRAME_OPTIONS = "SAMEORIGIN"
 STATIC_URL = "static/"
-STATIC_ROOT = BASE_DIR / "staticfiles"
+STATIC_ROOT = env("STATIC_ROOT", default=str(BASE_DIR / "staticfiles"))
 STATICFILES_DIRS = [BASE_DIR / "static"]
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -216,6 +219,47 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = env.bool("DJANGO_SECURE_COOKIES", default=True)
     CSRF_COOKIE_SECURE = env.bool("DJANGO_SECURE_COOKIES", default=True)
     SECURE_CONTENT_TYPE_NOSNIFF = True
+    # Sprint 17 (decisión 2): HTTPS de punta a punta detrás de Caddy. Solo se confía en
+    # X-Forwarded-Proto cuando hay proxies de confianza declarados (TRUSTED_PROXIES).
+    if TRUSTED_PROXIES:
+        SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = env.bool("DJANGO_SSL_REDIRECT", default=APP_ENV == "production")
+    # Las sondas del contenedor llaman por HTTP dentro de la red interna.
+    SECURE_REDIRECT_EXEMPT = [r"^api/v1/(health|ready)/$"]
+    SECURE_HSTS_SECONDS = env.int(
+        "DJANGO_HSTS_SECONDS", default=31_536_000 if APP_ENV == "production" else 0
+    )
+    # includeSubDomains solo afecta a los subdominios del nombre del MES (p. ej. *.mes.planta).
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+
+# Silenciadas a propósito:
+# - security.W021: la lista de precarga de HSTS es para sitios públicos de Internet; el MES vive
+#   en la red de la planta.
+# - security.W019: el administrador (Jazzmin) abre sus ventanas emergentes en marcos del mismo
+#   origen, así que Django responde SAMEORIGIN; la interfaz del MES la sirve Caddy con DENY y
+#   frame-ancestors 'none'.
+SILENCED_SYSTEM_CHECKS = ["security.W021", "security.W019"]
+
+# Registros en una línea por evento hacia la salida estándar (los recoge Docker). Sin secretos:
+# los mensajes de la aplicación nunca incluyen contraseñas, tokens ni contenidos.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "line": {
+            "format": "%(asctime)s %(levelname)s %(name)s %(message)s",
+            "datefmt": "%Y-%m-%dT%H:%M:%S%z",
+        }
+    },
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "line"}},
+    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
+    "loggers": {
+        "django.db.backends": {"level": "WARNING"},
+        "django.server": {"level": "WARNING" if not DEBUG else "INFO"},
+    },
+}
 
 REST_FRAMEWORK = {
     # 401 sin sesión, 403 sin permiso (ver apps/common/authentication.py).

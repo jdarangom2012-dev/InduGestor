@@ -177,7 +177,8 @@ def _jobs(now: datetime) -> dict[str, Any]:
             state = "error"
         else:
             state = "ok"
-        if state in ("late", "error") or (state == "never" and name != "purge_edge_events"):
+        # Los diarios y semanales recién instalados aún no corren: no degradan la salud.
+        if state in ("late", "error") or (state == "never" and interval < timedelta(days=1)):
             worst = HealthStatus.DEGRADED
         rows.append(
             {

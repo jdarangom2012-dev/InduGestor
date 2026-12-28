@@ -10,15 +10,9 @@
     <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <title>InduGestor MES</title>
-    <!-- Aplica el tema antes de pintar para evitar el destello blanco en modo oscuro. -->
-    <script>
-      (function () {
-        var pref = "system";
-        try { pref = localStorage.getItem("indugestor.theme") || "system"; } catch (e) {}
-        var dark = pref === "dark" || (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-        document.documentElement.dataset.theme = dark ? "dark" : "light";
-      })();
-    </script>
+    <!-- Aplica el tema antes de pintar para evitar el destello blanco en modo oscuro.
+         Archivo propio (no en línea) para cumplir la CSP estricta de producción. -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>
