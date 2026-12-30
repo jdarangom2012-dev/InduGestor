@@ -72,6 +72,8 @@ class IntegrationType(models.TextChoices):
     FILE = "file", "Archivos"
     # Sprint 16: herramienta de BI de solo lectura (llave sin firma, decisión 10).
     BI = "bi", "BI (solo lectura)"
+    # ADR-0013: SQL Server del cliente, solo lectura. Se configura en Jazzmin.
+    SQLSERVER = "sqlserver", "SQL Server (solo lectura)"
 
 
 class Direction(models.TextChoices):
@@ -149,13 +151,19 @@ class IntegrationDefinition(models.Model):
                 condition=Q(system__regex=SYSTEM_RE), name="int_def_system_valid"
             ),
             models.CheckConstraint(
-                condition=Q(auth_ref__regex=SECRET_REF_RE) | Q(type="bi", auth_ref=""),
+                condition=Q(auth_ref__regex=SECRET_REF_RE)
+                | Q(type__in=["bi", "sqlserver"], auth_ref=""),
                 name="int_def_auth_ref_valid",
             ),
             models.CheckConstraint(
                 condition=~Q(type="bi")
                 | Q(direction="outbound", endpoint_url="", outbound_types=[]),
                 name="int_def_bi_read_only",
+            ),
+            models.CheckConstraint(
+                condition=~Q(type="sqlserver")
+                | Q(direction="inbound", endpoint_url="", outbound_types=[]),
+                name="int_def_sql_read_only",
             ),
             models.CheckConstraint(
                 condition=Q(endpoint_url="")
@@ -299,6 +307,7 @@ class MessageSource(models.TextChoices):
     WEBHOOK = "webhook", "Webhook"
     FILE = "file", "Archivo"
     MES = "mes", "MES"
+    SQLSERVER = "sqlserver", "SQL Server"
 
 
 class IntegrationMessage(models.Model):
@@ -658,4 +667,160 @@ class IntegrationFile(models.Model):
             models.CheckConstraint(
                 condition=Q(message_type__in=INBOUND_TYPES), name="int_file_inbound"
             ),
+        ]
+
+
+# SQL Server del cliente (ADR-0013) ---------------------------------------------------------
+
+SQL_HOST_RE = r"^[A-Za-z0-9]([A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$"
+SQL_NAME_MAX = 128
+
+
+class SqlRunStatus(models.TextChoices):
+    OK = "ok", "Correcta"
+    PARTIAL = "partial", "Con observaciones"
+    ERROR = "error", "Con error"
+
+
+class SqlRunTrigger(models.TextChoices):
+    SCHEDULE = "schedule", "Automática"
+    MANUAL = "manual", "Leer ahora"
+
+
+class SqlServerConnection(models.Model):
+    """Conexión de solo lectura con el SQL Server de una empresa y qué columna es cada dato.
+
+    La identidad, la empresa y si está activa viven en su ``IntegrationDefinition`` (tipo
+    ``sqlserver``), para que sus mensajes se vean y reintenten en Integraciones como los demás. La
+    contraseña se guarda cifrada y nunca vuelve a mostrarse. Aquí no hay SQL: solo el nombre de
+    las vistas autorizadas y sus columnas.
+    """
+
+    entity_type = "sqlserver_connection"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = _company()
+    integration = models.OneToOneField(
+        IntegrationDefinition,
+        verbose_name="integración",
+        on_delete=models.PROTECT,
+        related_name="sqlserver",
+    )
+    host = models.CharField("servidor", max_length=253)
+    port = models.PositiveIntegerField("puerto", default=1433)
+    database = models.CharField("base de datos", max_length=SQL_NAME_MAX)
+    username = models.CharField("usuario", max_length=SQL_NAME_MAX)
+    password_cipher = models.BinaryField("contraseña cifrada")
+    password_nonce = models.BinaryField("nonce", max_length=12)
+    password_key_id = models.CharField("clave de cifrado", max_length=16)
+    timezone = models.CharField("zona horaria de las fechas", max_length=64)
+    interval_minutes = models.PositiveIntegerField("leer cada (minutos)", default=5)
+    max_rows = models.PositiveIntegerField("máximo de filas por vista", default=5000)
+    orders_view = models.CharField("vista de órdenes", max_length=257, blank=True)
+    components_view = models.CharField("vista de componentes", max_length=257, blank=True)
+    materials_view = models.CharField("vista de materiales", max_length=257, blank=True)
+    products_view = models.CharField("vista de productos", max_length=257, blank=True)
+    # {"order": {"external_no": "NumOrden"}, "component": {...}, "material": {...}, ...}.
+    # Un valor que empieza por «=» es fijo: «=KG».
+    columns = models.JSONField("columnas", default=dict)
+    next_run_at = models.DateTimeField("próxima lectura", null=True, blank=True)
+    requested_by = _actor("lectura pedida por")
+    failures = models.PositiveIntegerField("fallos seguidos", default=0)
+    last_run_at = models.DateTimeField("última lectura", null=True, blank=True)
+    last_status = models.CharField(
+        "último resultado", max_length=10, choices=SqlRunStatus.choices, blank=True
+    )
+    last_error = models.CharField("último error", max_length=TEXT_MAX, blank=True)
+    created_at = models.DateTimeField("creada", auto_now_add=True)
+    updated_at = models.DateTimeField("modificada", auto_now=True)
+    created_by = _actor("creada por")
+    updated_by = _actor("modificada por")
+
+    class Meta:
+        verbose_name = "conexión SQL Server"
+        verbose_name_plural = "conexiones SQL Server"
+        ordering = ["company", "integration__code"]
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(condition=Q(host__regex=SQL_HOST_RE), name="int_sql_host_valid"),
+            models.CheckConstraint(
+                condition=Q(port__gte=1, port__lte=65535), name="int_sql_port_valid"
+            ),
+            models.CheckConstraint(
+                condition=Q(interval_minutes__gte=1, interval_minutes__lte=1440),
+                name="int_sql_interval_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(max_rows__gte=1, max_rows__lte=20000), name="int_sql_rows_valid"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.integration.code} · {self.integration.name}"
+
+
+class SqlServerRecord(models.Model):
+    """Último contenido leído de cada registro: solo lo nuevo o cambiado genera un mensaje."""
+
+    id = models.BigAutoField(primary_key=True)
+    connection = models.ForeignKey(
+        SqlServerConnection,
+        verbose_name="conexión",
+        on_delete=models.CASCADE,
+        related_name="records",
+    )
+    message_type = models.CharField("tipo", max_length=20, choices=MessageType.choices)
+    key = models.CharField("clave", max_length=EXTERNAL_MAX)
+    content_hash = models.CharField("SHA-256 del contenido", max_length=64)
+    change_no = models.PositiveIntegerField("cambio", default=1)
+    # El mensaje se purga a los 90 días; este registro queda.
+    message = models.ForeignKey(
+        IntegrationMessage,
+        verbose_name="mensaje",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    updated_at = models.DateTimeField("modificado", auto_now=True)
+
+    class Meta:
+        verbose_name = "registro leído de SQL Server"
+        verbose_name_plural = "registros leídos de SQL Server"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["connection", "message_type", "key"], name="int_sql_record_uniq"
+            ),
+        ]
+
+
+class SqlServerRun(models.Model):
+    """Una lectura: quién la pidió, cuánto leyó, qué cambió y cómo terminó. Sin datos."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    connection = models.ForeignKey(
+        SqlServerConnection,
+        verbose_name="conexión",
+        on_delete=models.CASCADE,
+        related_name="runs",
+    )
+    trigger = models.CharField("origen", max_length=10, choices=SqlRunTrigger.choices)
+    actor = _actor("pedida por")
+    started_at = models.DateTimeField("inicio")
+    finished_at = models.DateTimeField("fin")
+    status = models.CharField("resultado", max_length=10, choices=SqlRunStatus.choices)
+    counts = models.JSONField("conteos", default=dict)
+    problems = models.JSONField("observaciones", default=list, blank=True)
+    correlation_id = models.CharField("correlación", max_length=CORRELATION_MAX)
+
+    class Meta:
+        verbose_name = "lectura de SQL Server"
+        verbose_name_plural = "lecturas de SQL Server"
+        ordering = ["-started_at"]
+        default_permissions = ()
+        indexes = [models.Index(fields=["connection", "-started_at"], name="int_sql_run_recent")]
+        constraints = [
+            _choices("int_sql_run_status", "status", SqlRunStatus),
+            _choices("int_sql_run_trigger", "trigger", SqlRunTrigger),
         ]

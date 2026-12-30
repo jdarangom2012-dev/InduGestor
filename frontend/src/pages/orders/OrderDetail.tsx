@@ -68,7 +68,7 @@ export function OrderDetailPage({ params }: { params: URLSearchParams }) {
             rows={[
               ["Estado", <span className="flex flex-wrap items-center gap-2"><OrderStatusBadge status={o.status} />{o.status_reason && <span className="text-xs text-muted">{o.status_reason}</span>}</span>],
               ["Número", `${o.order_no} (planta ${o.plant.code})`],
-              ["Origen", o.origin === "file_import" ? `${ORIGIN_LABEL[o.origin]} · ${o.source_system} ${o.external_no}${o.external_type ? ` (${o.external_type})` : ""}` : ORIGIN_LABEL[o.origin]],
+              ["Origen", o.source_system ? `${ORIGIN_LABEL[o.origin]} · ${o.source_system} ${o.external_no}${o.external_type ? ` (${o.external_type})` : ""}` : ORIGIN_LABEL[o.origin]],
               ["Cantidad", `${formatQty(o.planned_quantity)} ${o.uom.symbol} · producida ${formatQty(o.produced_quantity)}`],
               ["Receta", o.recipe_version ? `${o.recipe_version.recipe_code} v${o.recipe_version.version_no}` : "Sin receta"],
               ["Línea y prioridad", `${o.line?.name ?? "Sin línea"} · prioridad ${o.priority}`],

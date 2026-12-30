@@ -15,6 +15,7 @@ openpyxl==3.1.5
 psycopg-binary==3.3.10
 psycopg==3.3.10
 pycparser==3.12
+pymssql==2.4.8
 redis==7.4.1
 sqlparse==0.6.1
 tzdata==2026.6

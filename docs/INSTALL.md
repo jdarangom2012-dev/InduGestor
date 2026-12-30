@@ -36,6 +36,7 @@ docker compose --env-file .env -f infra/compose.yaml --profile app exec backend 
 - Frontend: http://localhost:5173
 - API: http://localhost:8000/api/v1/health/ (si el puerto 8000 está ocupado, define `BACKEND_PORT=8010` en `.env`; el frontend no cambia).
 - El backend aplica las migraciones al arrancar.
+- El servicio `scheduler` corre los comandos periódicos, incluidas las lecturas de SQL Server ([SQLSERVER.md](SQLSERVER.md)).
 - `create_demo_user` crea el usuario `demo` y muestra su contraseña una sola vez. Con `--reset` genera una nueva. También acepta `DEMO_USER_PASSWORD`. No funciona con `APP_ENV=production`.
 
 Para detener: `docker compose --env-file .env -f infra/compose.yaml --profile app down` (los datos de PostgreSQL se conservan en el volumen `postgres_data`).

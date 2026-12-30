@@ -67,10 +67,41 @@ services:
       # (pendiente de decisión). Con un solo proceso de desarrollo basta la caché en memoria.
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    # «Probar conexión» con un SQL Server instalado en este mismo equipo.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Comandos periódicos (integraciones, lecturas de SQL Server, reportes y operación), como en
+  # producción. Usa la imagen del backend, que es quien migra al arrancar.
+  scheduler:
+    profiles: ["app"]
+    build:
+      context: ../backend
+      target: development
+      args:
+        APP_BUILD_SHA: ${APP_BUILD_SHA:-dev}
+    command: ["python", "manage.py", "run_scheduler"]
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
+      IMPORT_FILES_KEY: ${IMPORT_FILES_KEY:-}
+      POSTGRES_DB: ${POSTGRES_DB:-indugestor}
+      POSTGRES_USER: ${POSTGRES_USER:-indugestor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+    healthcheck:
+      disable: true
+    # Para leer un SQL Server instalado en este mismo equipo: servidor host.docker.internal.
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      backend:
         condition: service_healthy
     restart: unless-stopped
 

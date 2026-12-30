@@ -39,6 +39,7 @@ from rest_framework.views import APIView
 from apps.audit.models import AuditEvent
 from apps.audit.views import safe_cell
 from apps.common.correlation import new_correlation_id
+from apps.common.errors import Conflict
 from apps.downtime.serializers import Strict
 from apps.downtime.views import DowntimeViewSet
 from apps.organization.models import Company, Plant
@@ -314,6 +315,10 @@ class IntegrationIn(Strict):
         return _check_url(value)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs.get("type") == IntegrationType.SQLSERVER:
+            raise serializers.ValidationError(
+                {"type": ["Una conexión con SQL Server se crea en Jazzmin."]}
+            )
         if attrs.get("type") == IntegrationType.BI:
             # BI (Sprint 16): solo lectura con llave; sin secreto, sin webhooks ni tipos de salida.
             if attrs.get("endpoint_url") or attrs.get("outbound_types") or attrs.get("auth_ref"):
@@ -469,6 +474,29 @@ class IntegrationsViewSet(DowntimeViewSet):
             raise self.denied(company_id, entity_id, entity_type)
 
 
+def sql_data(integration: IntegrationDefinition) -> dict[str, Any] | None:
+    """Estado de las lecturas de un SQL Server; sin servidor, usuario ni vistas."""
+    if integration.type != IntegrationType.SQLSERVER:
+        return None
+    connection = integration.sqlserver
+    return {
+        "interval_minutes": connection.interval_minutes,
+        "last_run_at": _iso(connection.last_run_at),
+        "last_status": connection.last_status,
+        "last_error": connection.last_error,
+        "next_run_at": _iso(connection.next_run_at) if integration.is_active else None,
+    }
+
+
+def not_sqlserver(integration: IntegrationDefinition) -> None:
+    """Llaves, archivos y mapeos no aplican: la conexión se configura en Jazzmin (ADR-0013)."""
+    if integration.type == IntegrationType.SQLSERVER:
+        raise Conflict(
+            "Esta integración lee un SQL Server y se configura en Jazzmin.",
+            code="sqlserver_managed_in_admin",
+        )
+
+
 class DefinitionViewSet(IntegrationsViewSet):
     list_params = PAGE | {"company", "type", "active"}
     action_params = {
@@ -521,6 +549,7 @@ class DefinitionViewSet(IntegrationsViewSet):
             "key": key_data(key),
             "last_24h": counts,
             "open_dead_letters": dead,
+            "sql_reads": sql_data(integration),
             "capabilities": self.access.capabilities(integration.company_id),
             "created_at": integration.created_at.isoformat(),
             "updated_at": integration.updated_at.isoformat(),
@@ -570,6 +599,7 @@ class DefinitionViewSet(IntegrationsViewSet):
 
     def partial_update(self, request: Request, pk: str | None = None) -> Response:
         integration = self._managed(pk or "")
+        not_sqlserver(integration)
         data = self.parse(IntegrationPatch)
         if "plant" in data:
             data["plant"] = self._plant(data["plant"], integration.company_id)
@@ -609,6 +639,7 @@ class DefinitionViewSet(IntegrationsViewSet):
 
     def key(self, request: Request, pk: str | None = None) -> Response:
         integration = self._managed(pk or "")
+        not_sqlserver(integration)
         created, text = services.issue_key(request._request, integration)
         body = key_data(created) or {}
         body["key"] = text  # única vez que se muestra
@@ -641,6 +672,7 @@ class MappingViewSet(IntegrationsViewSet):
     def create(self, request: Request, pk: str | None = None) -> Response:
         integration = self.find(self.integrations(), pk or "")
         self.require(perms.MANAGE, integration.company_id, str(integration.pk))
+        not_sqlserver(integration)
         data = self.parse(MappingIn)
         draft = services.save_draft(
             request._request,
@@ -704,6 +736,7 @@ class FilesViewSet(IntegrationsViewSet):
     def preview(self, request: Request, pk: str | None = None) -> Response:
         integration = self.find(self.integrations(), pk or "")
         self.require(perms.MANAGE, integration.company_id, str(integration.pk))
+        not_sqlserver(integration)
         message_type = request.data.get("message_type", "")
         if message_type not in INBOUND_TYPES:
             raise ValidationError({"message_type": ["Tipo de entrada no válido."]})

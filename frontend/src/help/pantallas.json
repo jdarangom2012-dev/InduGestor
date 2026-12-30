@@ -601,7 +601,8 @@
     "puntos": [
       "Mensajes con ERP, SCADA y archivos, con llave y firma.",
       "Un mensaje que no se pudo procesar queda en dead-letter con su motivo: nada se pierde.",
-      "La traza sigue un dato desde que entra hasta el resultado que sale."
+      "La traza sigue un dato desde que entra hasta el resultado que sale.",
+      "El SQL Server de la empresa solo se lee. Se configura en Jazzmin, en Integraciones › Conexiones SQL Server, y sus órdenes llegan en borrador."
     ]
   },
   "/tableros": {

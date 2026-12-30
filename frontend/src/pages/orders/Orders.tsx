@@ -40,7 +40,7 @@ export function Orders({ params }: { params: URLSearchParams }) {
     { key: "line", label: "Línea", render: (o) => o.line?.name ?? <span className="text-muted">Sin línea</span> },
     { key: "start", label: "Programación", sort: "planned_start", render: (o) => formatRange(o.planned_start, o.planned_end) },
     { key: "priority", label: "Prioridad", sort: "priority", render: (o) => String(o.priority) },
-    { key: "origin", label: "Origen", render: (o) => o.origin === "file_import" ? `${o.source_system} · ${o.external_no}` : "Manual" },
+    { key: "origin", label: "Origen", render: (o) => o.source_system ? `${o.source_system} · ${o.external_no}` : "Manual" },
     { key: "status", label: "Estado", sort: "status", render: (o) => <OrderStatusBadge status={o.status} /> },
     { key: "integration", label: "Integración", render: (o) => <IntegrationBadge integration={o.integration} /> },
   ];

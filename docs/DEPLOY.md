@@ -61,6 +61,8 @@ $C exec -T backend python manage.py check --deploy
 
 Comprueba en el navegador `https://SITE_ADDRESS/` y en «Versión y diagnóstico» que el manifiesto esté al día y sin migraciones pendientes.
 
+Si una empresa tiene su ERP en SQL Server, sigue [SQLSERVER.md](SQLSERVER.md). El servidor de InduGestor necesita salida por red a ese SQL Server.
+
 ## 4. Respaldos
 
 - El programador crea un respaldo diario a las `SCHEDULER_DAILY_HOUR` (2 a. m. por defecto) y uno semanal el domingo, y conserva 7 diarios y 4 semanales.

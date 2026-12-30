@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import type { Page } from "../../api/assets";
 import { downloadFile } from "../../api/catalog";
 import {
-  DIRECTION_LABEL, FILE_TYPES, INBOUND_TYPES, MESSAGE_TYPE_LABEL, OUTBOUND_TYPES, STATUS_LABEL, STATUS_TONE, TYPE_LABEL, previewFile,
+  DIRECTION_LABEL, FILE_TYPES, INBOUND_TYPES, MESSAGE_TYPE_LABEL, OUTBOUND_TYPES, STATUS_LABEL, STATUS_TONE, SQL_STATUS, TYPE_LABEL, previewFile,
   type Direction, type Integration, type IntegrationFile, type IntegrationType, type MappingProfile, type Message, type MessageDetail,
   type MessageStatus, type MessageType, type Trace,
 } from "../../api/integrations";
@@ -126,8 +126,19 @@ function Catalog({ params }: { params: URLSearchParams }) {
 }
 
 function IntegrationState({ item }: { item: Integration }) {
-  if (!item.secret_available) return <StatusBadge tone="warning">Falta el secreto</StatusBadge>;
+  if (item.auth_ref && !item.secret_available) return <StatusBadge tone="warning">Falta el secreto</StatusBadge>;
   return <StatusBadge tone={item.is_active ? "success" : "neutral"}>{item.is_active ? "Activa" : "Inactiva"}</StatusBadge>;
+}
+
+function sqlFacts(item: Integration): [string, ReactNode][] {
+  const reads = item.sql_reads;
+  if (!reads) return [];
+  return [
+    ["Se lee cada", `${reads.interval_minutes} min`],
+    ["Última lectura", reads.last_run_at ? `${formatDateTime(reads.last_run_at)} · ${SQL_STATUS[reads.last_status] ?? reads.last_status}` : "Todavía no"],
+    ...(reads.last_error ? [["Último error", reads.last_error] as [string, ReactNode]] : []),
+    ["Próxima lectura", reads.next_run_at ? formatDateTime(reads.next_run_at) : "Inactiva: no se lee"],
+  ];
 }
 
 function Last24({ counts }: { counts: Integration["last_24h"] }) {
@@ -178,7 +189,8 @@ function IntegrationForm({ company, item, onClose, onSaved }: { company: string;
           <Field label="Nombre" required error={fieldError(f, "name")}>{({ id, invalid, describedBy }) => <TextInput id={id} value={form.name} onChange={(e) => set("name", e.target.value)} invalid={invalid} aria-describedby={describedBy} maxLength={200} />}</Field>
           <Field label="Tipo" required error={fieldError(f, "type")}>{({ id }) => (
             <Select id={id} value={form.type} disabled={!!item} onChange={(e) => set("type", e.target.value as IntegrationType)}>
-              {Object.entries(TYPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {/* SQL Server se crea en Jazzmin: ahí van el servidor y su contraseña. */}
+              {Object.entries(TYPE_LABEL).filter(([value]) => value !== "sqlserver").map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
           )}</Field>
           {!bi && <Field label="Dirección" required error={fieldError(f, "direction")}>{({ id }) => (
@@ -236,6 +248,7 @@ function IntegrationDetail({ id }: { id: string }) {
   if (state.error) return <Layout view="catalogo" title="Integración" description=""><ApiErrorView error={state.error} onRetry={state.reload} /></Layout>;
   if (!item) return <Layout view="catalogo" title="Integración" description=""><StateView state="loading" /></Layout>;
   const can = item.capabilities;
+  const sql = item.type === "sqlserver";
   return (
     <Layout
       view="catalogo"
@@ -244,7 +257,7 @@ function IntegrationDetail({ id }: { id: string }) {
       actions={
         <>
           {can.test && <Button type="button" variant="secondary" onClick={() => void run(async () => setTest(await api(`/integrations/${item.id}/test/`, { method: "POST" })))}><Stethoscope size={16} aria-hidden="true" />Probar</Button>}
-          {can.manage && <Button type="button" variant="secondary" onClick={() => setEditing(true)}><Pencil size={16} aria-hidden="true" />Editar</Button>}
+          {can.manage && !sql && <Button type="button" variant="secondary" onClick={() => setEditing(true)}><Pencil size={16} aria-hidden="true" />Editar</Button>}
           {can.manage && (item.is_active
             ? <Button type="button" variant="secondary" onClick={() => setDisabling(true)}><Power size={16} aria-hidden="true" />Desactivar</Button>
             : <Button type="button" onClick={() => void run(async () => { await api(`/integrations/${item.id}/enable/`, { method: "POST", body: {} }); done("Integración activada."); })}><Power size={16} aria-hidden="true" />Activar</Button>)}
@@ -265,12 +278,15 @@ function IntegrationDetail({ id }: { id: string }) {
           ["Planta", item.plant?.code ?? "Toda la empresa"],
           ["Sistema externo", <span className="font-technical">{item.system}</span>],
           ["Estado", <IntegrationState item={item} />],
-          ["Referencia del secreto", <span className="font-technical">{item.auth_ref} {item.secret_available ? "(disponible en el servidor)" : "(no está en el servidor)"}</span>],
-          ["Webhook de salida", item.endpoint_url || (item.direction === "inbound" ? "No aplica" : "Sin URL: el ERP consulta con cursor")],
-          ["Datos de salida", item.outbound_types.map((t) => MESSAGE_TYPE_LABEL[t]).join(", ") || "Ninguno"],
+          ...(sql ? sqlFacts(item) : ([
+            ["Referencia del secreto", <span className="font-technical">{item.auth_ref} {item.secret_available ? "(disponible en el servidor)" : "(no está en el servidor)"}</span>],
+            ["Webhook de salida", item.endpoint_url || (item.direction === "inbound" ? "No aplica" : "Sin URL: el ERP consulta con cursor")],
+            ["Datos de salida", item.outbound_types.map((t) => MESSAGE_TYPE_LABEL[t]).join(", ") || "Ninguno"],
+          ] as [string, ReactNode][])),
           ["Últimas 24 h", <Last24 counts={item.last_24h} />],
         ]} />
-        <section aria-label="Llave de acceso" className="rounded-2xl border border-line bg-card p-5 shadow-sm">
+        {sql && <p className="rounded-2xl border border-line bg-card p-5 text-sm">Esta integración solo lee el SQL Server de la empresa. El servidor, las vistas y las columnas se configuran en la administración (Jazzmin), en Integraciones › Conexiones SQL Server.</p>}
+        {!sql && <section aria-label="Llave de acceso" className="rounded-2xl border border-line bg-card p-5 shadow-sm">
           <h2 className="text-lg font-semibold text-heading">Llave de acceso</h2>
           <p className="mt-1 text-sm text-muted">El sistema externo envía la llave (Bearer) y firma cada mensaje con HMAC-SHA256 usando el secreto. El MES solo guarda la huella de la llave.</p>
           <p className="mt-3 text-sm">{item.key ? <>Llave <span className="font-technical">{item.key.prefix}…</span> creada {formatDateTime(item.key.created_at)} · {item.key.last_used_at ? `usada ${formatDateTime(item.key.last_used_at)}` : "sin usar"}</> : "Sin llave activa."}</p>
@@ -280,9 +296,9 @@ function IntegrationDetail({ id }: { id: string }) {
               {item.key && <button type="button" className={rowButton} onClick={() => setRevoking(true)}><ShieldOff size={15} aria-hidden="true" />Revocar</button>}
             </div>
           )}
-        </section>
-        {item.direction !== "outbound" && <Mappings item={item} />}
-        {item.direction !== "outbound" && item.is_active && <Files item={item} onImported={(m) => done(m)} />}
+        </section>}
+        {!sql && item.direction !== "outbound" && <Mappings item={item} />}
+        {!sql && item.direction !== "outbound" && item.is_active && <Files item={item} onImported={(m) => done(m)} />}
         {item.direction !== "inbound" && <Export item={item} />}
         <section aria-label="Mensajes recientes">
           <a className={rowButton} href={href("/integraciones", { vista: "monitor", integracion: item.id })}><ArrowLeftRight size={15} aria-hidden="true" />Ver mensajes de esta integración</a>
@@ -290,7 +306,7 @@ function IntegrationDetail({ id }: { id: string }) {
       </div>
       {editing && <IntegrationForm company={item.company.id} item={item} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); done("Cambios guardados."); }} />}
       {disabling && (
-        <ConfirmDialog title={`Desactivar ${item.code}`} message="Los mensajes que lleguen se rechazan hasta reactivarla. Lo ya recibido se conserva." confirmLabel="Desactivar" requireReason destructive
+        <ConfirmDialog title={`Desactivar ${item.code}`} message={sql ? "Se deja de leer el SQL Server hasta reactivarla. Lo ya recibido se conserva." : "Los mensajes que lleguen se rechazan hasta reactivarla. Lo ya recibido se conserva."} confirmLabel="Desactivar" requireReason destructive
           onConfirm={async (reason) => { await api(`/integrations/${item.id}/disable/`, { method: "POST", body: { reason } }); setDisabling(false); done("Integración desactivada."); }}
           onClose={() => setDisabling(false)} />
       )}

@@ -52,7 +52,7 @@ from apps.orders.models import (
 from apps.organization.models import Plant, ProductionLine
 
 from .mapping import LINES_FIELD, error
-from .models import IntegrationDefinition, MessageType
+from .models import IntegrationDefinition, IntegrationType, MessageType
 
 Action = AuditEvent.Action
 TEXT_MAX = 200
@@ -441,7 +441,9 @@ def process_item(
             ]
         )
     current.name = name
-    current.description = description
+    if "description" in data or integration.type != IntegrationType.SQLSERVER:
+        # Una vista sin columna de descripción no borra la que se escribió en el MES.
+        current.description = description
     current.base_uom = unit
     if model is Material:
         current.material_type = material_type  # type: ignore[union-attr]

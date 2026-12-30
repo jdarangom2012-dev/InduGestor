@@ -21,6 +21,8 @@ Se usa el texto con el prefijo de ruta más largo y, si no hay, el de `*`. La et
 
 Quien agregue o cambie una pantalla, un campo o un botón actualiza estos archivos en el mismo cambio. `frontend/src/help/coverage.test.ts` falla en la CI si una pantalla, un campo, un filtro o un botón no tiene texto. No ve los textos que se arman al ejecutar, como «Nuevo {tipo}», ni los enlaces: esos se revisan a mano.
 
+Las pantallas de Jazzmin no usan estos archivos: su ayuda es el texto bajo cada campo, en el `admin.py` de cada módulo.
+
 ## Logo de la empresa
 
 1. Entra a la administración (Jazzmin) y abre **Organización › Empresas**.

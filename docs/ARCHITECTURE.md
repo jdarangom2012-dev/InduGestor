@@ -19,7 +19,7 @@ Usuarios -> React -> Django API -> PostgreSQL
 - Django: autenticación, autorización, reglas MES, auditoría y API.
 - React + TypeScript: interfaz web adaptable.
 - Tailwind CSS: sistema visual y componentes.
-- PostgreSQL: fuente central de verdad y única base transaccional ([ADR-0004](ADR/0004-postgresql-unica-base-transaccional.md)). ERP, SCADA y otros motores (SQL Server, Oracle, SAP) son sistemas externos.
+- PostgreSQL: fuente central de verdad y única base transaccional ([ADR-0004](ADR/0004-postgresql-unica-base-transaccional.md)). El conector con SQL Server se configura por empresa en Jazzmin ([ADR-0013](ADR/0013-conector-sql-server-solo-lectura.md), [guía](SQLSERVER.md)). ERP, SCADA y otros motores (SQL Server, Oracle, SAP) son sistemas externos.
 - Redis: caché, coordinación y trabajos asíncronos; no es fuente de verdad.
 - Worker asíncrono: reportes, importaciones, notificaciones y tareas prolongadas.
 - WebSocket/SSE: actualización de paneles en tiempo real cuando sea necesario.

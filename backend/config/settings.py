@@ -322,6 +322,8 @@ JAZZMIN_SETTINGS = {
         "organization.ProductionLine": "fas fa-stream",
         "organization.Shift": "fas fa-clock",
         "organization.OrganizationAccess": "fas fa-user-lock",
+        "integrations": "fas fa-plug",
+        "integrations.SqlServerConnection": "fas fa-database",
     },
     "default_icon_parents": "fas fa-chevron-circle-right",
     "default_icon_children": "fas fa-circle",

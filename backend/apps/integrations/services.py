@@ -267,16 +267,34 @@ def _sync_subscriptions(integration: IntegrationDefinition) -> None:
             sub.save(update_fields=["is_active"])
 
 
+def _check_sqlserver(integration: IntegrationDefinition) -> None:
+    """Solo se activa una conexión completa que responde y es de solo lectura (ADR-0013)."""
+    from . import sqlsync
+
+    connection = sqlsync.SqlServerConnection.objects.select_related("integration").get(
+        integration=integration
+    )
+    if sqlsync.validate_config(connection):
+        raise Conflict("Completa la configuración antes de activarla.", code="invalid_config")
+    failed = [item["detail"] for item in sqlsync.check(connection) if not item["ok"]]
+    if failed:
+        raise Conflict(" ".join(failed), code="connection_failed")
+    sqlsync.after_enabled(connection)
+
+
 def set_active(
     request: HttpRequest, integration: IntegrationDefinition, active: bool, reason: str
 ) -> IntegrationDefinition:
+    if active and not integration.is_active and integration.type == IntegrationType.SQLSERVER:
+        # Antes de la transacción: habla con otro servidor y no debe retener bloqueos.
+        _check_sqlserver(integration)
     with transaction.atomic():
         locked = IntegrationDefinition.objects.select_for_update().get(pk=integration.pk)
         if locked.is_active == active:
             return locked
         if (
             active
-            and locked.type != IntegrationType.BI
+            and locked.type not in (IntegrationType.BI, IntegrationType.SQLSERVER)
             and security.resolve_secret(locked.auth_ref) is None
         ):
             raise Conflict(
@@ -369,6 +387,23 @@ def test_integration(request: HttpRequest, integration: IntegrationDefinition) -
             integration=integration,
             outcome=AuditEvent.Outcome.SUCCESS if has_key else AuditEvent.Outcome.FAILURE,
             checks=[{"check": "key", "ok": has_key}],
+        )
+        return result
+    if integration.type == IntegrationType.SQLSERVER:
+        from . import sqlsync
+
+        checks = sqlsync.check(
+            sqlsync.SqlServerConnection.objects.select_related("integration").get(
+                integration=integration
+            )
+        )
+        result = {"ok": all(item["ok"] for item in checks), "checks": checks}
+        _audit(
+            request,
+            Action.INTEGRATION_TESTED,
+            integration=integration,
+            outcome=AuditEvent.Outcome.SUCCESS if result["ok"] else AuditEvent.Outcome.FAILURE,
+            checks=[{"check": c["check"], "ok": c["ok"]} for c in checks],
         )
         return result
     secret = security.resolve_secret(integration.auth_ref)
@@ -894,7 +929,8 @@ def retry(request: HttpRequest, message: IntegrationMessage, reason: str) -> Int
                 raise Conflict("El mensaje llegó al máximo de 8 intentos.", code="max_attempts")
             data = load_payload(locked)
             request.correlation_id = locked.correlation_id  # type: ignore[attr-defined]
-            locked = _process(request, locked, data, actor=request.user)
+            actor = request.user if request.user.is_authenticated else None
+            locked = _process(request, locked, data, actor=actor)
         else:
             if locked.status != MessageStatus.DEAD_LETTER:
                 raise Conflict(
