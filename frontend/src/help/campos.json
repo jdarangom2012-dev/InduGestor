@@ -309,7 +309,7 @@
   "/ordenes": {
     "Buscar": "Escribe parte del número de orden, del producto o del número externo.",
     "Estado": "Muestra solo las órdenes en ese estado.",
-    "Origen": "Muestra órdenes creadas a mano o importadas de un archivo.",
+    "Origen": "Muestra órdenes creadas a mano, importadas de un archivo o recibidas del ERP por una integración.",
     "Producto": "Producto que se va a fabricar.",
     "Versión de receta": "Receta aprobada con la que se fabrica. Solo aparecen las vigentes en la fecha de inicio.",
     "Cantidad planeada": "Cantidad de producto bueno que se quiere obtener.",
@@ -525,7 +525,7 @@
   },
   "/integraciones": {
     "Código": "Identificador de la integración. No cambia después de crearla.",
-    "Tipo": "Clase de sistema o de mensaje: ERP, SCADA, archivos o consulta de BI.",
+    "Tipo": "Clase de sistema o de mensaje: ERP, SCADA, archivos, consulta de BI o SQL Server. SQL Server se crea en Jazzmin.",
     "Dirección": "Si los datos entran al MES, salen de él o ambas cosas.",
     "Sistema externo": "Nombre del ERP o SCADA, igual al usado en las equivalencias de códigos.",
     "Planta": "Limita la integración a una planta. Vacío: vale para toda la empresa.",

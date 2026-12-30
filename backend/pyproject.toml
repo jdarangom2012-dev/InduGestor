@@ -11,6 +11,8 @@ dependencies = [
   "Django>=6.1,<6.2",
   "djangorestframework>=3.16,<4",
   "psycopg[binary]>=3.2,<4",
+  # SQL Server de los clientes, solo lectura (ADR-0013).
+  "pymssql>=2.4.8,<3",
   "django-cors-headers>=4.7,<5",
   "django-environ>=0.12,<1",
   "django-jazzmin>=4.2,<5",

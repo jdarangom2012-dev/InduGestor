@@ -8,7 +8,7 @@ export type Ref = { id: string; code: string; name: string };
 export type UnitRef = { id: string; code: string; symbol: string; name: string; is_active?: boolean };
 
 export type OrderStatus = "draft" | "planned" | "released" | "in_progress" | "held" | "completed" | "cancelled";
-export type Origin = "manual" | "file_import";
+export type Origin = "manual" | "file_import" | "integration";
 export type DeviationStatus = "none" | "pending" | "accepted";
 
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
@@ -17,7 +17,7 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
 export const ORDER_STATUS_TONE: Record<OrderStatus, "info" | "warning" | "success" | "danger" | "neutral"> = {
   draft: "neutral", planned: "info", released: "success", in_progress: "success", held: "warning", completed: "neutral", cancelled: "danger",
 };
-export const ORIGIN_LABEL: Record<Origin, string> = { manual: "Manual", file_import: "Importación de archivo" };
+export const ORIGIN_LABEL: Record<Origin, string> = { manual: "Manual", file_import: "Importación de archivo", integration: "Integración" };
 export const DEVIATION_LABEL: Record<DeviationStatus, string> = { none: "Sin desviación", pending: "Desviación pendiente", accepted: "Desviación aceptada" };
 
 /** Único texto de integración en este sprint: no existe transmisión ni escritura al PLC. */

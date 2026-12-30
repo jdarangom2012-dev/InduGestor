@@ -111,6 +111,18 @@ describe("Integraciones", () => {
     expect(screen.getByText(/env:IG_ERP_SECRET/)).toBeTruthy();
   });
 
+  it("SQL Server: muestra sus lecturas y no ofrece llave, mapeo ni archivos", async () => {
+    const sql = { ...integration, type: "sqlserver", direction: "inbound", auth_ref: "", secret_available: false, key: null, outbound_types: [],
+      sql_reads: { interval_minutes: 5, last_run_at: "2027-01-01T00:00:00Z", last_status: "partial", last_error: "", next_run_at: null } };
+    api.fn.mockImplementation(() => Promise.resolve(sql));
+    render(<IntegrationsPage params={new URLSearchParams("id=i1")} />);
+    expect(await screen.findByText(/Con observaciones/)).toBeTruthy();
+    expect(screen.getByText(/Conexiones SQL Server/)).toBeTruthy();
+    expect(screen.getByText("Activa")).toBeTruthy();
+    for (const name of ["Llave de acceso", "Mapeos", "Importar archivo"]) expect(screen.queryByRole("region", { name })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Editar" })).toBeNull();
+  });
+
   it("dead-letter: reintentar pide motivo y el contenido completo también", async () => {
     render(<IntegrationsPage params={new URLSearchParams("vista=dead-letter")} />);
     expect(await screen.findByText("DEC-1")).toBeTruthy();

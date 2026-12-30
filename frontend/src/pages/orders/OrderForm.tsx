@@ -38,7 +38,7 @@ const body = (v: Values) => ({
 function OrderFields({ form, set, errors, company, plant, order }: {
   form: Values; set: (c: Partial<Values>) => void; errors: Record<string, string[]>; company: string; plant: string; order: OrderDetail | null;
 }) {
-  const imported = order?.origin === "file_import";
+  const imported = !!order && order.origin !== "manual";
   const day = form.planned_start ? form.planned_start.slice(0, 10) : "";
   const units = useApi<Page<Unit>>("/catalog/units/?page_size=100&is_active=true&ordering=code");
   const eligible = useApi<Eligible>(form.product ? `/catalog/products/${form.product}/eligible-recipe-versions/${day ? `?date=${day}` : ""}` : null);

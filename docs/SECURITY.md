@@ -72,6 +72,7 @@ ajusta o retira el superusuario.
 | T25 | Conexión o escritura a un PLC desde el MES | La aplicación no importa módulos de red y la validación es estática. `effective_writable` es siempre `false`; `writable_requested` solo registra la solicitud. | `test_assets_devices_signals` |
 | T26 | Alteración de una configuración publicada | Las versiones son consecutivas e inmutables por disparador de PostgreSQL, con SHA-256 del contenido; publicar se serializa por planta y queda auditado. | `test_assets_integrity`, `test_assets_configuration` |
 | T27 | Pérdida de histórico al eliminar un tipo de equipo | Solo se borra con alcance de empresa y si nunca se usó. La API bloquea el tipo y responde 409 si tiene referencias; las llaves foráneas y dos disparadores de PostgreSQL impiden el borrado directo del tipo o de sus capacidades en uso. No hay cascada, todo ocurre en una transacción y cada registro borrado queda auditado. | `test_assets_type_delete` |
+| T28 | Uso indebido de la conexión con el SQL Server de un cliente | Solo lectura comprobada en cada lectura; solo vistas autorizadas y nombres validados, sin SQL de usuarios; contraseña cifrada (AES-256-GCM), atada al servidor y al usuario y nunca mostrada; conexión cifrada, con límites de tiempo, filas y tamaño; errores traducidos sin datos ni credenciales. No se comprueba el certificado del servidor (ADR-0013). | `test_sqlserver` |
 | T19 | Confiar en el cliente | Los botones se ocultan según `capabilities`, pero Django valida cada acción. | E2E `security.spec.ts` |
 
 ## Reglas operativas

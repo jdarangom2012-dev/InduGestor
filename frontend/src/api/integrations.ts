@@ -1,6 +1,6 @@
 import { API_BASE, ApiError, toApiError } from "./client";
 
-export type IntegrationType = "erp" | "scada" | "file" | "bi";
+export type IntegrationType = "erp" | "scada" | "file" | "bi" | "sqlserver";
 export type Direction = "inbound" | "outbound" | "both";
 export type MessageType = "order" | "material" | "product" | "scada_state" | "scada_alarm" | "production_result" | "consumption";
 export type MessageStatus =
@@ -29,6 +29,8 @@ export type Integration = {
   key: IntegrationKey | null;
   last_24h: Partial<Record<MessageStatus, number>>;
   open_dead_letters: number;
+  /** Solo en integraciones con SQL Server (se configuran en Jazzmin). */
+  sql_reads?: { interval_minutes: number; last_run_at: string | null; last_status: string; last_error: string; next_run_at: string | null } | null;
   capabilities: { manage: boolean; test: boolean; retry: boolean; view_payload: boolean };
   created_at: string;
   updated_at: string;
@@ -132,7 +134,8 @@ export type Trace = {
   steps: TraceStep[];
 };
 
-export const TYPE_LABEL: Record<IntegrationType, string> = { erp: "ERP", scada: "SCADA existente", file: "Archivos", bi: "BI (solo lectura)" };
+export const TYPE_LABEL: Record<IntegrationType, string> = { erp: "ERP", scada: "SCADA existente", file: "Archivos", bi: "BI (solo lectura)", sqlserver: "SQL Server (solo lectura)" };
+export const SQL_STATUS: Record<string, string> = { ok: "Correcta", partial: "Con observaciones", error: "Con error" };
 export const DIRECTION_LABEL: Record<Direction, string> = { inbound: "Entrada", outbound: "Salida", both: "Entrada y salida" };
 export const MESSAGE_TYPE_LABEL: Record<MessageType, string> = {
   order: "Orden de producción",

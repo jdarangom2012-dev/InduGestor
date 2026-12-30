@@ -316,6 +316,7 @@ class AuditEvent(models.Model):
         INTEGRATION_MESSAGE_CANCELLED = "integrations.message_cancelled", "Mensaje cancelado"
         INTEGRATION_PAYLOAD_VIEWED = "integrations.payload_viewed", "Contenido completo consultado"
         INTEGRATION_FILE_IMPORTED = "integrations.file_imported", "Archivo de integración importado"
+        INTEGRATION_SQL_READ = "integrations.sql_read", "Lectura de SQL Server"
         INTEGRATION_PURGED = "integrations.purged", "Mensajes de integración purgados"
         INTEGRATION_DENIED = "integrations.denied", "Operación de integración rechazada"
         # Sprint 16: tableros, reportes, BI, notificaciones y operación del sistema.

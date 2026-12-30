@@ -13564,7 +13564,7 @@ paths:
         - { "$ref": "#/components/parameters/Page" }
         - { "$ref": "#/components/parameters/PageSize" }
         - { name: company, in: query, schema: { type: string, format: uuid } }
-        - { name: type, in: query, schema: { type: string, enum: [erp, scada, file, bi] } }
+        - { name: type, in: query, schema: { type: string, enum: [erp, scada, file, bi, sqlserver] } }
         - { name: active, in: query, schema: { type: boolean } }
       responses:
         "200":
@@ -13653,7 +13653,7 @@ paths:
       operationId: enable_integration
       tags: [Integraciones]
       summary: Activar una integración
-      description: "`integrations.manage`. Exige que el secreto esté disponible en el servidor (409 `secret_missing`). Motivo opcional. Auditado como `integrations.enabled`."
+      description: "`integrations.manage`. Exige que el secreto esté disponible en el servidor (409 `secret_missing`); un `sqlserver` exige que la prueba de conexión pase (409 `connection_failed`). Motivo opcional. Auditado como `integrations.enabled`."
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -15014,6 +15014,17 @@ components:
         key: { oneOf: [{ "$ref": "#/components/schemas/IntegrationKey" }, { type: "null" }] }
         last_24h: { type: object, additionalProperties: { type: integer } }
         open_dead_letters: { type: integer }
+        sql_reads:
+          description: "Solo en el tipo `sqlserver` (ADR-0013): estado de las lecturas. La conexión se configura en Jazzmin; crear, modificar, llaves, mapeos y archivos de ese tipo no están en la API (400 o 409 `sqlserver_managed_in_admin`)."
+          oneOf:
+            - type: object
+              properties:
+                interval_minutes: { type: integer }
+                last_run_at: { type: [string, "null"], format: date-time }
+                last_status: { type: string, enum: ["", ok, partial, error] }
+                last_error: { type: string }
+                next_run_at: { type: [string, "null"], format: date-time }
+            - type: "null"
         capabilities:
           type: object
           properties:
@@ -15047,7 +15058,7 @@ components:
         plant: { type: [object, "null"] }
         direction: { type: string, enum: [inbound, outbound] }
         message_type: { type: string }
-        source: { type: string, enum: [api, webhook, file, mes] }
+        source: { type: string, enum: [api, webhook, file, mes, sqlserver] }
         system: { type: string }
         external_id: { type: string }
         revision: { type: [integer, "null"] }
