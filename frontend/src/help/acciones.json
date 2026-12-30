@@ -45,7 +45,7 @@
   "/maestros/organizacion": {
     "Agregar descanso": "Agrega una pausa programada dentro del turno.",
     "Desactivar": "Impide crear configuraciones nuevas aquí. Los registros y su historial se conservan.",
-    "Nueva empresa": "Crea una empresa. Solo puede hacerlo el superusuario.",
+    "Nueva empresa": "Crea una empresa. Solo puede hacerlo el superusuario; también se crea en la administración (Jazzmin), donde además se carga el logo.",
     "Nueva sede": "Crea un lugar de la empresa donde hay una o más plantas.",
     "Nueva planta": "Crea una planta dentro de una sede.",
     "Nueva área": "Crea una zona de la planta, por ejemplo Producción o Empaque.",

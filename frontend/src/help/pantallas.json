@@ -91,7 +91,7 @@
     "titulo": "Empresas",
     "puntos": [
       "Cada empresa tiene sus propios datos, usuarios y permisos, separados de las demás.",
-      "Solo el superusuario crea empresas.",
+      "Solo el superusuario crea empresas. Se crean en la administración (Jazzmin): Organización › Empresas › «Añadir empresa».",
       "El logo se carga en la administración (Jazzmin): Organización › Empresas, abre la empresa y elige «Logo nuevo»."
     ]
   },

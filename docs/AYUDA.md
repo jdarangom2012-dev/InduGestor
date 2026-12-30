@@ -23,6 +23,17 @@ Quien agregue o cambie una pantalla, un campo o un botón actualiza estos archiv
 
 Las pantallas de Jazzmin no usan estos archivos: su ayuda es el texto bajo cada campo, en el `admin.py` de cada módulo.
 
+## Crear una empresa
+
+Solo el superusuario puede hacerlo.
+
+1. Entra a la administración (Jazzmin), abre **Organización › Empresas** y elige **Añadir empresa**.
+2. Escribe el código, el nombre comercial, la razón social y la identificación tributaria. El país y la zona horaria ya vienen con los de Colombia.
+3. Si tienes el logo, cárgalo en la pestaña **Logo (opcional)**. También se puede cargar después.
+4. Guarda. La empresa ya aparece en la aplicación; ahí se modifican sus datos y se crean sus sedes y plantas.
+
+Aplica las mismas reglas y la misma auditoría que «Nueva empresa» en la aplicación, que sigue disponible para el superusuario.
+
 ## Logo de la empresa
 
 1. Entra a la administración (Jazzmin) y abre **Organización › Empresas**.

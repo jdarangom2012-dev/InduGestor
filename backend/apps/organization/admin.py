@@ -1,10 +1,12 @@
-"""Administración (Jazzmin): maestros en solo lectura, logo de la empresa y gestión de accesos.
+"""Administración (Jazzmin): alta de empresas, su logo y los demás maestros en solo lectura.
 
-Los maestros se crean y modifican desde la API para aplicar reglas, alcance y auditoría. La
-excepción es el logo de la empresa, que se carga aquí con las mismas garantías (``logos.py``).
+Los maestros se crean y modifican desde la API para aplicar reglas, alcance y auditoría. Las
+excepciones son la creación de empresas, reservada al superusuario y validada con el mismo
+serializador de la API, y el logo de la empresa (``logos.py``).
 El alcance de los usuarios se administra con asignaciones de rol (``apps.security``).
 """
 
+import unicodedata
 from typing import Any
 
 from django import forms
@@ -14,9 +16,19 @@ from django.db.models import QuerySet
 from django.http import HttpRequest
 from django.utils.html import format_html
 
+from apps.audit.models import AuditEvent
+
 from . import logos
-from .models import Area, Company, Plant, ProductionLine, Shift, Site
+from .audit import audit, snapshot
+from .countries import COUNTRY_NAMES
+from .models import Area, Company, Plant, ProductionLine, Shift, Site, available_timezones
 from .scope import Scope
+from .serializers import CompanySerializer
+
+
+def strip_accents(text: str) -> str:
+    """Clave para ordenar nombres en español: Órdenes junto a la O, no al final."""
+    return "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
 
 
 class ReadOnlyMasterAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
@@ -65,9 +77,53 @@ class CompanyLogoForm(forms.ModelForm):  # type: ignore[type-arg]
         return data
 
 
+COMPANY_FIELDS = ("code", "trade_name", "legal_name", "tax_id", "country", "timezone")
+
+
+class CompanyCreateForm(CompanyLogoForm):
+    """Alta de una empresa con las reglas de la API; el logo es opcional."""
+
+    remove_logo = None  # type: ignore[assignment]
+    country = forms.ChoiceField(
+        label="País",
+        initial="CO",
+        choices=lambda: sorted(COUNTRY_NAMES.items(), key=lambda item: strip_accents(item[1])),
+    )
+    timezone = forms.ChoiceField(
+        label="Zona horaria",
+        initial="America/Bogota",
+        choices=lambda: [(name, name) for name in sorted(available_timezones())],
+        help_text="Se propone en las sedes y plantas nuevas. Para Colombia: America/Bogota.",
+    )
+
+    class Meta:
+        model = Company
+        fields = COMPANY_FIELDS
+        help_texts = {
+            "code": (
+                "Corto, sin espacios ni tildes; por ejemplo CUMBRE. "
+                "No se repite entre empresas, aunque cambien las mayúsculas."
+            ),
+            "trade_name": "El nombre que se ve en la aplicación.",
+            "legal_name": "El nombre legal, como aparece en los documentos.",
+            "tax_id": "En Colombia, el NIT.",
+        }
+
+    def clean(self) -> dict[str, Any]:
+        data = super().clean()
+        values = {name: data[name] for name in COMPANY_FIELDS if name in data}
+        serializer = CompanySerializer(data=values)
+        if serializer.is_valid():
+            return {**data, **serializer.validated_data}
+        for name, errors in serializer.errors.items():
+            if name in values:  # Los que faltan ya tienen su error en el formulario.
+                self.add_error(name, [str(error) for error in errors])
+        return data
+
+
 @admin.register(Company)
 class CompanyAdmin(ReadOnlyMasterAdmin):
-    """Datos en solo lectura; el logo lo cambia quien administra la empresa."""
+    """El superusuario crea; quien administra la empresa cambia su logo; lo demás solo se lee."""
 
     form = CompanyLogoForm
     list_display = ("code", "trade_name", "logo_preview", "is_active", "updated_at")
@@ -93,6 +149,33 @@ class CompanyAdmin(ReadOnlyMasterAdmin):
         ),
     )
 
+    add_fieldsets = (
+        (
+            "Datos de la empresa",
+            {
+                "fields": COMPANY_FIELDS,
+                "description": (
+                    "Después de guardar, los datos se modifican en la aplicación: "
+                    "Organización › Empresas."
+                ),
+            },
+        ),
+        ("Logo (opcional)", {"fields": ("logo",)}),
+    )
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return Scope.for_user(request.user).can_create_company()
+
+    def get_form(
+        self, request: HttpRequest, obj: Any = None, change: bool = False, **kwargs: Any
+    ) -> Any:
+        if obj is None:
+            kwargs["form"] = CompanyCreateForm
+        return super().get_form(request, obj, change, **kwargs)
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
+        return self.readonly_fields if obj else ()
+
     def get_queryset(self, request: HttpRequest) -> QuerySet[Company]:
         visible = Scope.for_user(request.user).visible(Company)
         return super().get_queryset(request).filter(pk__in=visible.values("pk"))
@@ -104,6 +187,8 @@ class CompanyAdmin(ReadOnlyMasterAdmin):
         return scope.has_perm("organization.manage_company")
 
     def get_fieldsets(self, request: HttpRequest, obj: Any = None) -> Any:
+        if obj is None:
+            return self.add_fieldsets
         if self.has_change_permission(request, obj):
             return self.fieldsets
         # En solo lectura Django no resuelve los campos propios del formulario.
@@ -119,6 +204,10 @@ class CompanyAdmin(ReadOnlyMasterAdmin):
         )
 
     def save_model(self, request: HttpRequest, obj: Company, form: Any, change: bool) -> None:
+        if not change:
+            obj.created_by = obj.updated_by = request.user  # type: ignore[assignment]
+            obj.save()
+            audit(request, AuditEvent.Action.ORG_CREATED, obj, values=snapshot(obj))
         if form.cleaned_data.get("logo"):
             logos.set_logo(request, obj, form.cleaned_data["logo"])
         elif form.cleaned_data.get("remove_logo"):
