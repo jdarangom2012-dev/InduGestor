@@ -39,6 +39,12 @@ class FakeSource {
   }
 }
 
+/** La conexión se abre en un efecto: puede llegar justo después de que el texto ya se ve. */
+const connected = () => vi.waitFor(() => {
+  if (!FakeSource.last) throw new Error("La consola todavía no abre la conexión en vivo.");
+  return FakeSource.last;
+});
+
 const base = { csrf_token: "c", can_configure: false, can_acknowledge: false };
 const viewer = { ...base, username: "consulta", role: "viewer", role_label: "Consulta" };
 const supervisor = { ...base, username: "jefe", role: "supervisor", role_label: "Supervisor", can_acknowledge: true };
@@ -87,7 +93,7 @@ describe("HMI configurable", () => {
     });
     render(<App />);
     expect(await screen.findByText("Tanque 1")).toBeTruthy();
-    expect(FakeSource.last!.url).toContain("/live?tags=t1%2Ct2");
+    expect((await connected()).url).toContain("/live?tags=t1%2Ct2");
     FakeSource.last!.emit("open");
     FakeSource.last!.emit("values", [value("t1", 72.25), value("t2", true)]);
     FakeSource.last!.emit("alarms", snapshot);
@@ -108,7 +114,7 @@ describe("HMI configurable", () => {
     const calls = mockFetch({ "/auth/me": supervisor, "/alarms/r1/acknowledge": { ...alarm, state: "active_ack" } });
     render(<App />);
     await screen.findByText("Alarmas del nodo. Reconocer deja constancia con tu comentario; la alarma sigue hasta que el proceso vuelve a normal.");
-    FakeSource.last!.emit("open");
+    (await connected()).emit("open");
     FakeSource.last!.emit("alarms", snapshot);
     expect(screen.getByText("Crítica")).toBeTruthy(); // severidad con texto, no solo color
     fireEvent.click(screen.getByRole("button", { name: "Reconocer" }));
@@ -121,10 +127,11 @@ describe("HMI configurable", () => {
     const ack = calls.find((c) => c.url.endsWith("/alarms/r1/acknowledge"))!;
     expect(JSON.parse(String(ack.init?.body))).toEqual({ comment: "Revisado en campo" });
     cleanup();
+    FakeSource.last = null;
     mockFetch({ "/auth/me": viewer });
     render(<App />);
     await screen.findByRole("tab", { name: "Activas" });
-    FakeSource.last!.emit("alarms", snapshot);
+    (await connected()).emit("alarms", snapshot);
     expect(screen.getByText("Nivel muy alto")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reconocer" })).toBeNull();
   });
