@@ -59,7 +59,7 @@ python manage.py seed_assets_roles      # permisos de recursos industriales y ro
 python manage.py seed_assets_demo       # opcional, tras los anteriores: recursos de demostración
 python manage.py seed_recipes_roles     # permisos de recetas y roles «Formulador» y «Aprobador de recetas»
 python manage.py seed_recipes_demo      # opcional, tras el catálogo de demostración: recetas de demostración
-python manage.py seed_plant_admin_roles # Administrador de planta: todos los permisos, menos crear empresas
+python manage.py seed_plant_admin_roles # Administrador de planta: todos los permisos, menos crear empresas y sedes
 python manage.py runserver
 
 # En otra terminal
@@ -194,5 +194,5 @@ El encabezado muestra el estado del servidor (verificando, conectado, sin conexi
 - Las imágenes base están fijadas a versión de parche (`python:3.14.11-slim-trixie`, `node:24.24.0-bookworm-slim`, `postgres:18.7-trixie`, `redis:8.10.2-alpine`); para entregas se fijarán por digest SHA-256.
 - Redis (Sprint 02): con `REDIS_URL` el backend usa Redis como caché compartida (bloqueo por intentos y límites de solicitudes). Es opcional en desarrollo y pruebas (un proceso, caché en memoria) y **obligatorio en producción con varios procesos**; `python manage.py check --deploy` lo advierte (`security.W001`).
 - Datos de demostración (Sprint 02): `DEMO_USER_PASSWORD=... python manage.py seed_organization_demo` crea dos empresas y los usuarios `corporativo.a`, `planta.a`, `consulta` y `corporativo.b` con asignaciones de rol. Nunca en producción.
-- Configuración inicial: el superusuario técnico entra a Jazzmin, crea la empresa en **Organización > Empresas > Añadir empresa** y, en **Seguridad > Asignaciones de rol**, vincula al primer administrador con su rol y empresa o planta. Después, los administradores corporativos y de planta pueden crear o retirar asignaciones exclusivamente dentro de su alcance. Los grupos directos del usuario no conceden acceso.
+- Configuración inicial: el superusuario técnico entra a Jazzmin, crea la empresa y su sede en **Organización** (Añadir empresa, Añadir sede) y, en **Seguridad > Asignaciones de rol**, vincula al primer administrador con su rol y empresa o planta. Después, los administradores corporativos y de planta pueden crear o retirar asignaciones exclusivamente dentro de su alcance. Los grupos directos del usuario no conceden acceso.
 - Una cuenta activa puede iniciar sesión y abrir el dashboard aunque todavía no tenga empresa o planta. En ese caso se muestra un aviso para solicitar una asignación; los datos organizacionales siguen protegidos.

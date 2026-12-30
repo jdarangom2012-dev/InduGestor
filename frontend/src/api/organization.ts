@@ -137,6 +137,7 @@ export type Catalogs = { countries: string[]; timezones: string[] };
 
 export const PERMS = {
   addCompany: "organization.add_company",
+  addSite: "organization.add_site",
   manageCompany: "organization.manage_company",
   managePlant: "organization.manage_plant",
   deactivate: "organization.deactivate_structure",

@@ -93,8 +93,10 @@ COMPANY_LEVEL_PERMS = frozenset(
         "integrations.view_payload_sensitive",
     }
 )
-# Crear empresas no tiene alcance previo: reservado al superusuario.
-SUPERUSER_ONLY_PERMS = frozenset({"organization.add_company"})
+# Crear empresas y sedes: reservado al superusuario.
+SUPERUSER_ONLY_PERMS = frozenset({"organization.add_company", "organization.add_site"})
+# Roles que solo asigna el superusuario; retirarlos lo puede hacer quien administra el alcance.
+SUPERUSER_ASSIGNED_ROLES = frozenset({"plant-admin"})
 
 _CACHE_ATTR = "_indugestor_authz"
 
@@ -425,6 +427,8 @@ def check_assignment(
         raise Denied("superuser_target")
     if authz.is_superuser:
         return
+    if getattr(role, "code", None) in SUPERUSER_ASSIGNED_ROLES:
+        raise Denied("superuser_role", "Este rol solo lo asigna el superusuario.")
     if plant_id is None:
         if PERM_MANAGE_USERS not in authz.company_perms(company_id):
             raise Denied("scope_exceeded", "No puedes asignar roles con alcance de empresa.")

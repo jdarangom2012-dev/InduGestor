@@ -93,14 +93,15 @@ def test_objetos_de_otra_empresa_no_existen_para_el_usuario(
 
 def test_no_se_crean_hijos_bajo_un_padre_de_otra_empresa(corp_a: Any, org: dict[str, Any]) -> None:
     client = client_for(corp_a)
+    foreign = org["b"].sites.get()
     response = client.post(
-        "/api/v1/sites/",
-        {"company": str(org["b"].id), "code": "INTRUSA", "name": "X", "city": "X"},
+        "/api/v1/plants/",
+        {"site": str(foreign.id), "code": "INTRUSA", "name": "X"},
         format="json",
     )
     assert response.status_code == 400
-    assert response.json()["fields"]["company"] == ["No existe o no tienes acceso."]
-    assert not org["b"].sites.filter(code="INTRUSA").exists()
+    assert response.json()["fields"]["site"] == ["No existe o no tienes acceso."]
+    assert not foreign.plants.filter(code="INTRUSA").exists()
 
 
 # --- Permisos de modificación ------------------------------------------------------------------

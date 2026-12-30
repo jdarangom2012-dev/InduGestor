@@ -44,6 +44,7 @@ from .models import (
 from .rules import first_inactive_ancestor, inactive_message, overlapping_shifts
 from .scope import (
     PERM_ADD_COMPANY,
+    PERM_ADD_SITE,
     PERM_MANAGE_COMPANY,
     PERM_MANAGE_PLANT,
     Scope,
@@ -417,8 +418,11 @@ class SiteViewSet(OrganizationViewSet):
     search_fields = ["code", "name", "city"]
     ordering_fields = {**OrganizationViewSet.ordering_fields, "city": "city"}
 
+    def required_create_perms(self) -> tuple[str, ...]:
+        return (PERM_ADD_SITE,)
+
     def authorize_create(self, data: dict[str, Any]) -> None:
-        if not self.scope.can_manage_company(data["company"].id):
+        if not self.scope.can_create_site():
             self.deny("create")
 
     def dependents(self, obj: Model) -> dict[str, int]:

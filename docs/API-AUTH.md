@@ -79,7 +79,7 @@ Se crean con la migración `accounts.0002_roles` como grupos de Django: **Admini
 
 - `OrganizationAccess` se reemplazó por `RoleAssignment` (usuario, rol, empresa o planta, vigencia, estado). La migración convierte cada acceso en una asignación por cada rol del usuario (un acceso sin rol se conserva con el rol sin permisos «Acceso sin rol (Sprint 01)») y es reversible.
 - Solo cuentan las asignaciones vigentes (activas, dentro de su vigencia, rol activo y usuario activo). Pertenecer a un grupo o tener un permiso individual no otorga nada.
-- Alcance empresa: los permisos del rol en toda la empresa. Alcance planta: en esa planta (y consulta de su sede y empresa). `manage_company`, `manage_roles` y `export_audit` solo valen con alcance empresa; `add_company` solo el superusuario.
+- Alcance empresa: los permisos del rol en toda la empresa. Alcance planta: en esa planta (y consulta de su sede y empresa). `manage_company`, `manage_roles` y `export_audit` solo valen con alcance empresa; `add_company` y `add_site` solo el superusuario, que además es el único que asigna el rol `plant-admin` (retirarlo lo puede hacer quien administra ese alcance).
 - Nadie se asigna roles a sí mismo ni asigna un rol cuyos permisos no tiene en ese alcance.
 - La autoridad se valida al crear, modificar o retirar: el administrador debe estar activo y vigente. La vigencia otorgada no se limita a la suya, y una asignación bien autorizada sigue vigente aunque él venza después (`created_by` y la auditoría registran la decisión).
 - Fuera de alcance: **404** (no se revela si existe). Visible pero sin permiso: **403**, y el intento queda auditado como `organization.denied`.
