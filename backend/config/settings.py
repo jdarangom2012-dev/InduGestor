@@ -303,7 +303,7 @@ JAZZMIN_SETTINGS = {
     "user_avatar": None,
     "topmenu_links": [
         {"name": "Inicio", "url": "admin:index", "permissions": ["accounts.view_user"]},
-        {"name": "Ir a InduGestor", "url": "/", "new_window": False},
+        {"name": "Ir a InduGestor", "url": f"{FRONTEND_URL}/", "new_window": False},
     ],
     "show_sidebar": True,
     "navigation_expanded": True,
