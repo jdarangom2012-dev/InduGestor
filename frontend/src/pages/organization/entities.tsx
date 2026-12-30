@@ -134,7 +134,7 @@ export const ENTITIES: Record<EntityKey, EntityConfig> = {
     endpoint: "/sites/",
     scope: "company",
     defaultOrdering: "name",
-    createPerms: [PERMS.manageCompany],
+    createPerms: [PERMS.addSite],
     label: (row) => `${row.code} · ${(row as Site).name}`,
     columns: [
       code,

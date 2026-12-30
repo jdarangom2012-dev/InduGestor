@@ -1,7 +1,7 @@
-"""Da al Administrador de planta todos los permisos del MES, menos crear empresas.
+"""Da al Administrador de planta todos los permisos del MES, menos crear empresas y sedes.
 
-Pedido del orquestador del 2026-12-28. El rol entra a todos los módulos; crear empresas sigue
-reservado al superusuario. El alcance no cambia: asignado a una planta actúa en esa planta y
+Pedido del orquestador del 2026-12-28. El rol entra a todos los módulos; crear empresas y sedes
+queda reservado al superusuario. El alcance no cambia: asignado a una planta actúa en esa planta y
 consulta lo que es de la empresa; asignado a la empresa completa también lo administra.
 
 Es idempotente e incluye los permisos de módulos nuevos al repetirlo. No devuelve los permisos
@@ -18,7 +18,7 @@ from apps.security.models import Role
 
 
 class Command(BaseCommand):
-    help = "Da al Administrador de planta todos los permisos, menos crear empresas (idempotente)."
+    help = "Da al Administrador de planta todos los permisos, menos crear empresas y sedes (idempotente)."
 
     def handle(self, *args: Any, **options: Any) -> None:
         with transaction.atomic():

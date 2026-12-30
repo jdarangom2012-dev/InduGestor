@@ -17,10 +17,10 @@ Complementa [ADR-0003](ADR/0003-autenticacion-sesion-csrf.md) y [API-AUTH.md](AP
 | --- | --- | --- |
 | Anónimo | Ninguna | Cualquiera con acceso a la URL |
 | Usuario sin privilegios | Baja | Operario, supervisor, calidad |
-| Administrador de planta | Alta, limitada a su alcance (planta o empresa) | Entra a todos los módulos; no crea empresas |
+| Administrador de planta | Alta, limitada a su alcance (planta o empresa) | Entra a todos los módulos; no crea empresas ni sedes |
 | Administrador corporativo | Alta, limitada a su empresa | Gestiona usuarios, roles y auditoría |
 | Auditor | Lectura de auditoría | Consulta y exporta eventos |
-| Superusuario | Total | Crea empresas; único que cambia permisos de roles del sistema |
+| Superusuario | Total | Crea empresas y sedes; único que asigna el rol Administrador de planta; único que cambia permisos de roles del sistema |
 
 ## Amenazas y mitigaciones
 
@@ -34,7 +34,7 @@ Complementa [ADR-0003](ADR/0003-autenticacion-sesion-csrf.md) y [API-AUTH.md](AP
 | T6 | Fuerza bruta de contraseña | Bloqueo temporal tras 5 fallos (15 min) con **un contador canónico por cuenta** (ligado a `public_id`): usuario, correo y sus mayúsculas comparten el mismo bloqueo, así que alternarlos no multiplica los intentos. Identificadores inexistentes: contador por identificador normalizado. Claves de caché en HMAC (sin usuarios ni correos en claro). El login correcto y el restablecimiento de contraseña limpian el contador. Límite por IP adicional. Con varios procesos requiere Redis (`security.W001`). | `test_lockout`, `test_auth` |
 | T7 | Enumeración de usuarios | Mensajes neutrales en login, recuperación (siempre 202) y enlaces inválidos (`invalid_token`). Una cuenta inexistente se bloquea igual que una real, con el mismo mensaje y el mismo trabajo de hash en cada intento. | `test_password_reset_v2`, `test_lockout` |
 | T8 | Reutilización de enlaces | Recuperación: token de Django de un solo uso, 2 h. Invitación: firma con huella de estado y contraseña, 72 h, un solo uso. | `test_password_reset_v2`, `test_identity` |
-| T9 | Escalamiento de privilegios | Un único servicio de autorización (`apps.security.authz`): nadie se asigna roles; el alcance asignado debe estar en el del administrador; los permisos del rol deben estar contenidos en los suyos en ese alcance; los permisos corporativos exigen alcance de empresa; solo el superusuario crea empresas y cambia permisos de roles del sistema. La autoridad se evalúa en el momento de la acción con las asignaciones vigentes del administrador (uno vencido o bloqueado no puede asignar); la vigencia otorgada no se limita a la suya y lo ya autorizado no desaparece cuando él vence. Todo en transacción con bloqueo de fila. | `test_authz`, `test_security_api`, `test_assignment_authority` |
+| T9 | Escalamiento de privilegios | Un único servicio de autorización (`apps.security.authz`): nadie se asigna roles; el alcance asignado debe estar en el del administrador; los permisos del rol deben estar contenidos en los suyos en ese alcance; los permisos corporativos exigen alcance de empresa; solo el superusuario crea empresas y sedes, asigna el rol Administrador de planta y cambia permisos de roles del sistema. La autoridad se evalúa en el momento de la acción con las asignaciones vigentes del administrador (uno vencido o bloqueado no puede asignar); la vigencia otorgada no se limita a la suya y lo ya autorizado no desaparece cuando él vence. Todo en transacción con bloqueo de fila. | `test_authz`, `test_security_api`, `test_assignment_authority` |
 | T10 | Permisos fuera de alcance | Los permisos salen solo de asignaciones vigentes; grupos directos y permisos individuales no otorgan nada. Vencidas, futuras, retiradas, de rol inactivo o de usuario no activo no otorgan nada. | `test_authz` |
 | T11 | Acceso entre empresas | Toda consulta se filtra por alcance; fuera de alcance responde 404 sin revelar existencia. | `test_security_api`, `test_org_permissions` |
 | T12 | Exposición de identificadores secuenciales | La API usa `public_id` (UUID) para usuarios, roles, asignaciones, sesiones y eventos; el PK entero no sale. | `test_identity` |
@@ -59,11 +59,12 @@ rol, con motivo y auditoría. El cambio vale para todos los usuarios con ese rol
 queda en `Role.withheld_permissions` y los comandos `seed_*_roles` no lo devuelven.
 
 **Administrador de planta** (decisión del orquestador del 2026-12-28): `seed_plant_admin_roles` le
-da todos los permisos del MES menos `organization.add_company`, que es solo del superusuario. El
-alcance no cambia. Asignado a una planta, administra lo de esa planta y consulta lo que es de la
+da todos los permisos del MES menos crear empresas y sedes (`organization.add_company` y
+`add_site`), que es solo del superusuario. Ese rol solo lo asigna el superusuario. El alcance no
+cambia. Asignado a una planta, administra lo de esa planta y consulta lo que es de la
 empresa (recetas, catálogo, integraciones); asignado a la empresa completa, también lo administra.
-Como supera al Administrador corporativo en integraciones, con alcance de empresa solo lo asigna,
-ajusta o retira el superusuario.
+Con la empresa completa también crea plantas. Como supera al Administrador corporativo en
+integraciones, con ese alcance solo lo ajusta o retira el superusuario.
 | T20 | Catálogo de otra empresa | Toda consulta del catálogo se filtra por `CatalogAccess` (asignaciones vigentes del Sprint 02); fuera de alcance responde 404; las llaves foráneas compuestas (empresa, id) impiden en PostgreSQL mezclar categorías, padres o códigos alternos de otra empresa. | `test_catalog_api`, `test_catalog_data` |
 | T21 | Archivo de importación malicioso | Solo CSV UTF-8 (BOM opcional), máximo 5 MiB, 10.000 filas y líneas de 32 KiB; se rechazan binarios por firma, bytes nulos, caracteres de control y codificaciones distintas (413/415). El contenido se valida sin escribir en los maestros; la ejecución es atómica, idempotente, verifica el hash del archivo y rechaza si los datos cambiaron desde la validación. El archivo de errores y las exportaciones neutralizan fórmulas como T16. | `test_catalog_import` |
 | T22 | Exfiltración del catálogo | La exportación exige `export_catalog` con alcance de empresa, tope de 10.000 filas (error, no corte), 10 por minuto y registro `catalog.exported`; los rechazos quedan como `catalog.denied`. | `test_catalog_api` |

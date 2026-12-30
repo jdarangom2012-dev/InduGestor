@@ -98,13 +98,15 @@
   "/maestros/organizacion/sedes": {
     "titulo": "Sedes",
     "puntos": [
-      "Lugares donde opera la empresa activa. Una sede puede tener varias plantas."
+      "Lugares donde opera la empresa activa. Una sede puede tener varias plantas.",
+      "Solo el superusuario crea sedes. También se crean en la administración (Jazzmin): Organización › Sedes › «Añadir sede»."
     ]
   },
   "/maestros/organizacion/plantas": {
     "titulo": "Plantas",
     "puntos": [
       "Plantas de la empresa activa.",
+      "Las crea el administrador de planta que tiene asignada toda la empresa, el administrador corporativo o el superusuario.",
       "La zona horaria define la hora con la que se registran turnos, órdenes y paros."
     ]
   },
@@ -157,6 +159,7 @@
     "titulo": "Asignaciones",
     "puntos": [
       "Una asignación da a un usuario un rol dentro de una empresa o de una planta.",
+      "El rol Administrador de planta solo lo asigna el superusuario.",
       "Un usuario puede tener varias asignaciones.",
       "Pon fecha final para accesos temporales."
     ]

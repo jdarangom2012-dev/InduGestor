@@ -23,16 +23,27 @@ Quien agregue o cambie una pantalla, un campo o un botón actualiza estos archiv
 
 Las pantallas de Jazzmin no usan estos archivos: su ayuda es el texto bajo cada campo, en el `admin.py` de cada módulo.
 
-## Crear una empresa
+## Crear una empresa, sus sedes y su administrador
 
 Solo el superusuario puede hacerlo.
 
 1. Entra a la administración (Jazzmin), abre **Organización › Empresas** y elige **Añadir empresa**.
 2. Escribe el código, el nombre comercial, la razón social y la identificación tributaria. El país y la zona horaria ya vienen con los de Colombia.
 3. Si tienes el logo, cárgalo en la pestaña **Logo (opcional)**. También se puede cargar después.
-4. Guarda. La empresa ya aparece en la aplicación; ahí se modifican sus datos y se crean sus sedes y plantas.
+4. Guarda. La empresa ya aparece en la aplicación; ahí se modifican sus datos.
+5. En **Organización › Sedes › Añadir sede**, elige la empresa y escribe el código, el nombre y la ciudad. Si dejas vacíos el país y la zona horaria, se toman los de la empresa.
+6. En **Usuarios y acceso › Usuarios › Añadir usuario**, crea el administrador de planta. En la pestaña **Asignar empresa y rol** elige el rol y la empresa.
+   - Si la planta aún no existe, deja **Planta** vacía: el usuario administra toda la empresa y puede crear su planta en la aplicación.
+   - Si solo debe administrar una planta, créala antes y elígela.
 
-Aplica las mismas reglas y la misma auditoría que «Nueva empresa» en la aplicación, que sigue disponible para el superusuario.
+| Quién | Qué crea |
+| --- | --- |
+| Superusuario | Empresas, sedes, plantas y los usuarios con el rol Administrador de planta |
+| Administrador de planta con toda la empresa | Plantas, áreas, líneas y turnos |
+| Administrador de una planta | Áreas, líneas y turnos de su planta |
+| Administrador corporativo | Plantas, áreas, líneas, turnos y los demás usuarios |
+
+Aplica las mismas reglas y la misma auditoría que «Nueva empresa» y «Nueva sede» en la aplicación, que siguen disponibles para el superusuario.
 
 ## Logo de la empresa
 

@@ -5,7 +5,7 @@
   sede y su empresa en solo lectura. El superusuario ve todo.
 - Acciones: permisos del rol **en el alcance del objeto** (``organization.manage_company``,
   ``manage_plant``, ``deactivate_structure``), resueltos por ``apps.security.authz``. Crear
-  empresas (``add_company``) queda reservado al superusuario.
+  empresas y sedes (``add_company``, ``add_site``) queda reservado al superusuario.
 
 Un objeto fuera del alcance visible se trata como inexistente (404) para no revelar datos de
 otras empresas. Un objeto visible sin permiso de modificación responde 403.
@@ -29,7 +29,9 @@ from .models import (
     Site,
 )
 
-PERM_ADD_COMPANY = "organization.add_company"  # Solo superusuario (ver security.authz).
+# Crear empresas y sedes: solo superusuario (ver security.authz).
+PERM_ADD_COMPANY = "organization.add_company"
+PERM_ADD_SITE = "organization.add_site"
 PERM_MANAGE_COMPANY = "organization.manage_company"
 PERM_MANAGE_PLANT = "organization.manage_plant"
 PERM_DEACTIVATE = "organization.deactivate_structure"
@@ -123,8 +125,11 @@ class Scope:
     def can_create_company(self) -> bool:
         return self.is_global
 
+    def can_create_site(self) -> bool:
+        return self.is_global
+
     def can_manage_company(self, company_id: UUID) -> bool:
-        """Empresa, sedes y plantas (creación y edición): permiso con alcance corporativo."""
+        """Editar empresa y sedes, y crear plantas: permiso con alcance corporativo."""
         return self.has_perm_in_company(PERM_MANAGE_COMPANY, company_id)
 
     def can_manage_plant(self, plant: Plant) -> bool:

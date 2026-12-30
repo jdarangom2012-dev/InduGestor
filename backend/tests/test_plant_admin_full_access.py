@@ -94,16 +94,21 @@ def test_only_superuser_creates_companies(org: dict[str, Any]) -> None:
     assert client_for(user).post(url, data, format="json").status_code == 403
 
 
-def test_corporate_admin_can_still_assign_plant_admin_in_a_plant(org: dict[str, Any]) -> None:
+def test_only_the_superuser_assigns_plant_admin(org: dict[str, Any]) -> None:
     seed_all()
     corporate = make_user("corp.asigna", "Administrador corporativo", access=((org["a"], None),))
     target = User.objects.create_user("nuevo", "nuevo@planta.test", "Temporal-segura-2027")
     authorization = rules.Authorization.for_user(corporate)
     role = Role.objects.get(code="plant-admin")
-    rules.check_assignment(authorization, target, role, org["a"].pk, org["plant_a1"].pk)
-    # Con toda la empresa el rol supera al corporativo: lo asigna el superusuario.
-    with pytest.raises(rules.Denied):
-        rules.check_assignment(authorization, target, role, org["a"].pk, None)
+    root = rules.Authorization.for_user(make_user("raiz.asigna", superuser=True))
+    for plant_id in (org["plant_a1"].pk, None):
+        with pytest.raises(rules.Denied) as error:
+            rules.check_assignment(authorization, target, role, org["a"].pk, plant_id)
+        assert error.value.code == "superuser_role"
+        rules.check_assignment(root, target, role, org["a"].pk, plant_id)
+    # Los demás roles los sigue asignando.
+    operator = Role.objects.get(code="operator")
+    rules.check_assignment(authorization, target, operator, org["a"].pk, org["plant_a1"].pk)
 
 
 def test_jazzmin_removal_survives_seeds_and_can_be_undone(root_admin: Client) -> None:

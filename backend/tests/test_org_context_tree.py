@@ -85,7 +85,7 @@ def test_catalogos(admin_client: APIClient) -> None:
 
 @pytest.mark.django_db
 def test_flujo_completo_empresa_sede_planta_area_linea_turno() -> None:
-    """E2E de API: el superusuario crea la empresa y su administrador corporativo, el resto."""
+    """E2E de API: el superusuario crea empresa y sede; su administrador corporativo, el resto."""
     from apps.organization.models import Company
 
     root = client_for(make_user("raiz.e2e", superuser=True))
@@ -108,13 +108,15 @@ def test_flujo_completo_empresa_sede_planta_area_linea_turno() -> None:
     )
     client = client_for(user)
 
-    def post(url: str, data: dict[str, Any]) -> dict[str, Any]:
+    def post(url: str, data: dict[str, Any], client: Any = client) -> dict[str, Any]:
         response = client.post(url, data, format="json")
         assert response.status_code == 201, (url, response.json())
         return response.json()
 
     site = post(
-        "/api/v1/sites/", {"company": company["id"], "code": "S1", "name": "Sede", "city": "C"}
+        "/api/v1/sites/",
+        {"company": company["id"], "code": "S1", "name": "Sede", "city": "C"},
+        root,
     )
     plant = post("/api/v1/plants/", {"site": site["id"], "code": "P1", "name": "Planta"})
     parent = post("/api/v1/areas/", {"plant": plant["id"], "code": "PROD", "name": "Producción"})
@@ -159,6 +161,6 @@ def test_flujo_completo_empresa_sede_planta_area_linea_turno() -> None:
     assert node["id"] == line["id"]
     assert client.get(f"/api/v1/shifts/?plant={plant['id']}").json()["count"] == 2
     created = AuditEvent.objects.filter(action=AuditEvent.Action.ORG_CREATED, actor=user)
-    # Sede, planta, 2 áreas, línea y 2 turnos (la empresa la creó el superusuario).
-    assert created.count() == 7
+    # Planta, 2 áreas, línea y 2 turnos (empresa y sede las creó el superusuario).
+    assert created.count() == 6
     assert set(created.values_list("company_id", flat=True)) == {uuid.UUID(company["id"])}
