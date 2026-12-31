@@ -8,7 +8,6 @@
 - La importación no libera órdenes, no crea maestros ni recetas y no envía nada al PLC.
 """
 
-import hashlib
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -19,7 +18,7 @@ from uuid import UUID
 
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Max, Model
 from django.http import HttpRequest
 from django.utils import timezone
@@ -28,6 +27,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from apps.audit.models import AuditEvent
 from apps.catalog.models import Material, Product, UnitOfMeasure
 from apps.common.correlation import get_correlation_id
+from apps.common.db import locks
 from apps.common.errors import MESSAGES, Conflict
 from apps.orders import numbering
 from apps.orders import services as orders
@@ -453,30 +453,16 @@ def _pairing(definition: dict[str, Any], header: str, detail: str) -> None:
         )
 
 
-# Espacio de los bloqueos consultivos de PostgreSQL para análisis de importación («IMPT»).
-_ANALYSIS_LOCK_SPACE = 0x494D5054
-
-
-def _analysis_slot_key(company_id: UUID, slot: int) -> int:
-    digest = hashlib.sha256(f"{company_id}:{slot}".encode()).digest()
-    return int.from_bytes(digest[:4], "big", signed=True)
-
-
 def acquire_analysis_slot(company_id: UUID) -> int:
     """Toma un cupo de análisis de la empresa sin esperar, o responde 409 ``import_in_progress``.
 
-    Bloqueo consultivo de transacción (``pg_try_advisory_xact_lock``): no espera a nadie y se
-    libera solo al terminar la transacción, también si el análisis falla. Hay
+    Candado de transacción (``locks.try_lock``): no espera a nadie y se libera solo al terminar la
+    transacción, también si el análisis falla. Hay
     ``ORDER_IMPORT_MAX_CONCURRENT`` cupos por empresa; cada empresa tiene los suyos.
     """
-    with connection.cursor() as cursor:
-        for slot in range(settings.ORDER_IMPORT_MAX_CONCURRENT):
-            cursor.execute(
-                "SELECT pg_try_advisory_xact_lock(%s, %s)",
-                [_ANALYSIS_LOCK_SPACE, _analysis_slot_key(company_id, slot)],
-            )
-            if cursor.fetchone()[0]:
-                return slot
+    for slot in range(settings.ORDER_IMPORT_MAX_CONCURRENT):
+        if locks.try_lock(f"imports.analysis:{company_id}:{slot}"):
+            return slot
     raise Conflict(
         "Ya hay otros análisis de importación en curso en la empresa. Inténtalo en un momento.",
         code="import_in_progress",

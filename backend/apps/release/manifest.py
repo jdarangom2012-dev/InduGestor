@@ -56,8 +56,8 @@ def migration_state() -> dict[str, Any]:
 
 def server_version() -> str:
     with connection.cursor() as cursor:
-        cursor.execute("SHOW server_version")
-        return str(cursor.fetchone()[0]).split(" ")[0]
+        cursor.execute("SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128))")
+        return str(cursor.fetchone()[0])
 
 
 def components() -> dict[str, str]:

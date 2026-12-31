@@ -16,13 +16,14 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Model, Q
 from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.audit.models import AuditEvent
+from apps.common.db import locks
 from apps.common.errors import MESSAGES, Conflict
 from apps.organization.models import Company
 
@@ -261,12 +262,8 @@ CATEGORY_ACTIONS = (Action.CATEGORY_ACTIVATED, Action.CATEGORY_DEACTIVATED)
 
 
 def _tree_lock(model: type[Category], company_id: UUID) -> None:
-    """Mismo bloqueo consultivo que el disparador de jerarquía (migración 0002)."""
-    with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT pg_advisory_xact_lock(hashtext(%s), hashtext(%s))",
-            [model._meta.db_table, str(company_id)],
-        )
+    """Mismo candado que el disparador de jerarquía."""
+    locks.lock(f"{model._meta.db_table}:{company_id}")
 
 
 def ancestors_of(category: Category) -> list[Category]:

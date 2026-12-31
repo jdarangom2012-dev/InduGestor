@@ -5,7 +5,7 @@
 InduGestor es un MES web centralizado. Varios usuarios acceden al mismo servidor mediante la red de la empresa. La base de datos no se instala en cada cliente y nunca se expone directamente a los navegadores.
 
 ```text
-Usuarios -> React -> Django API -> PostgreSQL
+Usuarios -> React -> Django API -> SQL Server
                          |
                          +-> Adaptador de ejecucion -> SCADA existente -> PLC
                          |
@@ -19,7 +19,7 @@ Usuarios -> React -> Django API -> PostgreSQL
 - Django: autenticación, autorización, reglas MES, auditoría y API.
 - React + TypeScript: interfaz web adaptable.
 - Tailwind CSS: sistema visual y componentes.
-- PostgreSQL: fuente central de verdad y única base transaccional ([ADR-0004](ADR/0004-postgresql-unica-base-transaccional.md)). El conector con SQL Server se configura por empresa en Jazzmin ([ADR-0013](ADR/0013-conector-sql-server-solo-lectura.md), [guía](SQLSERVER.md)). ERP, SCADA y otros motores (SQL Server, Oracle, SAP) son sistemas externos.
+- SQL Server: fuente central de verdad y única base transaccional, en una base propia de InduGestor ([ADR-0014](ADR/0014-sql-server-como-base-de-indugestor.md)). El conector con SQL Server se configura por empresa en Jazzmin ([ADR-0013](ADR/0013-conector-sql-server-solo-lectura.md), [guía](SQLSERVER.md)). ERP, SCADA y otros motores (SQL Server, Oracle, SAP) son sistemas externos.
 - Redis: caché, coordinación y trabajos asíncronos; no es fuente de verdad.
 - Worker asíncrono: reportes, importaciones, notificaciones y tareas prolongadas.
 - WebSocket/SSE: actualización de paneles en tiempo real cuando sea necesario.
@@ -58,7 +58,7 @@ El PLC conserva secuencias, PID, interlocks, paradas de emergencia y cualquier f
 
 ## Fronteras obligatorias
 
-- React no accede directamente a PostgreSQL.
+- React no accede directamente a la base de datos.
 - React no accede directamente al PLC.
 - Django no ejecuta ciclos de lectura PLC dentro de peticiones HTTP.
 - HMI Lite no escribe directamente en tablas internas del MES.
@@ -71,7 +71,7 @@ El PLC conserva secuencias, PID, interlocks, paradas de emergencia y cualquier f
 
 ## Despliegues previstos
 
-1. Servidor local: Django, React, PostgreSQL y servicios centrales en la empresa.
+1. Servidor local: Django, React, SQL Server y servicios centrales en la empresa.
 2. Híbrido: servidor local por planta y consolidación corporativa.
 3. Central: servidor corporativo y nodos HMI Lite en cada planta.
 

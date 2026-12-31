@@ -1,6 +1,6 @@
 # ADR-0004: PostgreSQL como única base transaccional; ERP, SCADA y otros motores son sistemas externos
 
-- Estado: Aceptada
+- Estado: Reemplazada en su punto 1 por el [ADR-0014](0014-sql-server-como-base-de-indugestor.md); lo demás sigue vigente
 - Fecha: 2026-12-22
 - Decide: Juan (orquestador) con la revisión arquitectónica
 

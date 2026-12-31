@@ -14,6 +14,7 @@ import pytest
 from django.db import connection, transaction
 from rest_framework.throttling import ScopedRateThrottle
 
+from apps.common.db import locks
 from apps.common.errors import Conflict
 from apps.imports import services as import_services
 from apps.imports.access import ImportsAccess
@@ -52,16 +53,8 @@ def hold_slots(company_id: Any, count: int, taken: threading.Event, done: thread
     """Otra conexión ocupa ``count`` cupos de la empresa hasta que ``done`` se marque."""
     try:
         with transaction.atomic():
-            # Los bloqueos consultivos son reentrantes en una misma sesión: se toman por cupo.
-            with connection.cursor() as cursor:
-                for slot in range(count):
-                    cursor.execute(
-                        "SELECT pg_advisory_xact_lock(%s, %s)",
-                        [
-                            import_services._ANALYSIS_LOCK_SPACE,
-                            import_services._analysis_slot_key(company_id, slot),
-                        ],
-                    )
+            for slot in range(count):
+                locks.lock(f"imports.analysis:{company_id}:{slot}")
             taken.set()
             done.wait(15)
     finally:

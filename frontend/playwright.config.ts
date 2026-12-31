@@ -39,7 +39,7 @@ export default defineConfig({
       command: `${process.env.E2E_PYTHON || "python"} manage.py runserver 127.0.0.1:${apiPort} --noreload`,
       cwd: "../backend",
       // runserver usa un hilo por solicitud: sin conexiones persistentes.
-      env: { POSTGRES_CONN_MAX_AGE: "0" },
+      env: { DB_CONN_MAX_AGE: "0" },
       url: `http://127.0.0.1:${apiPort}/api/v1/health/`,
       reuseExistingServer: false,
       timeout: 60_000,

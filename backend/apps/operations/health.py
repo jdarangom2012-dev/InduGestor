@@ -41,7 +41,7 @@ def _database() -> dict[str, Any]:
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
-            cursor.execute("SELECT pg_database_size(current_database())")
+            cursor.execute("SELECT SUM(CAST(size AS bigint)) * 8192 FROM sys.database_files")
             size = cursor.fetchone()[0]
     except Exception:  # noqa: BLE001 - la base no responde: se informa caída
         return {"status": HealthStatus.DOWN, "detail": "La base de datos no responde."}

@@ -10,6 +10,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
+# Bibliotecas del controlador de SQL Server (el controlador llega con los paquetes de Python).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends unixodbc libgssapi-krb5-2 libltdl7 \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app/backend
 
 # Dependencias con versiones exactas (capa reutilizable mientras no cambien los lock).
@@ -56,6 +61,7 @@ RUN apt-get update \
        > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends postgresql-client-18 \
+       unixodbc libgssapi-krb5-2 libltdl7 \
     && apt-get purge -y curl gnupg && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
 

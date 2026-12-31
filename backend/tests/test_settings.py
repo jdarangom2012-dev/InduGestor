@@ -19,7 +19,7 @@ def load_settings(
     env = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("DJANGO_", "APP_", "POSTGRES_", "INTERNAL_", "IMPORT_"))
+        if not key.startswith(("DJANGO_", "APP_", "DB_", "INTERNAL_", "IMPORT_"))
     }
     # Variables definidas (aunque vacías) para que el .env local no las reemplace.
     env |= {
@@ -27,7 +27,7 @@ def load_settings(
         "DJANGO_DEBUG": "false",
         "DJANGO_SECRET_KEY": SAFE_KEY,
         "APP_ENV": "production",
-        "POSTGRES_PASSWORD": "solo-prueba",
+        "DB_PASSWORD": "solo-prueba",
         "IMPORT_FILES_KEY": IMPORT_KEY,
     }
     env |= overrides
@@ -62,9 +62,9 @@ def test_produccion_no_permite_debug() -> None:
 
 
 def test_produccion_exige_clave_de_postgresql() -> None:
-    result = load_settings(POSTGRES_PASSWORD="")
+    result = load_settings(DB_PASSWORD="")
     assert result.returncode != 0
-    assert "POSTGRES_PASSWORD" in result.stderr
+    assert "DB_PASSWORD" in result.stderr
 
 
 def test_produccion_exige_clave_de_importacion() -> None:
@@ -103,11 +103,11 @@ def test_red_interna_invalida_se_rechaza() -> None:
 
 
 def test_conexiones_no_persistentes_por_defecto() -> None:
-    """runserver crea un hilo por solicitud: conexiones persistentes agotarían PostgreSQL."""
+    """runserver crea un hilo por solicitud: conexiones persistentes agotarían SQL Server."""
     result = load_settings(show='settings.DATABASES["default"]["CONN_MAX_AGE"]')
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "0"
     result = load_settings(
-        show='settings.DATABASES["default"]["CONN_MAX_AGE"]', POSTGRES_CONN_MAX_AGE="60"
+        show='settings.DATABASES["default"]["CONN_MAX_AGE"]', DB_CONN_MAX_AGE="60"
     )
     assert result.stdout.strip() == "60"

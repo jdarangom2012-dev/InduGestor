@@ -11,7 +11,7 @@ Plataforma MES web, multiempresa y multisede para plantas industriales. La soluc
 
 ## Principios
 
-1. El navegador nunca se conecta directamente a PostgreSQL ni a un PLC.
+1. El navegador nunca se conecta directamente a la base de datos ni a un PLC.
 2. Django concentra autenticación, permisos, reglas MES y auditoría.
 3. HMI Lite es el único componente autorizado para comunicarse con PLC.
 4. El PLC conserva interlocks, control determinístico y seguridad funcional.
@@ -29,8 +29,9 @@ Sprint 01 (en revisión): maestros organizacionales **Empresa › Sede › Plant
 Procedimiento completo, variables y verificaciones: [docs/INSTALL.md](docs/INSTALL.md).
 
 ```bash
-cp .env.example .env    # completa DJANGO_SECRET_KEY y POSTGRES_PASSWORD
-# Todo en contenedores (PostgreSQL, Redis, Django y React):
+cp .env.example .env    # completa DJANGO_SECRET_KEY y DB_PASSWORD
+# La base vive en SQL Server; créala la primera vez con prepare_database (docs/INSTALL.md).
+# La aplicación en contenedores (Redis, Django y React):
 docker compose --env-file .env -f infra/compose.yaml --profile app up -d --build --wait
 docker compose --env-file .env -f infra/compose.yaml --profile app exec backend python manage.py create_demo_user
 # Frontend en http://localhost:5173 · API en http://localhost:8000/api/v1/health/

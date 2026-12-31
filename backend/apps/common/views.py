@@ -23,7 +23,7 @@ def database_is_ready() -> bool:
             cursor.execute("SELECT 1")
             row = cursor.fetchone()
     except DatabaseError:
-        logger.warning("PostgreSQL no disponible para readiness", exc_info=True)
+        logger.warning("Base de datos no disponible para readiness", exc_info=True)
         return False
     return row is not None and row[0] == 1
 

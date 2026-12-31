@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import QuerySet
 from django.http import Http404
 from rest_framework import serializers
@@ -26,6 +26,7 @@ from apps.assets.serializers import LineField
 from apps.audit.models import AuditEvent
 from apps.audit.services import record
 from apps.catalog.serializers import TextField
+from apps.common.db import locks
 from apps.downtime.serializers import Strict
 from apps.organization.models import Plant
 from apps.release.access import MANAGE
@@ -482,8 +483,7 @@ class KnownIssueViewSet(PilotViewSet):
                     raise services._neutral("incident")
             with transaction.atomic():
                 # Numeración consecutiva sin huecos ni duplicados entre solicitudes simultáneas.
-                with connection.cursor() as cursor:
-                    cursor.execute("LOCK TABLE pilot_knownissue IN SHARE ROW EXCLUSIVE MODE")
+                locks.lock("pilot.known_issue_number")
                 item = KnownIssue.objects.create(
                     number=services.next_known_number(),
                     title=data["title"],

@@ -12,14 +12,13 @@
 """
 
 import re
-import zlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from uuid import UUID
 
-from django.db import connection
 from django.utils import timezone
 
+from apps.common.db import locks
 from apps.common.errors import Conflict
 from apps.organization.models import Plant
 
@@ -39,9 +38,7 @@ NO_SEQUENCE = (
 
 def lock_company(company_id: UUID) -> None:
     """Candado consultivo de la transacción: serializa los cambios de secuencias de la empresa."""
-    key = zlib.crc32(f"orders.sequences.{company_id}".encode())
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [4242, key - (1 << 31)])
+    locks.lock(f"orders.sequences:{company_id}")
 
 
 def current_year() -> int:

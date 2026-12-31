@@ -1,4 +1,4 @@
-// Comprobación global del E2E: el flujo completo no debe dejar conexiones de PostgreSQL abiertas.
+// Comprobación global del E2E: el flujo completo no debe dejar conexiones de SQL Server abiertas.
 //
 // Se ejecuta con los servidores ya en marcha (Playwright arranca webServer antes del globalSetup
 // y lo detiene después del teardown). Cuenta las conexiones de clientes a la base de datos del
@@ -16,7 +16,7 @@ const LIMIT = Number(process.env.E2E_MAX_NEW_DB_CONNECTIONS || 5);
 const QUERY = [
   "from django.db import connection",
   "c = connection.cursor()",
-  "c.execute(\"SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND backend_type = 'client backend' AND pid <> pg_backend_pid()\")",
+  "c.execute(\"SELECT count(*) FROM sys.dm_exec_sessions WHERE database_id = DB_ID() AND session_id <> @@SPID\")",
   "print('DB_CONNECTIONS', c.fetchone()[0])",
 ].join("; ");
 
@@ -24,30 +24,30 @@ function openConnections() {
   const output = execFileSync(PYTHON, ["manage.py", "shell", "-c", QUERY], {
     cwd: BACKEND,
     encoding: "utf8",
-    env: { ...process.env, POSTGRES_CONN_MAX_AGE: "0" },
+    env: { ...process.env, DB_CONN_MAX_AGE: "0" },
   });
   const match = output.match(/DB_CONNECTIONS (\d+)/);
-  if (!match) throw new Error(`No se pudo contar las conexiones de PostgreSQL: ${output}`);
+  if (!match) throw new Error(`No se pudo contar las conexiones de SQL Server: ${output}`);
   return Number(match[1]);
 }
 
 /** Las pruebas crean empresas, plantas, tipos y versiones que no se pueden borrar: nunca en la base de desarrollo. */
 function requireDisposableDatabase() {
-  if (process.env.CI || process.env.POSTGRES_DB?.endsWith("_e2e")) return;
+  if (process.env.CI || process.env.DB_NAME?.endsWith("_e2e")) return;
   throw new Error("Las pruebas E2E solo corren en una base desechable. Usa `npm run e2e:local`.");
 }
 
 export default async function globalSetup() {
   requireDisposableDatabase();
   const before = openConnections();
-  console.log(`[e2e] Conexiones de PostgreSQL al empezar: ${before}`);
+  console.log(`[e2e] Conexiones de SQL Server al empezar: ${before}`);
   return async () => {
     const after = openConnections();
-    console.log(`[e2e] Conexiones de PostgreSQL al terminar: ${after} (límite: ${before} + ${LIMIT})`);
+    console.log(`[e2e] Conexiones de SQL Server al terminar: ${after} (límite: ${before} + ${LIMIT})`);
     if (after - before > LIMIT) {
       throw new Error(
-        `El flujo E2E dejó ${after - before} conexiones de PostgreSQL abiertas (máximo ${LIMIT}). ` +
-          "Revisa POSTGRES_CONN_MAX_AGE (debe ser 0 con runserver) y solicitudes repetidas en React.",
+        `El flujo E2E dejó ${after - before} conexiones de SQL Server abiertas (máximo ${LIMIT}). ` +
+          "Revisa DB_CONN_MAX_AGE (debe ser 0 con runserver) y solicitudes repetidas en React.",
       );
     }
   };

@@ -32,7 +32,7 @@ PATTERNS: dict[str, re.Pattern[str]] = {
 
 # Variables que en archivos de ejemplo deben quedar vacías o con un marcador evidente.
 SENSITIVE_VARS = re.compile(
-    r"^[ \t]*(DJANGO_SECRET_KEY|POSTGRES_PASSWORD|EMAIL_HOST_PASSWORD|IMPORT_FILES_KEY|RESTORE_POSTGRES_PASSWORD)[ \t]*=[ \t]*([^\r\n]*)$",
+    r"^[ \t]*(DJANGO_SECRET_KEY|POSTGRES_PASSWORD|DB_PASSWORD|DB_ADMIN_PASSWORD|EMAIL_HOST_PASSWORD|IMPORT_FILES_KEY|RESTORE_POSTGRES_PASSWORD)[ \t]*=[ \t]*([^\r\n]*)$",
     re.MULTILINE,
 )
 PLACEHOLDERS = {"", "change-me", "cambia-esta-clave-local", "ci-only", "solo-prueba"}
