@@ -1,30 +1,34 @@
 # Servicios de InduGestor MES SOLO PARA DESARROLLO (imágenes de backend y frontend de desarrollo).
 # Versiones de imágenes fijadas al parche; los digest SHA-256 se fijarán para entregas. Los puertos se publican solo en 127.0.0.1
-# para que PostgreSQL, Redis y la aplicación no queden expuestos a la red de la empresa.
+# para que Redis y la aplicación no queden expuestos a la red de la empresa.
 #
 # Desde la raíz del repositorio:
-#   Solo PostgreSQL y Redis (backend y frontend nativos):
+#   Solo Redis (backend y frontend nativos):
 #     docker compose --env-file .env -f infra/compose.yaml up -d
-#   Todo en contenedores (PostgreSQL, Redis, Django y React):
+#   La aplicación en contenedores (Redis, Django y React), con el SQL Server del equipo:
 #     docker compose --env-file .env -f infra/compose.yaml --profile app up -d --build
+# La primera vez hay que crear la base y su usuario: ver «prepare_database» en docs/INSTALL.md.
 services:
-  postgres:
-    image: postgres:18.7-trixie
+  # SQL Server en contenedor, solo para desarrollar o probar sin uno instalado. Lo normal es usar el
+  # SQL Server del equipo (DB_HOST=host.docker.internal). Se activa con --profile sqlserver y
+  # DB_HOST=sqlserver.
+  sqlserver:
+    profiles: ["sqlserver"]
+    image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-indugestor}
-      POSTGRES_USER: ${POSTGRES_USER:-indugestor}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${DB_ADMIN_PASSWORD:-}
     ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${SQLSERVER_PORT:-1433}:1433"
     volumes:
-      # postgres:18 guarda los datos en /var/lib/postgresql/18/docker;
-      # el volumen debe montarse en /var/lib/postgresql.
-      - postgres_data:/var/lib/postgresql
+      - sqlserver_data:/var/opt/mssql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 12
+      start_period: 20s
     restart: unless-stopped
 
   redis:
@@ -57,12 +61,12 @@ services:
       DJANGO_CORS_ALLOWED_ORIGINS: ${DJANGO_CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
       DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
-      # Dentro de la red de Compose, PostgreSQL escucha en el puerto 5432 del servicio.
-      POSTGRES_DB: ${POSTGRES_DB:-indugestor}
-      POSTGRES_USER: ${POSTGRES_USER:-indugestor}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: "5432"
+      # Desde el contenedor, el SQL Server de este mismo equipo es host.docker.internal.
+      DB_HOST: ${DB_HOST:-host.docker.internal}
+      DB_PORT: ${DB_PORT:-1433}
+      DB_NAME: ${DB_NAME:-InduGestor}
+      DB_USER: ${DB_USER:-indugestor_app}
+      DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
       # REDIS_URL no se define: el paquete Python "redis" aún no es dependencia del backend
       # (pendiente de decisión). Con un solo proceso de desarrollo basta la caché en memoria.
     ports:
@@ -70,8 +74,6 @@ services:
     # «Probar conexión» con un SQL Server instalado en este mismo equipo.
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
-      postgres:
-        condition: service_healthy
       redis:
         condition: service_healthy
     restart: unless-stopped
@@ -91,11 +93,12 @@ services:
       DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
       IMPORT_FILES_KEY: ${IMPORT_FILES_KEY:-}
-      POSTGRES_DB: ${POSTGRES_DB:-indugestor}
-      POSTGRES_USER: ${POSTGRES_USER:-indugestor}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: "5432"
+      # Desde el contenedor, el SQL Server de este mismo equipo es host.docker.internal.
+      DB_HOST: ${DB_HOST:-host.docker.internal}
+      DB_PORT: ${DB_PORT:-1433}
+      DB_NAME: ${DB_NAME:-InduGestor}
+      DB_USER: ${DB_USER:-indugestor_app}
+      DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
     healthcheck:
       disable: true
     # Para leer un SQL Server instalado en este mismo equipo: servidor host.docker.internal.
@@ -120,5 +123,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  postgres_data:
+  sqlserver_data:
   redis_data:

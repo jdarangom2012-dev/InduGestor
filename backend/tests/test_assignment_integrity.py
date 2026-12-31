@@ -100,7 +100,8 @@ def test_sql_directo_tambien_se_rechaza(person: Any, role: Role, org: dict) -> N
     sql = (
         "INSERT INTO security_roleassignment (id, user_id, role_id, scope_type, company_id, "
         "plant_id, valid_from, status, revoke_reason, created_at, updated_at) "
-        "VALUES (gen_random_uuid(), %s, %s, 'plant', %s, %s, now(), 'active', '', now(), now())"
+        "VALUES (NEWID(), %s, %s, 'plant', %s, %s, SYSUTCDATETIME(), 'active', '', "
+        "SYSUTCDATETIME(), SYSUTCDATETIME())"
     )
     with connection.cursor() as cursor:  # la misma sentencia con datos coherentes funciona
         cursor.execute(sql, [person.pk, role.pk, org["a"].pk, org["plant_a1"].pk])

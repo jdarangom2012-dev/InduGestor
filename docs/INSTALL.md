@@ -6,7 +6,8 @@ Procedimiento único para preparar InduGestor MES en un equipo limpio. Los coman
 
 | Herramienta | Versión | Para qué |
 | --- | --- | --- |
-| Docker Desktop (o Docker Engine + Compose v2) | 29 o superior | PostgreSQL 18, Redis y, opcionalmente, toda la aplicación |
+| Docker Desktop (o Docker Engine + Compose v2) | 29 o superior | Redis y, opcionalmente, toda la aplicación |
+| SQL Server | 2019 o posterior, con TCP/IP activo y autenticación mixta | Base de InduGestor ([ADR-0014](ADR/0014-sql-server-como-base-de-indugestor.md)) |
 | Python | 3.14 | Backend Django (modo nativo) |
 | Node.js | 24 LTS | Frontend React (modo nativo) |
 | Git | cualquiera reciente | Código fuente |
@@ -21,12 +22,21 @@ python -c "import secrets; print(secrets.token_urlsafe(50))"
 Edita `.env`:
 
 - `DJANGO_SECRET_KEY`: pega la clave generada.
-- `POSTGRES_PASSWORD`: una clave local cualquiera (no la reutilices en otros sistemas).
-- Si el puerto 5432 ya está ocupado (por ejemplo, un PostgreSQL instalado en Windows), usa otro, como `POSTGRES_PORT=55432`.
+- `DB_PASSWORD`: la clave que tendrá el usuario de InduGestor en SQL Server. Debe cumplir la política del servidor (8 o más caracteres, con mayúsculas, minúsculas y números).
+- `DB_HOST`: `localhost` con Django en este equipo; `host.docker.internal` con la aplicación en Docker (opción A).
 
 `.env` está en `.gitignore` y nunca se versiona. `python scripts/check_secrets.py` lo verifica.
 
-## 2. Opción A: todo en contenedores
+## 2. Opción A: la aplicación en contenedores
+
+La primera vez, crea la base y su usuario. Entra con un administrador de SQL Server, que solo se usa aquí; el comando se puede repetir y no borra nada:
+
+```powershell
+$env:DB_ADMIN_USER = "sa"; $env:DB_ADMIN_PASSWORD = Read-Host "Clave de sa"
+docker compose --env-file .env -f infra/compose.yaml --profile app run --rm -e DB_ADMIN_USER -e DB_ADMIN_PASSWORD backend python manage.py prepare_database
+```
+
+Después:
 
 ```powershell
 docker compose --env-file .env -f infra/compose.yaml --profile app up -d --build --wait
@@ -39,17 +49,18 @@ docker compose --env-file .env -f infra/compose.yaml --profile app exec backend 
 - El servicio `scheduler` corre los comandos periódicos, incluidas las lecturas de SQL Server ([SQLSERVER.md](SQLSERVER.md)).
 - `create_demo_user` crea el usuario `demo` y muestra su contraseña una sola vez. Con `--reset` genera una nueva. También acepta `DEMO_USER_PASSWORD`. No funciona con `APP_ENV=production`.
 
-Para detener: `docker compose --env-file .env -f infra/compose.yaml --profile app down` (los datos de PostgreSQL se conservan en el volumen `postgres_data`).
+Para detener: `docker compose --env-file .env -f infra/compose.yaml --profile app down` (los datos quedan en SQL Server).
 
 ## 3. Opción B: backend y frontend nativos
 
 ```powershell
-docker compose --env-file .env -f infra/compose.yaml up -d --wait     # PostgreSQL y Redis
+docker compose --env-file .env -f infra/compose.yaml up -d --wait     # Redis
 
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1            # Linux/macOS: source .venv/bin/activate
 pip install -r requirements-dev.lock    # versiones exactas probadas
+python manage.py prepare_database        # la primera vez, con DB_ADMIN_USER y DB_ADMIN_PASSWORD
 python manage.py migrate
 python manage.py create_demo_user       # o: python manage.py createsuperuser
 python manage.py seed_organization_demo # opcional: dos empresas de demostración y usuarios con alcances distintos
@@ -77,7 +88,7 @@ cd backend
 ruff check . ; ruff format --check .
 python manage.py check
 python manage.py makemigrations --check --dry-run
-python manage.py test                   # ejecuta la suite de pytest (requiere PostgreSQL)
+python manage.py test                   # ejecuta la suite de pytest (requiere SQL Server y permiso para crear bases)
 cd ..\frontend
 npm ci ; npm run typecheck ; npm test ; npm run build
 cd ..
@@ -86,7 +97,7 @@ docker compose --env-file .env -f infra/compose.yaml --profile app config --quie
 
 ### Prueba E2E en navegador (Playwright)
 
-Recorre Empresa → Sede → Planta → Área → Línea → Turno contra Django y PostgreSQL reales. Cada ejecución crea la base `indugestor_e2e`, la migra, carga los datos de demostración y la elimina al terminar, aunque una prueba falle. La base de desarrollo no recibe datos de prueba. Las contraseñas se generan en cada ejecución.
+Recorre Empresa → Sede → Planta → Área → Línea → Turno contra Django y SQL Server reales. Cada ejecución crea la base `indugestor_e2e`, la migra, carga los datos de demostración y la elimina al terminar, aunque una prueba falle. La base de desarrollo no recibe datos de prueba. Las contraseñas se generan en cada ejecución.
 
 ```powershell
 cd frontend
@@ -96,7 +107,7 @@ npm run e2e:local                        # todas; arranca sus servidores en :802
 npm run e2e:local -- assets              # solo un archivo
 ```
 
-El usuario de PostgreSQL necesita permiso para crear bases, igual que en las pruebas del backend. `npm run e2e` se detiene fuera de CI si la base no termina en `_e2e`. En CI se ejecuta en el job `E2E (navegador)` con una base desechable.
+El usuario de SQL Server necesita permiso para crear bases, igual que en las pruebas del backend. `npm run e2e` se detiene fuera de CI si la base no termina en `_e2e`. En CI se ejecuta en el job `E2E (navegador)` con una base desechable.
 
 ## Datos de demostración organizacional
 
@@ -127,15 +138,15 @@ Las contraseñas se toman de `DEMO_USER_PASSWORD` o se generan y se muestran una
 
 - `python manage.py seed_recipes_roles` crea los roles del sistema «Formulador» (crea, edita borradores y envía) y «Aprobador de recetas» (aprueba, rechaza y obsoleta), y agrega sin quitar nada la consulta a los roles base. El Operario no recibe permisos de recetas hasta las órdenes (Sprint 06).
 - `python manage.py seed_recipes_demo` (requiere `seed_organization_demo` y `seed_catalog_demo`; se niega en producción) crea en DEMO-A los tipos «MEZCLA» y «PREMEZCLA», la receta `REC-MASA` con una versión 1 de 1.000 kg en borrador, y los usuarios `formulador.a` y `aprobador.a` con alcance corporativo, con la contraseña de `DEMO_USER_PASSWORD` o una generada que se muestra una sola vez. No aprueba nada.
-- Una versión fuera de borrador no cambia: lo garantizan la API (409 `version_not_draft`) y disparadores de PostgreSQL, incluso con SQL directo. Para cambiar una versión aprobada o rechazada se clona.
+- Una versión fuera de borrador no cambia: lo garantizan la API (409 `version_not_draft`) y disparadores de la base, incluso con SQL directo. Para cambiar una versión aprobada o rechazada se clona.
 - Pantallas: menú Maestros › Recetas (`/#/recetas`). API: `/api/v1/recipe-types/`, `/api/v1/recipes/`, `/api/v1/recipe-versions/` y `/api/v1/catalog/products/{id}/eligible-recipe-versions/` (ver OpenAPI).
 
 ## Endpoints técnicos
 
 | Ruta | Acceso | Qué confirma |
 | --- | --- | --- |
-| `GET /api/v1/health/` | Público | El proceso Django responde. No consulta PostgreSQL. |
-| `GET /api/v1/ready/` | Red interna en producción | PostgreSQL acepta consultas (503 si no). |
+| `GET /api/v1/health/` | Público | El proceso Django responde. No consulta la base. |
+| `GET /api/v1/ready/` | Red interna en producción | La base acepta consultas (503 si no). |
 | `GET /api/v1/meta/` | Red interna en producción | Versión, entorno, zona horaria y compilación. |
 
 Maestros organizacionales (Sprint 01, requieren sesión): `companies/`, `sites/`, `plants/`, `areas/`, `lines/`, `shifts/` (lista, detalle, crear, editar, `activate/`, `deactivate/`, `history/`), `organization/tree/`, `organization/catalogs/` y `me/context/`.
@@ -151,9 +162,10 @@ Contrato: [`docs/openapi/openapi-v1.yaml`](openapi/openapi-v1.yaml). Todas las r
 | `DJANGO_SECRET_KEY` | (ninguno) | Obligatoria si `DJANGO_DEBUG=false` |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Hosts aceptados |
 | `DJANGO_CORS_ALLOWED_ORIGINS` / `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost:5173,...` | Orígenes del frontend |
-| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_HOST` / `POSTGRES_PORT` | `indugestor` / `indugestor` / — / `localhost` / `5432` | Conexión a PostgreSQL (clave obligatoria en producción) |
-| `POSTGRES_CONNECT_TIMEOUT` | `5` | Segundos máximos para abrir la conexión |
-| `POSTGRES_CONN_MAX_AGE` | `0` | Segundos que se reutiliza una conexión. Debe ser 0 con `runserver` (un hilo y una conexión por solicitud); un valor mayor solo con un servidor de producción que reutilice procesos o hilos |
+| `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `DB_HOST` / `DB_PORT` | `InduGestor` / `indugestor_app` / — / `localhost` / `1433` | Conexión a SQL Server (clave obligatoria en producción) |
+| `DB_TRUST_CERTIFICATE` | `true`; en producción, `false` | Acepta el certificado propio del servidor. La conexión siempre va cifrada |
+| `DB_CONNECT_TIMEOUT` | `5` | Segundos máximos para abrir la conexión |
+| `DB_CONN_MAX_AGE` | `0` | Segundos que se reutiliza una conexión. Debe ser 0 con `runserver` (un hilo y una conexión por solicitud); un valor mayor solo con un servidor de producción que reutilice procesos o hilos |
 | `APP_BUILD_SHA` | `dev` | Hash del commit; lo fija CI o el `docker build` |
 | `INTERNAL_NETWORKS` | `127.0.0.1/32,::1/128` | CIDR de clientes con acceso a `ready` y `meta` en producción |
 | `TRUSTED_PROXIES` | (vacío) | CIDR de proxies inversos cuya cabecera `X-Forwarded-For` se acepta |
@@ -191,7 +203,7 @@ El encabezado muestra el estado del servidor (verificando, conectado, sin conexi
 ## Limitaciones conocidas
 
 - Las imágenes Docker son **solo de desarrollo** (etapa `development`: `runserver` y Vite); no se reutilizan en pilotos ni producción. El servidor de producción (WSGI/ASGI) y el producto de proxy inverso son decisiones pendientes.
-- Las imágenes base están fijadas a versión de parche (`python:3.14.11-slim-trixie`, `node:24.24.0-bookworm-slim`, `postgres:18.7-trixie`, `redis:8.10.2-alpine`); para entregas se fijarán por digest SHA-256.
+- Las imágenes base están fijadas a versión de parche (`python:3.14.11-slim-trixie`, `node:24.24.0-bookworm-slim`, `redis:8.10.2-alpine`); para entregas se fijarán por digest SHA-256.
 - Redis (Sprint 02): con `REDIS_URL` el backend usa Redis como caché compartida (bloqueo por intentos y límites de solicitudes). Es opcional en desarrollo y pruebas (un proceso, caché en memoria) y **obligatorio en producción con varios procesos**; `python manage.py check --deploy` lo advierte (`security.W001`).
 - Datos de demostración (Sprint 02): `DEMO_USER_PASSWORD=... python manage.py seed_organization_demo` crea dos empresas y los usuarios `corporativo.a`, `planta.a`, `consulta` y `corporativo.b` con asignaciones de rol. Nunca en producción.
 - Configuración inicial: el superusuario técnico entra a Jazzmin, crea la empresa y su sede en **Organización** (Añadir empresa, Añadir sede) y, en **Seguridad > Asignaciones de rol**, vincula al primer administrador con su rol y empresa o planta. Después, los administradores corporativos y de planta pueden crear o retirar asignaciones exclusivamente dentro de su alcance. Los grupos directos del usuario no conceden acceso.

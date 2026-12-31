@@ -122,7 +122,7 @@ def canonical_bytes(value: Any) -> bytes:
 
 def next_seq() -> int:
     with connection.cursor() as cursor:
-        cursor.execute("SELECT nextval('integrations_message_seq')")
+        cursor.execute("SELECT NEXT VALUE FOR integrations_message_seq")
         return int(cursor.fetchone()[0])
 
 

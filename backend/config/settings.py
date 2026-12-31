@@ -115,24 +115,34 @@ for _cidr in [*INTERNAL_NETWORKS, *TRUSTED_PROXIES]:
             f"Red no válida en INTERNAL_NETWORKS/TRUSTED_PROXIES: {_cidr}"
         ) from _error
 
-_POSTGRES_PASSWORD = env("POSTGRES_PASSWORD", default="change-me")
-if APP_ENV == "production" and _POSTGRES_PASSWORD in {"", "change-me"}:
-    raise ImproperlyConfigured("POSTGRES_PASSWORD debe definirse en producción.")
+# Base de InduGestor: SQL Server (ADR-0014).
+_DB_PASSWORD = env("DB_PASSWORD", default="change-me")
+if APP_ENV == "production" and _DB_PASSWORD in {"", "change-me"}:
+    raise ImproperlyConfigured("DB_PASSWORD debe definirse en producción.")
+# La conexión siempre va cifrada. En producción el certificado del servidor debe ser válido, salvo
+# que se acepte expresamente uno propio con DB_TRUST_CERTIFICATE.
+_DB_TRUST = env.bool("DB_TRUST_CERTIFICATE", default=APP_ENV != "production")
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": env("POSTGRES_DB", default="indugestor"),
-        "USER": env("POSTGRES_USER", default="indugestor"),
-        "PASSWORD": _POSTGRES_PASSWORD,
-        "HOST": env("POSTGRES_HOST", default="localhost"),
-        "PORT": env("POSTGRES_PORT", default="5432"),
+        "ENGINE": "apps.common.db.sqlserver",
+        "NAME": env("DB_NAME", default="InduGestor"),
+        "USER": env("DB_USER", default="indugestor_app"),
+        "PASSWORD": _DB_PASSWORD,
+        "HOST": env("DB_HOST", default="localhost"),
+        "PORT": env("DB_PORT", default="1433"),
         # 0 = una conexión por solicitud (valor de Django). El servidor de desarrollo
         # (runserver) atiende cada solicitud en un hilo nuevo: con conexiones persistentes cada
-        # hilo deja la suya abierta hasta vencer y una ráfaga agota max_connections. Usar un
-        # valor > 0 solo con un servidor de producción de procesos/hilos reutilizados.
-        "CONN_MAX_AGE": env.int("POSTGRES_CONN_MAX_AGE", default=0),
+        # hilo deja la suya abierta hasta vencer. Usar un valor > 0 solo con un servidor de
+        # producción de procesos/hilos reutilizados.
+        "CONN_MAX_AGE": env.int("DB_CONN_MAX_AGE", default=0),
         "CONN_HEALTH_CHECKS": True,
-        "OPTIONS": {"connect_timeout": env.int("POSTGRES_CONNECT_TIMEOUT", default=5)},
+        "OPTIONS": {
+            "python_driver": "mssql_python",
+            "extra_params": f"Encrypt=yes;TrustServerCertificate={'yes' if _DB_TRUST else 'no'}",
+            "connection_timeout": env.int("DB_CONNECT_TIMEOUT", default=5),
+            "connection_retries": 1,
+        },
+        "TEST": {"NAME": env("TEST_DB_NAME", default="") or None},
     }
 }
 

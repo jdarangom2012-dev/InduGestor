@@ -52,19 +52,21 @@ def test_usuario_y_correo_se_normalizan() -> None:
 
 
 @pytest.mark.django_db
-def test_postgresql_impide_duplicados_sin_distinguir_mayusculas() -> None:
+def test_la_base_impide_duplicados_sin_distinguir_mayusculas() -> None:
     make_user("duplicado")
     # bulk_create no pasa por save(): la base de datos es la que decide.
     with pytest.raises(IntegrityError) as error, transaction.atomic():
         User.objects.bulk_create(
             [User(username="DUPLICADO", email="otro@planta.test", status="active")]
         )
-    assert "accounts_user_username_ci_uniq" in str(error.value)
+    # La base no distingue mayúsculas: también responde la restricción única de la columna.
+    assert "dbo.accounts_user'" in str(error.value)
+    assert "(DUPLICADO)" in str(error.value)
     with pytest.raises(IntegrityError) as error, transaction.atomic():
         User.objects.bulk_create(
             [User(username="otro", email="DUPLICADO@planta.test", status="active")]
         )
-    assert "accounts_user_email_ci_uniq" in str(error.value)
+    assert "(DUPLICADO@planta.test)" in str(error.value)
 
 
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)

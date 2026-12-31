@@ -56,9 +56,8 @@ def latest_results(run: PilotRun) -> dict[Any, PilotResult]:
     for item in (
         PilotResult.objects.filter(run=run)
         .select_related("recorded_by", "incident")
-        .order_by("scenario_id", "-created_at")
-        .distinct("scenario_id")
-    ):
+        .order_by("created_at")
+    ):  # El último de cada escenario queda en el diccionario.
         latest[item.scenario_id] = item
     return latest
 
