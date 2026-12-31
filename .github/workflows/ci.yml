@@ -88,10 +88,11 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: python -m compileall -q .
+      # El motor consulta la versión del servidor al revisar los modelos: la base va primero.
+      - run: python manage.py prepare_database
       - run: python manage.py check
       - run: python manage.py makemigrations --check --dry-run
       # Migraciones en una base vacía (la de pruebas también se crea desde cero).
-      - run: python manage.py prepare_database
       - run: python manage.py migrate --noinput
       - run: python manage.py test
 
